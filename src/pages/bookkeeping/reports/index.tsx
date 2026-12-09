@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Card, Grid, Select, Space, Table, Tabs, Tag, Typography } from '@arco-design/web-react';
+import { Button, Card, Grid, Message, Select, Space, Table, Tabs, Tag, Typography } from '@arco-design/web-react';
+import { IconDownload } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
+import { downloadCsv } from '@/bookkeeping/export';
 import { reportData } from '@/bookkeeping/mockData';
 import {
   computeBalanceSheet,
@@ -344,6 +346,72 @@ export default function ReportsPage() {
     },
   ];
 
+  // 每张报表对应的 CSV 导出：表头与行数据都取自当前计算结果
+  const exportBuilders: Record<string, () => { headers: string[]; rows: (string | number)[][] }> = {
+    资产负债表: () => ({
+      headers: ['项目', '期末余额', '期初余额'],
+      rows: [...assetRows, ...liabilityEquityRows].map((row) => [
+        row.name,
+        row.ending.toFixed(2),
+        row.opening.toFixed(2),
+      ]),
+    }),
+    利润表: () => ({
+      headers: ['项目', '本期金额', '本年累计'],
+      rows: incomeRows.map((row) => [row.name, row.current.toFixed(2), row.ytd.toFixed(2)]),
+    }),
+    现金流量表: () => ({
+      headers: ['项目', '本期金额', '本年累计'],
+      rows: cashRows.map((row) => [row.name, row.current.toFixed(2), row.ytd.toFixed(2)]),
+    }),
+    科目余额表: () => ({
+      headers: ['科目编码', '科目名称', '期初借方', '期初贷方', '本期借方', '本期贷方', '期末借方', '期末贷方'],
+      rows: trialRows.map((row) => [
+        row.code,
+        row.name,
+        row.openingDebit.toFixed(2),
+        row.openingCredit.toFixed(2),
+        row.debit.toFixed(2),
+        row.credit.toFixed(2),
+        row.endingDebit.toFixed(2),
+        row.endingCredit.toFixed(2),
+      ]),
+    }),
+    总账: () => ({
+      headers: ['科目编码', '科目名称', '本期借方', '本期贷方', '余额'],
+      rows: generalRows.map((row) => [
+        row.code,
+        row.name,
+        row.debit.toFixed(2),
+        row.credit.toFixed(2),
+        row.balance.toFixed(2),
+      ]),
+    }),
+    明细账: () => ({
+      headers: ['日期', '凭证号', '摘要', '借方', '贷方', '余额'],
+      rows: detailRows.map((row) => [
+        row.date,
+        row.number,
+        row.summary,
+        row.debit.toFixed(2),
+        row.credit.toFixed(2),
+        row.balance.toFixed(2),
+      ]),
+    }),
+  };
+
+  const handleExport = (reportTitle: string) => {
+    const builder = exportBuilders[reportTitle];
+    if (!builder) return;
+    const { headers, rows } = builder();
+    if (!rows.length) {
+      Message.info(`${reportTitle}没有可导出的数据`);
+      return;
+    }
+    downloadCsv(`${reportTitle}-${enterprise.shortName}-${enterprise.period}.csv`, headers, rows);
+    Message.success(`已导出 ${reportTitle}（${rows.length} 行）`);
+  };
+
   const reportCard = (reportTitle: string, content: React.ReactNode) => (
     <Card
       title={
@@ -352,7 +420,14 @@ export default function ReportsPage() {
           <Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>{reportTitle}</Text>
         </div>
       }
-      extra={<Text type="secondary" style={{ fontSize: 12 }}>单位：元</Text>}
+      extra={
+        <Space>
+          <Text type="secondary" style={{ fontSize: 12 }}>单位：元</Text>
+          <Button size="small" icon={<IconDownload />} onClick={() => handleExport(reportTitle)}>
+            导出
+          </Button>
+        </Space>
+      }
     >
       {content}
     </Card>
