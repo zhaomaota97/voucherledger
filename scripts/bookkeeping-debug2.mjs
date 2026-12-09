@@ -1,0 +1,14 @@
+﻿import { chromium } from 'playwright-core';
+const browser = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true });
+const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+const events = [];
+page.on('console', (message) => events.push(`console:${message.type()}:${message.text()}`));
+page.on('pageerror', (error) => events.push(`pageerror:${error.stack || error.message}`));
+page.on('requestfailed', (request) => events.push(`failed:${request.url()}:${request.failure()?.errorText}`));
+await page.goto('http://127.0.0.1:5174/login', { waitUntil: 'networkidle', timeout: 60000 });
+await page.getByRole('button', { name: '登录', exact: true }).click();
+await page.waitForTimeout(12000);
+console.log(events.join('\n'));
+console.log('HTML', (await page.locator('#root').innerHTML()).slice(0, 1000));
+await page.screenshot({ path: 'bookkeeping-ledger-debug.png', fullPage: true });
+await browser.close();

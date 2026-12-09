@@ -1,0 +1,13 @@
+﻿import { chromium } from 'playwright-core';
+const browser = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true });
+const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+const events = [];
+page.on('console', (message) => { if (message.type() === 'error' || message.type() === 'warning') events.push(`console:${message.type()}:${message.text()}`); });
+page.on('pageerror', (error) => events.push(`pageerror:${error.stack || error.message}`));
+page.on('requestfailed', (request) => events.push(`failed:${request.url()}:${request.failure()?.errorText}`));
+page.on('response', (response) => { if (response.status() >= 400) events.push(`http:${response.status()}:${response.url()}`); });
+await page.goto('http://127.0.0.1:5174/login', { waitUntil: 'networkidle', timeout: 60000 });
+await page.getByRole('button', { name: 'login' }).click();
+await page.waitForTimeout(4000);
+console.log(events.join('\n'));
+await browser.close();
