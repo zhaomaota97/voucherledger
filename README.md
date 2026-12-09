@@ -47,7 +47,21 @@ React 17 + Arco Design Pro + Vite 2 + TypeScript。
 
 > `data/` 已加入 `.gitignore`，真实业务数据不会进代码仓库。
 
-## 本地运行
+## 日常使用（无需命令行）
+
+**双击项目根目录的 `start.bat`** 即可：
+
+1. 首次运行会自动装依赖、构建前端
+2. 启动本地服务并打开浏览器（http://127.0.0.1:8787）
+3. 关闭窗口即停止服务
+
+数据在 `data/voucherledger.db`，会自动备份到 `data/backups/`（最多保留 30 份）。
+
+**换电脑**：把整个项目文件夹（含 `data/`）拷过去，或者用数据管理页的「导出备份 / 恢复备份」。
+
+> 改了代码之后要先 `npm run build`（bat 只在 `dist/` 缺失时自动构建）。
+
+## 本地运行（开发）
 
 ```bash
 npm install --legacy-peer-deps
@@ -56,7 +70,7 @@ npm run server   # 本地存档服务：http://127.0.0.1:8787
 npm run dev      # 开发模式：http://localhost:3000
 ```
 
-生产部署：`npm run build` 之后只跑 `npm run server`，它会同时托管 `dist/` 静态站点。
+生产部署：`npm run build` 之后只跑 `npm run server`，它会同时托管 `dist/` 静态站点（含 SPA 路由回退）。
 
 测试账号 `admin` / `admin`。
 
