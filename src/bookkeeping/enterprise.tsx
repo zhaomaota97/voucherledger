@@ -5,6 +5,7 @@ import { generateVouchers } from './utils';
 import { loadState, saveState, clearState, type DataSet } from './storage';
 import { defaultOpeningRows, emptyOpeningRows, mergeOpening, type OpeningRow } from './opening';
 import { isPeriodLocked, removeClosingVouchers } from './closing';
+import { mergePeriod, parsePeriod, slicePeriod, type PeriodInfo } from './period';
 import type { WorkspaceScope } from '../routes';
 import { pullRemoteState, pushRemoteState } from './remote';
 import type { StoredState } from './storage';
@@ -126,6 +127,10 @@ interface EnterpriseContextValue {
   /** 当前账套 id */
   enterpriseId: string;
   setEnterpriseId: (id: string) => void;
+  /** 当前会计期间 */
+  period: PeriodInfo;
+  /** 切换到指定期间（跨月） */
+  setPeriodLabel: (label: string) => void;
   /** 新建客户（建账） */
   addEnterprise: (input: NewEnterpriseInput) => Enterprise;
   /** 账套级 / 机构级 */
@@ -169,7 +174,10 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
   const pushTimer = useRef<number | undefined>(undefined);
 
   const enterprise = enterpriseList.find((item) => item.id === enterpriseId) || enterpriseList[0];
-  const data = dataByEnterprise[enterprise.id] ?? emptyData();
+  const rawData = dataByEnterprise[enterprise.id] ?? emptyData();
+  const period: PeriodInfo = useMemo(() => parsePeriod(enterprise.period), [enterprise.period]);
+  // 页面只看到当前期间的发票与凭证，历史期间保留在原始数据里
+  const data = useMemo(() => slicePeriod(rawData, period.key), [rawData, period.key]);
 
   // 启动时先向本地服务要一次存档；服务器上的更新则覆盖本地
   useEffect(() => {
@@ -233,6 +241,12 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
       enterprises: enterpriseList,
       enterprise,
       enterpriseId,
+      period,
+      setPeriodLabel: (label: string) => {
+        setEnterpriseList((current) =>
+          current.map((item) => (item.id === enterpriseId ? { ...item, period: label } : item))
+        );
+      },
       setEnterpriseId: (id: string) => {
         setEnterpriseIdState(id);
         setScope('enterprise');
@@ -261,10 +275,11 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
       setScope,
       data,
       updateData: (updater) => {
-        setDataByEnterprise((current) => ({
-          ...current,
-          [enterprise.id]: updater(current[enterprise.id] ?? emptyData()),
-        }));
+        setDataByEnterprise((current) => {
+          const raw = current[enterprise.id] ?? emptyData();
+          const view = slicePeriod(raw, period.key);
+          return { ...current, [enterprise.id]: mergePeriod(raw, updater(view), period.key) };
+        });
       },
       opening: mergeOpening(defaultOpeningRows(), data?.opening),
       setOpening: (rows: OpeningRow[]) => {

@@ -19,9 +19,17 @@ const round2 = (value: number) => Math.round(value * 100) / 100;
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 const near = (left: number, right: number) => Math.abs(left - right) < 0.005;
 
-/** 凭证分录；includeClosing = false 时排除期末结转凭证（利润表口径） */
+/**
+ * 结转类凭证分两种，利润表口径要区别对待：
+ * - 「结转损益 / 再结转损益」会把损益科目结平，必须排除；
+ * - 「计提附加税 / 计提所得税」是本期真实费用，必须计入，否则净利润会虚高。
+ */
+const isProfitTransfer = (voucher: Voucher): boolean =>
+  voucher.source === 'closing' && /结转损益|再结转/.test(voucher.templateName);
+
+/** 凭证分录；includeClosing = false 时排除「结转损益」类凭证（利润表口径） */
 const collectEntries = (vouchers: Voucher[], includeClosing: boolean): VoucherEntry[] => {
-  const scoped = includeClosing ? vouchers : vouchers.filter((voucher) => voucher.source !== 'closing');
+  const scoped = includeClosing ? vouchers : vouchers.filter((voucher) => !isProfitTransfer(voucher));
   return scoped.flatMap((voucher) => voucher.entries);
 };
 
