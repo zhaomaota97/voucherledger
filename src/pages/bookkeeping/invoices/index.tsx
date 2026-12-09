@@ -76,7 +76,7 @@ const lineColumns: TableColumnProps<InvoiceLine>[] = [
 ];
 
 export default function InvoicesPage() {
-  const { enterprise, data, updateData } = useEnterprise();
+  const { enterprise, data, updateData, locked } = useEnterprise();
   const [tab, setTab] = useState<InvoiceTab>('all');
   const [keyword, setKeyword] = useState('');
   const [importing, setImporting] = useState(false);
@@ -269,6 +269,7 @@ export default function InvoicesPage() {
               type="primary"
               icon={<IconUpload />}
               loading={importing}
+              disabled={locked}
               onClick={() => fileRef.current?.click()}
             >
               导入发票

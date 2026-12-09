@@ -50,10 +50,10 @@ interface CheckRow {
 }
 
 export default function ClosingPage() {
-  const { enterprise, data, updateData } = useEnterprise();
+  const { enterprise, data, updateData, locked, unlockPeriod } = useEnterprise();
   const vouchersOfEnterprise = data.vouchers;
-  // 本月是否已结转，直接看数据，而不是页面状态
-  const completed = vouchersOfEnterprise.some((voucher) => voucher.source === 'closing');
+  // 本月是否已结账：存在结转凭证即视为已结账并锁定期间
+  const completed = locked;
 
   const vouchers = data.vouchers;
   const entries = vouchers.flatMap((voucher) => voucher.entries);
@@ -313,7 +313,20 @@ export default function ClosingPage() {
         title="结账前校验"
         extra={
           <Space>
-            <Button onClick={recalc}>重算结转</Button>
+            <Button onClick={recalc} disabled={completed}>
+              重算结转
+            </Button>
+            {completed && (
+              <Button
+                status="warning"
+                onClick={() => {
+                  unlockPeriod();
+                  Message.success('已反结账：结转凭证已撤销，本期恢复可编辑');
+                }}
+              >
+                反结账
+              </Button>
+            )}
             <Button
               type="primary"
               onClick={runClosing}

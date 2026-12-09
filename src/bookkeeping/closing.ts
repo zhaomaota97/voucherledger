@@ -270,6 +270,14 @@ export function buildClosingPlan(vouchers: Voucher[]): ClosingStep[] {
   ];
 }
 
+/** 期间是否已结账锁定：只要存在结转凭证就算已结账 */
+export const isPeriodLocked = (vouchers: Voucher[]): boolean =>
+  vouchers.some((voucher) => voucher.source === 'closing');
+
+/** 反结账：移除结转凭证，把期间解锁 */
+export const removeClosingVouchers = (vouchers: Voucher[]): Voucher[] =>
+  vouchers.filter((voucher) => voucher.source !== 'closing');
+
 /** 期间末：取该期最后一天 */
 export function periodEndOf(vouchers: Voucher[], fallback = '2026-11-30'): string {
   const dates = vouchers

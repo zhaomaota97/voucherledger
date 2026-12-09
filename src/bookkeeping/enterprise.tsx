@@ -4,6 +4,7 @@ import type { Enterprise, TaxpayerType } from './types';
 import { generateVouchers } from './utils';
 import { loadState, saveState, clearState, type DataSet } from './storage';
 import { defaultOpeningRows, emptyOpeningRows, mergeOpening, type OpeningRow } from './opening';
+import { isPeriodLocked, removeClosingVouchers } from './closing';
 import type { WorkspaceScope } from '../routes';
 import { pullRemoteState, pushRemoteState } from './remote';
 import type { StoredState } from './storage';
@@ -135,6 +136,10 @@ interface EnterpriseContextValue {
   opening: OpeningRow[];
   /** 保存期初余额 */
   setOpening: (rows: OpeningRow[]) => void;
+  /** 本期是否已结账锁定 */
+  locked: boolean;
+  /** 反结账：撤销结转凭证并解锁期间 */
+  unlockPeriod: () => void;
   /** 全部账套的原始数据，供备份与导出使用 */
   allData: Record<string, BookkeepingData>;
   /** 从备份恢复全部账套数据 */
@@ -262,6 +267,16 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
           ...current,
           [enterprise.id]: { ...(current[enterprise.id] ?? emptyData()), opening: rows },
         }));
+      },
+      locked: isPeriodLocked(data?.vouchers ?? []),
+      unlockPeriod: () => {
+        setDataByEnterprise((current) => {
+          const target = current[enterprise.id] ?? emptyData();
+          return {
+            ...current,
+            [enterprise.id]: { ...target, vouchers: removeClosingVouchers(target.vouchers) },
+          };
+        });
       },
       allData: dataByEnterprise,
       restoreData: (next, options) => {

@@ -85,7 +85,7 @@ const entryTotal = (voucher: Voucher) =>
   );
 
 export default function LedgerPage() {
-  const { enterprise, data, updateData } = useEnterprise();
+  const { enterprise, data, updateData, locked } = useEnterprise();
   const [importing, setImporting] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const [manualType, setManualType] = useState<QuickEntryType>('salary');
@@ -251,6 +251,9 @@ export default function LedgerPage() {
             <Title heading={5} style={{ margin: 0 }}>
               财务台账
             </Title>
+            {locked && (
+              <Tag color="orange" style={{ marginLeft: 10 }}>本期已结账锁定</Tag>
+            )}
             <Text type="secondary">
               一张记账凭证加上它关联的发票为一组；无票业务（工资、手续费）只有记账凭证
             </Text>
@@ -286,13 +289,14 @@ export default function LedgerPage() {
             >
               导出台账
             </Button>
-            <Button icon={<IconPlus />} onClick={openManual}>
+            <Button icon={<IconPlus />} onClick={openManual} disabled={locked}>
               口头记账
             </Button>
             <Button
               type="primary"
               icon={<IconUpload />}
               loading={importing}
+              disabled={locked}
               onClick={() => fileRef.current?.click()}
             >
               导入发票
