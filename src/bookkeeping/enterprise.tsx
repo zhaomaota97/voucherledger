@@ -3,6 +3,7 @@ import { initialInvoices, initialVouchers } from './mockData';
 import type { Invoice, Voucher } from './types';
 import { generateVouchers } from './utils';
 import { loadState, saveState, clearState, type DataSet } from './storage';
+import { defaultOpeningRows, mergeOpening, type OpeningRow } from './opening';
 import type { WorkspaceScope } from '../routes';
 
 export interface Enterprise {
@@ -85,6 +86,10 @@ interface EnterpriseContextValue {
   setScope: (scope: WorkspaceScope) => void;
   data: BookkeepingData;
   updateData: (updater: (current: BookkeepingData) => BookkeepingData) => void;
+  /** 当前账套的期初余额（已与默认期初合并） */
+  opening: OpeningRow[];
+  /** 保存期初余额 */
+  setOpening: (rows: OpeningRow[]) => void;
   /** 全部账套的原始数据，供备份与导出使用 */
   allData: Record<string, BookkeepingData>;
   /** 从备份恢复全部账套数据 */
@@ -127,6 +132,13 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
       scope,
       setScope,
       data,
+      opening: mergeOpening(defaultOpeningRows(), data?.opening),
+      setOpening: (rows: OpeningRow[]) => {
+        setDataByEnterprise((current) => ({
+          ...current,
+          [enterprise.id]: { ...current[enterprise.id], opening: rows },
+        }));
+      },
       updateData: (updater) => {
         setDataByEnterprise((current) => ({
           ...current,

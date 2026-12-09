@@ -1,4 +1,5 @@
 import { reportData } from './mockData';
+import { defaultOpeningRows, openingByCode, type OpeningRow } from './opening';
 import type { Voucher, VoucherEntry } from './types';
 
 /**
@@ -57,7 +58,10 @@ interface TrialAccumulator {
  * 科目余额表：期初科目 ∪ 凭证里出现的科目，按 code 排序。
  * 期末余额 = 期初余额 + 本期借方 − 本期贷方，余额方向由正负决定。
  */
-export function computeTrialBalance(vouchers: Voucher[]): TrialRow[] {
+export function computeTrialBalance(
+  vouchers: Voucher[],
+  opening: OpeningRow[] = defaultOpeningRows()
+): TrialRow[] {
   const accounts = new Map<string, TrialAccumulator>();
   const ensure = (code: string, name: string) => {
     let account = accounts.get(code);
@@ -68,11 +72,12 @@ export function computeTrialBalance(vouchers: Voucher[]): TrialRow[] {
     return account;
   };
 
-  // 期初余额来自报表初始数据
-  reportData.trialBalance.forEach((item) => {
+  // 期初余额来自建账录入（缺省为样例期初）
+  opening.forEach((item) => {
+    if (!item.debit && !item.credit) return;
     const account = ensure(item.code, item.name);
-    account.openingDebit = item.openingDebit;
-    account.openingCredit = item.openingCredit;
+    account.openingDebit = item.debit;
+    account.openingCredit = item.credit;
   });
 
   // 本期发生额来自真实凭证（含结转凭证）
@@ -311,7 +316,10 @@ interface SheetItem {
  *   资产合计 − 负债合计 − 其他所有者权益，
  * 使资产负债表始终勾稽（期初列仍严格取 reportData 的期初数）。
  */
-export function computeBalanceSheet(vouchers: Voucher[]): {
+export function computeBalanceSheet(
+  vouchers: Voucher[],
+  opening: OpeningRow[] = defaultOpeningRows()
+): {
   assets: SheetRow[];
   liabilities: SheetRow[];
   equity: SheetRow[];
@@ -342,13 +350,17 @@ export function computeBalanceSheet(vouchers: Voucher[]): {
     items
       .filter((item) => item.side === side)
       .map((item) => {
-        const opening = round2(item.opening);
+        const openingSum = openingByCode(opening, item.code);
+        const openingValue =
+          item.side === 'asset'
+            ? round2(openingSum.debit - openingSum.credit)
+            : round2(openingSum.credit - openingSum.debit);
         // 本年利润 = 期初 + 本期净利润（利润表口径），结转凭证不再重复计入
         const ending =
           item.code === '4103'
-            ? round2(opening + income.netProfit)
-            : round2(opening + (movements.get(item.code) || 0));
-        return { code: item.code, name: item.name, opening, ending };
+            ? round2(openingValue + income.netProfit)
+            : round2(openingValue + (movements.get(item.code) || 0));
+        return { code: item.code, name: item.name, opening: openingValue, ending };
       });
 
   const assets = buildRows('asset');
@@ -358,14 +370,6 @@ export function computeBalanceSheet(vouchers: Voucher[]): {
   const assetTotal = round2(sum(assets.map((row) => row.ending)));
   const liabilityTotal = round2(sum(liabilities.map((row) => row.ending)));
 
-  // 未分配利润按余额法倒挤（期初列仍取 reportData 的期初数），保证资产负债表勾稽
-  const retained = equity.find((row) => row.code === '4104');
-  if (retained) {
-    const otherEquityTotal = round2(
-      sum(equity.filter((row) => row.code !== '4104').map((row) => row.ending))
-    );
-    retained.ending = round2(assetTotal - liabilityTotal - otherEquityTotal);
-  }
   const equityTotal = round2(sum(equity.map((row) => row.ending)));
 
   return {

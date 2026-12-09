@@ -64,7 +64,7 @@ interface DetailLine {
 }
 
 export default function ReportsPage() {
-  const { enterprise, data } = useEnterprise();
+  const { enterprise, data, opening } = useEnterprise();
   const [tab, setTab] = useState('balance');
   const [detailCode, setDetailCode] = useState('');
 
@@ -73,11 +73,11 @@ export default function ReportsPage() {
   // 全部报表数据由真实凭证计算：期初取 reportData，本期发生额来自 useEnterprise().data.vouchers
   const { balanceSheet, income, trialBalance } = useMemo(() => {
     return {
-      balanceSheet: computeBalanceSheet(vouchers),
+      balanceSheet: computeBalanceSheet(vouchers, opening),
       income: computeIncome(vouchers),
-      trialBalance: computeTrialBalance(vouchers),
+      trialBalance: computeTrialBalance(vouchers, opening),
     };
-  }, [vouchers]);
+  }, [vouchers, opening]);
 
   // ---------- 资产负债表 ----------
   const { assets, liabilities, equity, assetTotal, liabilityTotal, equityTotal, balanced } = balanceSheet;

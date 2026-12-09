@@ -321,7 +321,7 @@ export const reportData = {
     { code: '2203', name: '合同负债', openingDebit: 0, openingCredit: 42000, debit: 0, credit: 0, endingDebit: 0, endingCredit: 42000 },
     { code: '2211', name: '应付职工薪酬', openingDebit: 0, openingCredit: 0, debit: 0, credit: 42000, endingDebit: 0, endingCredit: 42000 },
     { code: '22210101', name: '应交税费—进项税额', openingDebit: 0, openingCredit: 0, debit: 1080.98, credit: 0, endingDebit: 1080.98, endingCredit: 0 },
-    { code: '22210105', name: '应交税费—销项税额', openingDebit: 0, openingCredit: 0, debit: 0, credit: 12000, endingDebit: 0, endingCredit: 12000 },
+    { code: '22210105', name: '应交税费—销项税额', openingDebit: 0, openingCredit: 8370, debit: 0, credit: 12000, endingDebit: 0, endingCredit: 20370 },
     { code: '4001', name: '实收资本', openingDebit: 0, openingCredit: 500000, debit: 0, credit: 0, endingDebit: 0, endingCredit: 500000 },
     { code: '4104', name: '未分配利润', openingDebit: 0, openingCredit: 298830, debit: 0, credit: 0, endingDebit: 0, endingCredit: 298830 },
     { code: '6001', name: '主营业务收入', openingDebit: 0, openingCredit: 0, debit: 0, credit: 200000, endingDebit: 0, endingCredit: 200000 },

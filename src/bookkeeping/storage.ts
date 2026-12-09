@@ -1,9 +1,12 @@
 import type { Invoice, Voucher } from './types';
+import type { OpeningRow } from './opening';
 
 /** 单个账套的数据集 */
 export interface DataSet {
   invoices: Invoice[];
   vouchers: Voucher[];
+  /** 建账时录入的期初余额；缺省时回落到样例期初 */
+  opening?: OpeningRow[];
 }
 
 export interface StoredState {
