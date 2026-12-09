@@ -42,3 +42,27 @@ export async function pushRemoteState(payload: StoredState): Promise<boolean> {
     return false;
   }
 }
+
+export interface BackupInfo {
+  name: string;
+  bytes: number;
+  createdAt: string;
+}
+
+/** 读取服务端的自动备份列表 */
+export async function listBackups(): Promise<BackupInfo[]> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT);
+    try {
+      const response = await fetch('/api/backups', { signal: controller.signal });
+      if (!response.ok) return [];
+      const data = await response.json();
+      return data?.ok && Array.isArray(data.backups) ? (data.backups as BackupInfo[]) : [];
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return [];
+  }
+}

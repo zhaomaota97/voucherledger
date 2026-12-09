@@ -15,6 +15,7 @@ import json
 import mimetypes
 import os
 import sqlite3
+import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -22,9 +23,14 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(ROOT)
 DATA_DIR = os.path.join(PROJECT, 'data')
 DB_PATH = os.path.join(DATA_DIR, 'voucherledger.db')
+BACKUP_DIR = os.path.join(DATA_DIR, 'backups')
 DIST_DIR = os.path.join(PROJECT, 'dist')
 PORT = int(os.environ.get('VL_PORT', '8787'))
 MAX_BODY = 32 * 1024 * 1024  # 单次写入上限 32MB
+BACKUP_INTERVAL = int(os.environ.get('VL_BACKUP_INTERVAL', '300'))  # 秒
+BACKUP_KEEP = int(os.environ.get('VL_BACKUP_KEEP', '30'))  # 保留份数
+
+_last_backup_at = 0.0
 
 
 def connect():
@@ -71,6 +77,57 @@ def write_state(payload):
     return now
 
 
+def prune_backups():
+    try:
+        files = sorted(
+            (name for name in os.listdir(BACKUP_DIR) if name.startswith('state-') and name.endswith('.json'))
+        )
+    except FileNotFoundError:
+        return
+    extra = len(files) - BACKUP_KEEP
+    for name in files[:max(extra, 0)]:
+        try:
+            os.remove(os.path.join(BACKUP_DIR, name))
+        except OSError:
+            pass
+
+
+def backup_state(payload, force=False):
+    """把当前状态快照到 data/backups/，按间隔节流，只保留最近若干份。"""
+    global _last_backup_at
+    now = time.time()
+    if not force and now - _last_backup_at < BACKUP_INTERVAL:
+        return None
+    os.makedirs(BACKUP_DIR, exist_ok=True)
+    stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
+    path = os.path.join(BACKUP_DIR, f'state-{stamp}.json')
+    with open(path, 'w', encoding='utf-8') as handle:
+        json.dump(payload, handle, ensure_ascii=False)
+    _last_backup_at = now
+    prune_backups()
+    return path
+
+
+def list_backups():
+    if not os.path.isdir(BACKUP_DIR):
+        return []
+    items = []
+    for name in sorted(os.listdir(BACKUP_DIR), reverse=True):
+        if not (name.startswith('state-') and name.endswith('.json')):
+            continue
+        full = os.path.join(BACKUP_DIR, name)
+        try:
+            stat = os.stat(full)
+        except OSError:
+            continue
+        items.append({
+            'name': name,
+            'bytes': stat.st_size,
+            'createdAt': datetime.fromtimestamp(stat.st_mtime).isoformat(timespec='seconds'),
+        })
+    return items
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = 'VoucherLedger/0.1'
 
@@ -110,6 +167,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith('/api/health'):
             self._send_json(200, {'ok': True, 'db': DB_PATH})
             return
+        if self.path.startswith('/api/backups'):
+            self._send_json(200, {'ok': True, 'backups': list_backups()})
+            return
         if self.path.startswith('/api/state'):
             try:
                 state = read_state()
@@ -133,6 +193,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(400, {'ok': False, 'error': 'empty body'})
                 return
             updated_at = write_state(payload)
+            backup_path = backup_state(payload)
         except Exception as error:  # noqa: BLE001
             self._send_json(400, {'ok': False, 'error': str(error)})
             return
@@ -165,9 +226,15 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     connect().close()
+    existing = read_state()
+    if existing and existing.get('payload'):
+        path = backup_state(existing['payload'], force=True)
+        if path:
+            print(f'startup backup: {path}')
     server = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     print(f'Voucher Ledger server: http://127.0.0.1:{PORT}')
     print(f'  database: {DB_PATH}')
+    print(f'  backups : {BACKUP_DIR} (每 {BACKUP_INTERVAL}s 最多一份，保留 {BACKUP_KEEP} 份)')
     print(f'  static  : {DIST_DIR if os.path.isdir(DIST_DIR) else "(未构建)"}')
     try:
         server.serve_forever()

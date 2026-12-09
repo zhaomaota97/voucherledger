@@ -1,9 +1,10 @@
-import React, { useMemo, useRef } from 'react';
-import { Alert, Button, Card, Descriptions, Grid, Message, Space, Statistic, Typography } from '@arco-design/web-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Button, Card, Descriptions, Grid, Message, Space, Statistic, Table, Typography } from '@arco-design/web-react';
 import { IconDownload, IconRefresh, IconUpload } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { exportStateText, importStateText, stateSummary } from '@/bookkeeping/storage';
 import { backupFileName, downloadText } from '@/bookkeeping/export';
+import { listBackups, type BackupInfo } from '@/bookkeeping/remote';
 
 const { Title, Text } = Typography;
 const { Row, Col: ColItem } = Grid;
@@ -23,6 +24,18 @@ export default function DataPage() {
   );
 
   const summary = useMemo(() => stateSummary({ ...state, version: 1, savedAt }), [state, savedAt]);
+
+  const [backups, setBackups] = useState<BackupInfo[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void listBackups().then((items) => {
+      if (!cancelled) setBackups(items);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [savedAt]);
 
   const handleExport = () => {
     const text = exportStateText(state);
@@ -138,6 +151,38 @@ export default function DataPage() {
             清空存档，恢复初始数据
           </Button>
         </div>
+      </Card>
+
+      <Card
+        style={{ marginTop: 16 }}
+        title="自动备份"
+        extra={
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            {storageMode === 'remote' ? '服务端每 5 分钟最多一份，保留最近 30 份' : '需要启动本地服务'}
+          </Text>
+        }
+      >
+        {backups.length ? (
+          <Table
+            rowKey="name"
+            size="small"
+            pagination={false}
+            data={backups.slice(0, 8)}
+            columns={[
+              { title: '备份文件', dataIndex: 'name' },
+              { title: '时间', dataIndex: 'createdAt', width: 200 },
+              {
+                title: '大小',
+                dataIndex: 'bytes',
+                width: 120,
+                align: 'right' as const,
+                render: (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`,
+              },
+            ]}
+          />
+        ) : (
+          <Text type="secondary">还没有备份。启动本地服务并保存一次数据后，会自动生成快照。</Text>
+        )}
       </Card>
     </>
   );

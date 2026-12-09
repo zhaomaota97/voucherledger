@@ -95,9 +95,10 @@ const initialEnterpriseId =
 const GLOBAL_PREFIXES = ['/bookkeeping/templates', '/bookkeeping/data', '/bookkeeping/enterprise'];
 
 const initialScope = (): WorkspaceScope => {
-  if (restored?.scope) return restored.scope;
+  // 直接打开机构级页面时，路径优先于上次记住的空间
   const path = window.location.pathname;
-  return GLOBAL_PREFIXES.some((prefix) => path.startsWith(prefix)) ? 'global' : 'enterprise';
+  if (GLOBAL_PREFIXES.some((prefix) => path.startsWith(prefix))) return 'global';
+  return restored?.scope ?? 'enterprise';
 };
 
 const initialData = (): Record<string, BookkeepingData> => {
@@ -190,7 +191,11 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
           if (list.some((item) => item.id === remote.enterpriseId)) {
             setEnterpriseIdState(remote.enterpriseId);
           }
-          if (remote.scope) setScope(remote.scope);
+          // 直接打开机构级页面时，不套用存档里的工作空间
+          const onGlobalPath = GLOBAL_PREFIXES.some((prefix) =>
+            window.location.pathname.startsWith(prefix)
+          );
+          if (remote.scope && !onGlobalPath) setScope(remote.scope);
           setSavedAt(remoteSaved);
         }
       }
