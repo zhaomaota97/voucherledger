@@ -36,7 +36,8 @@ export const globalRoutes: IRoute[] = [
     name: '全局配置',
     key: 'global',
     children: [
-      { name: '凭证模板', key: 'bookkeeping/templates' },
+      { name: '完整配置', key: 'bookkeeping/templates' },
+      { name: '新建客户', key: 'bookkeeping/enterprise' },
       { name: '数据管理', key: 'bookkeeping/data' },
       {
         name: 'menu.dashboard',

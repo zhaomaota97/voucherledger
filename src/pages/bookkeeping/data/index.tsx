@@ -9,7 +9,7 @@ const { Title, Text } = Typography;
 const { Row, Col: ColItem } = Grid;
 
 export default function DataPage() {
-  const { enterprise, allData, scope, enterpriseId, restoreData, resetToSeed, savedAt } = useEnterprise();
+  const { enterprise, enterprises, allData, scope, enterpriseId, restoreData, resetToSeed, savedAt } = useEnterprise();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const state = useMemo(
@@ -17,8 +17,9 @@ export default function DataPage() {
       scope,
       enterpriseId,
       dataByEnterprise: allData,
+      enterprises,
     }),
-    [scope, enterpriseId, allData]
+    [scope, enterpriseId, allData, enterprises]
   );
 
   const summary = useMemo(() => stateSummary({ ...state, version: 1, savedAt }), [state, savedAt]);
@@ -36,6 +37,7 @@ export default function DataPage() {
       restoreData(restored.dataByEnterprise, {
         enterpriseId: restored.enterpriseId,
         scope: restored.scope,
+        enterprises: restored.enterprises,
       });
       Message.success(
         `已恢复 ${Object.keys(restored.dataByEnterprise).length} 个账套的数据`

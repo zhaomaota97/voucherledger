@@ -1,4 +1,4 @@
-import type { Invoice, Voucher } from './types';
+import type { Enterprise, Invoice, Voucher } from './types';
 import type { OpeningRow } from './opening';
 
 /** 单个账套的数据集 */
@@ -14,6 +14,8 @@ export interface StoredState {
   scope: 'enterprise' | 'global';
   enterpriseId: string;
   dataByEnterprise: Record<string, DataSet>;
+  /** 账套清单（含用户新建的客户）；缺省时使用内置样例 */
+  enterprises?: Enterprise[];
   savedAt: string;
 }
 
@@ -47,6 +49,7 @@ export function saveState(state: {
   scope: 'enterprise' | 'global';
   enterpriseId: string;
   dataByEnterprise: Record<string, DataSet>;
+  enterprises?: Enterprise[];
 }): void {
   try {
     const payload: StoredState = {
@@ -73,6 +76,7 @@ export function exportStateText(state: {
   scope: 'enterprise' | 'global';
   enterpriseId: string;
   dataByEnterprise: Record<string, DataSet>;
+  enterprises?: Enterprise[];
 }): string {
   return JSON.stringify(
     { ...state, version: VERSION, exportedAt: new Date().toISOString() },
@@ -96,6 +100,7 @@ export function importStateText(text: string): StoredState {
     scope: parsed.scope === 'global' ? 'global' : 'enterprise',
     enterpriseId: parsed.enterpriseId || Object.keys(parsed.dataByEnterprise)[0],
     dataByEnterprise: parsed.dataByEnterprise,
+    enterprises: Array.isArray(parsed.enterprises) ? parsed.enterprises : undefined,
     savedAt: parsed.savedAt || new Date().toISOString(),
   };
 }

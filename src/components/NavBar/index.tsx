@@ -46,6 +46,7 @@ function Navbar({ show }: { show: boolean }) {
   const { enterprises, enterprise, setEnterpriseId, scope, setScope } = useEnterprise();
   const history = useHistory();
   const GLOBAL_KEY = '__global__';
+  const NEW_ENTERPRISE_KEY = '__new_enterprise__';
   const { userInfo, userLoading } = useSelector((state: GlobalState) => state);
   const dispatch = useDispatch();
 
@@ -162,6 +163,10 @@ function Navbar({ show }: { show: boolean }) {
               label: '全局配置（机构级）',
               value: GLOBAL_KEY,
             },
+            {
+              label: '＋ 新建客户',
+              value: NEW_ENTERPRISE_KEY,
+            },
             ...enterprises.map((item) => ({
               label: item.name,
               value: item.id,
@@ -171,6 +176,9 @@ function Navbar({ show }: { show: boolean }) {
             if (value === GLOBAL_KEY) {
               setScope('global');
               history.push('/bookkeeping/templates');
+            } else if (value === NEW_ENTERPRISE_KEY) {
+              setScope('global');
+              history.push('/bookkeeping/enterprise');
             } else {
               setEnterpriseId(value as string);
               history.push('/bookkeeping/ledger');

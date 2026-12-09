@@ -1,4 +1,20 @@
-﻿export type PageKey = 'dashboard' | 'invoices' | 'ledger' | 'review' | 'reports';
+export type PageKey = 'dashboard' | 'invoices' | 'ledger' | 'review' | 'reports';
+
+/** 纳税人类型：小规模 / 一般纳税人 */
+export type TaxpayerType = 'small' | 'general';
+
+/** 账套（一个客户公司的一整套账） */
+export interface Enterprise {
+  id: string;
+  name: string;
+  shortName: string;
+  taxNo: string;
+  /** 当前会计期间，如「2026年11月」 */
+  period: string;
+  /** 会计准则 */
+  standard: string;
+  taxpayerType?: TaxpayerType;
+}
 
 export type InvoiceDirection = 'input' | 'output';
 export type InvoiceStatus = 'pending' | 'needs_review' | 'generated';

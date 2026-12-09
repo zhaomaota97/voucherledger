@@ -20,6 +20,10 @@ export const defaultOpeningRows = (): OpeningRow[] =>
     credit: item.openingCredit,
   }));
 
+/** 新建客户时用的期初：科目结构照搬样例，金额清零，等用户填 */
+export const emptyOpeningRows = (): OpeningRow[] =>
+  defaultOpeningRows().map((row) => ({ ...row, debit: 0, credit: 0 }));
+
 export const openingTotals = (rows: OpeningRow[]) => {
   const debit = round2(sum(rows.map((row) => row.debit)));
   const credit = round2(sum(rows.map((row) => row.credit)));
