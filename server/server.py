@@ -167,6 +167,20 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith('/api/health'):
             self._send_json(200, {'ok': True, 'db': DB_PATH})
             return
+        if self.path.startswith('/api/backups/'):
+            name = os.path.basename(self.path.split('/api/backups/', 1)[1].split('?')[0])
+            path = os.path.join(BACKUP_DIR, name)
+            if not (name.startswith('state-') and name.endswith('.json')) or not os.path.isfile(path):
+                self._send_json(404, {'ok': False, 'error': '备份不存在'})
+                return
+            try:
+                with open(path, 'r', encoding='utf-8') as handle:
+                    payload = json.load(handle)
+            except Exception as error:  # noqa: BLE001
+                self._send_json(500, {'ok': False, 'error': str(error)})
+                return
+            self._send_json(200, {'ok': True, 'name': name, 'payload': payload})
+            return
         if self.path.startswith('/api/backups'):
             self._send_json(200, {'ok': True, 'backups': list_backups()})
             return

@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Card, Descriptions, Grid, Message, Space, Statistic, Table, Typography } from '@arco-design/web-react';
+import { Alert, Button, Card, Descriptions, Grid, Message, Modal, Space, Statistic, Table, Typography } from '@arco-design/web-react';
 import { IconDownload, IconRefresh, IconUpload } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { exportStateText, importStateText, stateSummary } from '@/bookkeeping/storage';
 import { backupFileName, downloadText } from '@/bookkeeping/export';
-import { listBackups, type BackupInfo } from '@/bookkeeping/remote';
+import { fetchBackup, listBackups, type BackupInfo } from '@/bookkeeping/remote';
 
 const { Title, Text } = Typography;
 const { Row, Col: ColItem } = Grid;
@@ -26,6 +26,29 @@ export default function DataPage() {
   const summary = useMemo(() => stateSummary({ ...state, version: 1, savedAt }), [state, savedAt]);
 
   const [backups, setBackups] = useState<BackupInfo[]>([]);
+
+  const restoreBackup = (name: string) => {
+    Modal.confirm({
+      title: '恢复这份备份？',
+      content: `当前数据会被「${name}」覆盖。建议先点「导出备份」留一份现在的数据。`,
+      okText: '确认恢复',
+      cancelText: '取消',
+      okButtonProps: { status: 'danger' },
+      onOk: async () => {
+        const snapshot = await fetchBackup(name);
+        if (!snapshot?.dataByEnterprise) {
+          Message.error('备份读取失败，文件可能已损坏或被删除');
+          return;
+        }
+        restoreData(snapshot.dataByEnterprise, {
+          enterpriseId: snapshot.enterpriseId,
+          scope: snapshot.scope,
+          enterprises: snapshot.enterprises,
+        });
+        Message.success(`已恢复到 ${name}`);
+      },
+    });
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -174,9 +197,18 @@ export default function DataPage() {
               {
                 title: '大小',
                 dataIndex: 'bytes',
-                width: 120,
+                width: 110,
                 align: 'right' as const,
                 render: (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`,
+              },
+              {
+                title: '操作',
+                width: 90,
+                render: (_: unknown, item: BackupInfo) => (
+                  <Button size="mini" onClick={() => restoreBackup(item.name)}>
+                    恢复
+                  </Button>
+                ),
               },
             ]}
           />

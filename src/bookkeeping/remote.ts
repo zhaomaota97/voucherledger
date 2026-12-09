@@ -66,3 +66,24 @@ export async function listBackups(): Promise<BackupInfo[]> {
     return [];
   }
 }
+
+/** 取回某一份备份的完整状态 */
+export async function fetchBackup(name: string): Promise<StoredState | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT * 2);
+    try {
+      const response = await fetch(`/api/backups/${encodeURIComponent(name)}`, {
+        signal: controller.signal,
+      });
+      if (!response.ok) return null;
+      const data = await response.json();
+      if (!data?.ok || !data.payload?.dataByEnterprise) return null;
+      return data.payload as StoredState;
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return null;
+  }
+}
