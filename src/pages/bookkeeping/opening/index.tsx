@@ -29,7 +29,7 @@ const toEditable = (rows: OpeningRow[]): EditableRow[] =>
   rows.map((row) => ({ ...row, _key: makeKey() }));
 
 export default function OpeningPage() {
-  const { enterprise, opening, setOpening } = useEnterprise();
+  const { enterprise, opening, setOpening, accounts } = useEnterprise();
   const [rows, setRows] = useState<EditableRow[]>(() => toEditable(opening));
 
   const totals = useMemo(() => openingTotals(rows), [rows]);
@@ -150,8 +150,24 @@ export default function OpeningPage() {
             </div>
           </div>
           <Space>
-            <Button icon={<IconRefresh />} onClick={() => setRows(toEditable(defaultOpeningRows()))}>
-              载入默认期初
+            <Button
+              icon={<IconRefresh />}
+              onClick={() =>
+                setRows(
+                  toEditable(
+                    accounts
+                      .filter((account) => account.enabled !== false)
+                      .map((account) => ({
+                        code: account.code,
+                        name: account.name,
+                        debit: 0,
+                        credit: 0,
+                      }))
+                  )
+                )
+              }
+            >
+              按科目表重建（清零）
             </Button>
             <Button icon={<IconPlus />} onClick={addRow}>
               添加科目

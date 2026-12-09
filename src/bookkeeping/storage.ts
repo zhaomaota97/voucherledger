@@ -1,5 +1,6 @@
 import type { Enterprise, Invoice, Voucher } from './types';
 import type { OpeningRow } from './opening';
+import type { AccountRow } from './accounts';
 
 /** 单个账套的数据集 */
 export interface DataSet {
@@ -9,6 +10,8 @@ export interface DataSet {
   opening?: OpeningRow[];
   /** 按期间存储的期初余额，键为 'YYYY-MM' */
   openings?: Record<string, OpeningRow[]>;
+  /** 科目表；缺省时使用小企业会计准则标准科目 */
+  accounts?: AccountRow[];
 }
 
 export interface StoredState {

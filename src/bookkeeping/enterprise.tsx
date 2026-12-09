@@ -4,6 +4,7 @@ import type { Enterprise, TaxpayerType } from './types';
 import { generateVouchers } from './utils';
 import { loadState, saveState, clearState, type DataSet } from './storage';
 import { defaultOpeningRows, emptyOpeningRows, resolveOpening, type OpeningRow } from './opening';
+import { defaultAccounts, type AccountRow } from './accounts';
 import { isPeriodLocked, removeClosingVouchers, buildClosingPlan, buildClosingVouchers } from './closing';
 import { listPeriods, mergePeriod, parsePeriod, slicePeriod, type PeriodInfo } from './period';
 import type { WorkspaceScope } from '../routes';
@@ -143,6 +144,10 @@ interface EnterpriseContextValue {
   availablePeriods: string[];
   /** 为指定期间写入期初余额（进入下一期时用） */
   setOpeningFor: (label: string, rows: OpeningRow[]) => void;
+  /** 当前账套的科目表 */
+  accounts: AccountRow[];
+  /** 保存科目表 */
+  setAccounts: (rows: AccountRow[]) => void;
   /** 新建客户（建账） */
   addEnterprise: (input: NewEnterpriseInput) => Enterprise;
   /** 账套级 / 机构级 */
@@ -327,6 +332,13 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
         });
       },
       availablePeriods,
+      accounts: rawData.accounts ?? defaultAccounts(),
+      setAccounts: (rows: AccountRow[]) => {
+        setDataByEnterprise((current) => {
+          const raw = current[enterprise.id] ?? emptyData();
+          return { ...current, [enterprise.id]: { ...raw, accounts: rows } };
+        });
+      },
       locked: isPeriodLocked(data?.vouchers ?? []),
       unlockPeriod: () => {
         setDataByEnterprise((current) => {
