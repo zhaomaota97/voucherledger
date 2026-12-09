@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import {
   Alert,
   Button,
@@ -13,6 +13,7 @@ import {
 } from '@arco-design/web-react';
 import { IconCheckCircle, IconClockCircle } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
+import { buildClosingPlan, buildClosingVouchers } from '@/bookkeeping/closing';
 import type { Voucher } from '@/bookkeeping/types';
 import { formatMoney, voucherStatusText } from '@/bookkeeping/utils';
 
@@ -49,12 +50,10 @@ interface CheckRow {
 }
 
 export default function ClosingPage() {
-  const { enterprise, data } = useEnterprise();
-  const [completed, setCompleted] = useState(false);
-
-  useEffect(() => {
-    setCompleted(false);
-  }, [enterprise.id]);
+  const { enterprise, data, updateData } = useEnterprise();
+  const vouchersOfEnterprise = data.vouchers;
+  // 本月是否已结转，直接看数据，而不是页面状态
+  const completed = vouchersOfEnterprise.some((voucher) => voucher.source === 'closing');
 
   const vouchers = data.vouchers;
   const entries = vouchers.flatMap((voucher) => voucher.entries);
@@ -162,8 +161,17 @@ export default function ClosingPage() {
   ];
 
   const runClosing = () => {
-    setCompleted(true);
-    Message.success(`结账完成：已生成 5 张结转凭证并锁定 ${enterprise.period}（演示）`);
+    const plan = buildClosingPlan(vouchers);
+    const created = buildClosingVouchers(vouchers, plan);
+    if (!created.length) {
+      Message.info('本期没有可结转的金额');
+      return;
+    }
+    updateData((current) => ({
+      ...current,
+      vouchers: [...current.vouchers.filter((voucher) => voucher.source !== 'closing'), ...created],
+    }));
+    Message.success(`结账完成：已生成 ${created.length} 张结转凭证，${enterprise.period} 已锁定`);
   };
 
   const recalc = () => {

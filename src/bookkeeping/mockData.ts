@@ -1,4 +1,4 @@
-﻿import type { Invoice, Voucher } from './types';
+import type { Invoice, Voucher } from './types';
 
 const line = (
   id: string,
@@ -285,7 +285,7 @@ export const reportData = {
     ],
     equity: [
       { code: '4001', name: '实收资本', ending: 500000, opening: 500000 },
-      { code: '4104', name: '利润分配—未分配利润', ending: 225662, opening: 225662 },
+      { code: '4104', name: '利润分配—未分配利润', ending: 298830, opening: 298830 },
       { code: '4103', name: '本年利润', ending: 146000, opening: 0 },
     ],
   },
@@ -323,7 +323,7 @@ export const reportData = {
     { code: '22210101', name: '应交税费—进项税额', openingDebit: 0, openingCredit: 0, debit: 1080.98, credit: 0, endingDebit: 1080.98, endingCredit: 0 },
     { code: '22210105', name: '应交税费—销项税额', openingDebit: 0, openingCredit: 0, debit: 0, credit: 12000, endingDebit: 0, endingCredit: 12000 },
     { code: '4001', name: '实收资本', openingDebit: 0, openingCredit: 500000, debit: 0, credit: 0, endingDebit: 0, endingCredit: 500000 },
-    { code: '4104', name: '未分配利润', openingDebit: 0, openingCredit: 225662, debit: 0, credit: 0, endingDebit: 0, endingCredit: 225662 },
+    { code: '4104', name: '未分配利润', openingDebit: 0, openingCredit: 298830, debit: 0, credit: 0, endingDebit: 0, endingCredit: 298830 },
     { code: '6001', name: '主营业务收入', openingDebit: 0, openingCredit: 0, debit: 0, credit: 200000, endingDebit: 0, endingCredit: 200000 },
     { code: '6401', name: '主营业务成本', openingDebit: 0, openingCredit: 0, debit: 12000, credit: 0, endingDebit: 12000, endingCredit: 0 },
     { code: '6602', name: '管理费用', openingDebit: 0, openingCredit: 0, debit: 18000, credit: 0, endingDebit: 18000, endingCredit: 0 },

@@ -2,9 +2,20 @@ import React, { useMemo, useState } from 'react';
 import { Card, Grid, Select, Space, Table, Tabs, Tag, Typography } from '@arco-design/web-react';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { reportData } from '@/bookkeeping/mockData';
+import {
+  computeBalanceSheet,
+  computeIncome,
+  computeIncomeYtd,
+  computeTrialBalance,
+} from '@/bookkeeping/statements';
+import type {
+  IncomeRow as StatementIncomeRow,
+  SheetRow as StatementSheetRow,
+  TrialRow as StatementTrialRow,
+} from '@/bookkeeping/statements';
 import { formatDate, formatMoney } from '@/bookkeeping/utils';
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 const { Row, Col } = Grid;
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
@@ -12,19 +23,11 @@ const near = (left: number, right: number) => Math.abs(left - right) < 0.005;
 const round2 = (value: number) => Math.round(value * 100) / 100;
 const moneyText = (value: number, bold?: boolean) => <Text bold={bold}>{formatMoney(value)}</Text>;
 
-interface BalanceRow {
-  code: string;
-  name: string;
-  ending: number;
-  opening: number;
+interface BalanceRow extends StatementSheetRow {
   bold?: boolean;
 }
 
-interface IncomeRow {
-  code: string;
-  name: string;
-  current: number;
-  ytd: number;
+interface IncomeRow extends StatementIncomeRow {
   bold?: boolean;
 }
 
@@ -36,15 +39,7 @@ interface CashRow {
   bold?: boolean;
 }
 
-interface TrialRow {
-  code: string;
-  name: string;
-  openingDebit: number;
-  openingCredit: number;
-  debit: number;
-  credit: number;
-  endingDebit: number;
-  endingCredit: number;
+interface TrialRow extends StatementTrialRow {
   bold?: boolean;
 }
 
@@ -72,27 +67,35 @@ export default function ReportsPage() {
   const { enterprise, data } = useEnterprise();
   const [tab, setTab] = useState('balance');
   const [detailCode, setDetailCode] = useState('');
-  const { balanceSheet, income, cashFlow, trialBalance } = reportData;
+
+  const { vouchers } = data;
+
+  // 全部报表数据由真实凭证计算：期初取 reportData，本期发生额来自 useEnterprise().data.vouchers
+  const { balanceSheet, income, trialBalance } = useMemo(() => {
+    return {
+      balanceSheet: computeBalanceSheet(vouchers),
+      income: computeIncome(vouchers),
+      trialBalance: computeTrialBalance(vouchers),
+    };
+  }, [vouchers]);
 
   // ---------- 资产负债表 ----------
-  const assetTotal = round2(sum(balanceSheet.assets.map((item) => item.ending)));
-  const assetOpeningTotal = round2(sum(balanceSheet.assets.map((item) => item.opening)));
-  const liabilitiesTotal = round2(sum(balanceSheet.liabilities.map((item) => item.ending)));
-  const liabilitiesOpeningTotal = round2(sum(balanceSheet.liabilities.map((item) => item.opening)));
-  const equityTotal = round2(sum(balanceSheet.equity.map((item) => item.ending)));
-  const equityOpeningTotal = round2(sum(balanceSheet.equity.map((item) => item.opening)));
-  const liabilityEquityTotal = round2(liabilitiesTotal + equityTotal);
+  const { assets, liabilities, equity, assetTotal, liabilityTotal, equityTotal, balanced } = balanceSheet;
+  const assetOpeningTotal = round2(sum(assets.map((item) => item.opening)));
+  const liabilitiesOpeningTotal = round2(sum(liabilities.map((item) => item.opening)));
+  const equityOpeningTotal = round2(sum(equity.map((item) => item.opening)));
+  const liabilityEquityTotal = round2(liabilityTotal + equityTotal);
   const liabilityEquityOpeningTotal = round2(liabilitiesOpeningTotal + equityOpeningTotal);
-  const balanceChecked = near(assetTotal, liabilityEquityTotal);
+  const balanceDifference = round2(assetTotal - liabilityEquityTotal);
 
   const assetRows: BalanceRow[] = [
-    ...balanceSheet.assets,
+    ...assets,
     { code: '', name: '资产合计', ending: assetTotal, opening: assetOpeningTotal, bold: true },
   ];
   const liabilityEquityRows: BalanceRow[] = [
-    ...balanceSheet.liabilities,
-    { code: '', name: '负债合计', ending: liabilitiesTotal, opening: liabilitiesOpeningTotal, bold: true },
-    ...balanceSheet.equity,
+    ...liabilities,
+    { code: '', name: '负债合计', ending: liabilityTotal, opening: liabilitiesOpeningTotal, bold: true },
+    ...equity,
     { code: '', name: '所有者权益合计', ending: equityTotal, opening: equityOpeningTotal, bold: true },
     { code: '', name: '负债和所有者权益合计', ending: liabilityEquityTotal, opening: liabilityEquityOpeningTotal, bold: true },
   ];
@@ -118,16 +121,16 @@ export default function ReportsPage() {
   ];
 
   // ---------- 利润表 ----------
-  const operatingProfit = round2(
-    income.reduce((total, item) => total + (item.code === '6001' ? item.current : -item.current), 0),
-  );
-  const operatingProfitYtd = round2(
-    income.reduce((total, item) => total + (item.code === '6001' ? item.ytd : -item.ytd), 0),
+  const incomeYtd = useMemo(
+    () => computeIncomeYtd(income.rows, income.incomeTax),
+    [income.rows, income.incomeTax]
   );
   const incomeRows: IncomeRow[] = [
-    ...income,
-    { code: '', name: '二、营业利润', current: operatingProfit, ytd: operatingProfitYtd, bold: true },
-    { code: '', name: '三、利润总额', current: operatingProfit, ytd: operatingProfitYtd, bold: true },
+    ...income.rows,
+    { code: '', name: '二、营业利润', current: income.profitBeforeTax, ytd: incomeYtd.profitBeforeTax, bold: true },
+    { code: '', name: '三、利润总额', current: income.profitBeforeTax, ytd: incomeYtd.profitBeforeTax, bold: true },
+    { code: '6801', name: '减：所得税费用', current: income.incomeTax, ytd: incomeYtd.incomeTax },
+    { code: '', name: '四、净利润', current: income.netProfit, ytd: incomeYtd.netProfit, bold: true },
   ];
 
   const incomeColumns = [
@@ -150,8 +153,8 @@ export default function ReportsPage() {
     },
   ];
 
-  // ---------- 现金流量表 ----------
-  const cashRows: CashRow[] = cashFlow;
+  // ---------- 现金流量表（保持示例数据） ----------
+  const cashRows: CashRow[] = reportData.cashFlow;
 
   const cashColumns = [
     {
@@ -207,7 +210,7 @@ export default function ReportsPage() {
   // ---------- 总账：按一级科目归集本期发生额 ----------
   const generalRows = useMemo(() => {
     const map = new Map<string, { name: string; debit: number; credit: number }>();
-    data.vouchers.forEach((voucher) => {
+    vouchers.forEach((voucher) => {
       voucher.entries.forEach((item) => {
         const code = item.accountCode.slice(0, 4);
         const dashIndex = item.accountName.indexOf('—');
@@ -235,7 +238,7 @@ export default function ReportsPage() {
       ...rows,
       { code: '', name: '合计', debit: debitTotal, credit: creditTotal, balance: round2(debitTotal - creditTotal), bold: true },
     ];
-  }, [data.vouchers]);
+  }, [vouchers]);
 
   const generalColumns = [
     {
@@ -264,10 +267,10 @@ export default function ReportsPage() {
     },
   ];
 
-  // ---------- 明细账：从凭证分录中选择科目 ----------
+  // ---------- 明细账：从真实凭证分录取科目 ----------
   const accountOptions = useMemo(() => {
     const map = new Map<string, string>();
-    data.vouchers.forEach((voucher) => {
+    vouchers.forEach((voucher) => {
       voucher.entries.forEach((item) => {
         if (!map.has(item.accountCode)) map.set(item.accountCode, item.accountName);
       });
@@ -275,7 +278,7 @@ export default function ReportsPage() {
     return Array.from(map.entries())
       .map(([code, name]) => ({ code, name, label: `${code} ${name}` }))
       .sort((left, right) => left.code.localeCompare(right.code));
-  }, [data.vouchers]);
+  }, [vouchers]);
 
   const activeDetail = accountOptions.find((item) => item.code === detailCode) || accountOptions[0];
 
@@ -283,7 +286,7 @@ export default function ReportsPage() {
     if (!activeDetail) return [];
     const openingItem = trialBalance.find((item) => item.code === activeDetail.code);
     const opening = openingItem ? openingItem.openingDebit - openingItem.openingCredit : 0;
-    const lines = data.vouchers
+    const lines = vouchers
       .slice()
       .sort((left, right) => left.date.localeCompare(right.date))
       .flatMap((voucher) =>
@@ -310,7 +313,7 @@ export default function ReportsPage() {
       ...runningLines,
       { id: 'total', date: '', number: '—', summary: '本期合计', debit: debitTotal, credit: creditTotal, balance: round2(balance), bold: true },
     ];
-  }, [data.vouchers, activeDetail]);
+  }, [vouchers, activeDetail, trialBalance]);
 
   const detailColumns = [
     {
@@ -402,9 +405,11 @@ export default function ReportsPage() {
               <Text type="secondary">
                 资产合计 {formatMoney(assetTotal)} ＝ 负债和所有者权益合计 {formatMoney(liabilityEquityTotal)}
               </Text>
-              <Tag color={balanceChecked ? 'green' : 'red'}>
-                {balanceChecked ? '勾稽通过' : '勾稽不平'}
-              </Tag>
+              {near(assetTotal, liabilityEquityTotal) && balanced ? (
+                <Tag color="green">勾稽通过</Tag>
+              ) : (
+                <Tag color="red">勾稽不平，差额 {formatMoney(balanceDifference)}</Tag>
+              )}
             </div>
           </>
         )}
@@ -414,9 +419,16 @@ export default function ReportsPage() {
         {reportCard(
           '利润表',
           <>
-            <Table rowKey="name" columns={incomeColumns} data={incomeRows} pagination={false} size="small" />
+            <Table
+              rowKey={(row: IncomeRow) => `${row.code}-${row.name}`}
+              columns={incomeColumns}
+              data={incomeRows}
+              pagination={false}
+              size="small"
+            />
             <div style={{ marginTop: 10 }}>
               <Text type="secondary" style={{ fontSize: 12 }}>
+                按损益类科目当期发生额计算，期末结转凭证不计入本期损益；
                 营业利润与利润总额按「营业收入 − 营业成本 − 税金及附加 − 销售费用 − 管理费用 − 财务费用」计算，本期无营业外收支。
               </Text>
             </div>
@@ -430,7 +442,9 @@ export default function ReportsPage() {
           <>
             <Table rowKey="name" columns={cashColumns} data={cashRows} pagination={false} size="small" />
             <div style={{ marginTop: 10 }}>
-              <Text type="secondary" style={{ fontSize: 12 }}>负数以「-」表示，净额类项目加粗显示。</Text>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                现金流量项目尚未在凭证分录上打标，当前为示例数据。
+              </Text>
             </div>
           </>
         )}
@@ -450,7 +464,8 @@ export default function ReportsPage() {
             />
             <div style={{ marginTop: 10 }}>
               <Text type="secondary" style={{ fontSize: 12 }}>
-                合计行为各列加总；各科目满足「期初余额 ＋ 本期借方 − 本期贷方 ＝ 期末借方（贷方）」。
+                合计行为各列加总；期初余额取报表初始数据，本期发生额来自记账凭证，
+                各科目满足「期初余额 ＋ 本期借方 − 本期贷方 ＝ 期末借方（贷方）」。
               </Text>
             </div>
           </>

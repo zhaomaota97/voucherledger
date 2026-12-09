@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { initialInvoices, initialVouchers } from './mockData';
 import type { Invoice, Voucher } from './types';
 import { generateVouchers } from './utils';
+import { loadState, saveState, clearState, type DataSet } from './storage';
 import type { WorkspaceScope } from '../routes';
 
 export interface Enterprise {
@@ -13,10 +14,7 @@ export interface Enterprise {
   standard: string;
 }
 
-export interface BookkeepingData {
-  invoices: Invoice[];
-  vouchers: Voucher[];
-}
+export type BookkeepingData = DataSet;
 
 export const enterprises: Enterprise[] = [
   { id: 'enterprise-1', name: '杭州澄明设计有限公司', shortName: '澄明设计', taxNo: '91330106MA2B0X8L2Q', period: '2026年11月', standard: '小企业会计准则' },
@@ -45,7 +43,7 @@ const takeData = (base: BookkeepingData, invoiceIds: string[]): BookkeepingData 
   return { invoices, vouchers };
 };
 
-const makeAllData = () => {
+const makeAllData = (): Record<string, BookkeepingData> => {
   const base = makeBaseData();
   return {
     'enterprise-1': base,
@@ -53,6 +51,24 @@ const makeAllData = () => {
     'enterprise-3': takeData(base, ['inv-001', 'inv-003', 'inv-005', 'inv-007', 'inv-008']),
   };
 };
+
+/** 首次进入时读取本地存档；没有存档或存档损坏就从样例数据开始 */
+const restored = loadState();
+
+const initialEnterpriseId =
+  restored && enterprises.some((item) => item.id === restored.enterpriseId)
+    ? restored.enterpriseId
+    : 'enterprise-1';
+
+const initialScope = (): WorkspaceScope => {
+  if (restored?.scope) return restored.scope;
+  return window.location.pathname.startsWith('/bookkeeping/templates') ? 'global' : 'enterprise';
+};
+
+const initialData = (): Record<string, BookkeepingData> => ({
+  ...makeAllData(),
+  ...(restored?.dataByEnterprise ?? {}),
+});
 
 interface EnterpriseContextValue {
   enterprises: Enterprise[];
@@ -63,26 +79,35 @@ interface EnterpriseContextValue {
   setScope: (scope: WorkspaceScope) => void;
   data: BookkeepingData;
   updateData: (updater: (current: BookkeepingData) => BookkeepingData) => void;
+  /** 清空本地存档并恢复到初始样例数据 */
+  resetToSeed: () => void;
+  /** 最近一次存档时间 */
+  savedAt: string;
 }
 
 const EnterpriseContext = createContext<EnterpriseContextValue | null>(null);
 
 export function EnterpriseProvider({ children }: { children: React.ReactNode }) {
-  const [enterpriseId, setEnterpriseId] = useState('enterprise-1');
-  // 直接打开机构级页面（如凭证模板）时，默认进入全局配置空间
-  const [scope, setScope] = useState<WorkspaceScope>(() =>
-    window.location.pathname.startsWith('/bookkeeping/templates') ? 'global' : 'enterprise'
-  );
-  const [dataByEnterprise, setDataByEnterprise] = useState(makeAllData);
+  const [enterpriseId, setEnterpriseIdState] = useState(initialEnterpriseId);
+  const [scope, setScope] = useState<WorkspaceScope>(initialScope);
+  const [dataByEnterprise, setDataByEnterprise] = useState(initialData);
+  const [savedAt, setSavedAt] = useState(restored?.savedAt ?? '');
+
   const enterprise = enterprises.find((item) => item.id === enterpriseId) || enterprises[0];
   const data = dataByEnterprise[enterprise.id];
+
+  // 任何数据、账套、空间变化都自动存档，刷新不丢
+  useEffect(() => {
+    saveState({ scope, enterpriseId, dataByEnterprise });
+    setSavedAt(new Date().toISOString());
+  }, [scope, enterpriseId, dataByEnterprise]);
 
   const value = useMemo<EnterpriseContextValue>(
     () => ({
       enterprises,
       enterprise,
       setEnterpriseId: (id: string) => {
-        setEnterpriseId(id);
+        setEnterpriseIdState(id);
         setScope('enterprise');
       },
       scope,
@@ -94,8 +119,15 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
           [enterprise.id]: updater(current[enterprise.id]),
         }));
       },
+      resetToSeed: () => {
+        clearState();
+        setDataByEnterprise(makeAllData());
+        setEnterpriseIdState('enterprise-1');
+        setScope('enterprise');
+      },
+      savedAt,
     }),
-    [data, enterprise, scope]
+    [data, enterprise, scope, savedAt]
   );
 
   return <EnterpriseContext.Provider value={value}>{children}</EnterpriseContext.Provider>;

@@ -1,5 +1,12 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
+# 真实客户数据：只放本地，绝不提交（用完即删）
+/data/
+/real-data/
+*.xls
+*.xlsx
+*.ofd
+
 # dependencies
 /node_modules
 /.pnp
