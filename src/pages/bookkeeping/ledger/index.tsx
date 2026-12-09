@@ -18,8 +18,9 @@ import {
   Typography,
 } from '@arco-design/web-react';
 import type { TableColumnProps } from '@arco-design/web-react';
-import { IconPlus, IconUpload } from '@arco-design/web-react/icon';
+import { IconDownload, IconPlus, IconUpload } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
+import { buildVoucherEntriesCsv, downloadCsv } from '@/bookkeeping/export';
 import { parseInvoiceFile } from '@/bookkeeping/importInvoices';
 import type { Invoice, Voucher, VoucherEntry } from '@/bookkeeping/types';
 import {
@@ -271,6 +272,20 @@ export default function LedgerPage() {
                 event.target.value = '';
               }}
             />
+            <Button
+              icon={<IconDownload />}
+              onClick={() => {
+                const { headers, rows } = buildVoucherEntriesCsv(data.vouchers);
+                if (!rows.length) {
+                  Message.info('本月还没有凭证可以导出');
+                  return;
+                }
+                downloadCsv(`台账-${enterprise.shortName}-${enterprise.period}.csv`, headers, rows);
+                Message.success(`已导出 ${data.vouchers.length} 张凭证的分录明细`);
+              }}
+            >
+              导出台账
+            </Button>
             <Button icon={<IconPlus />} onClick={openManual}>
               口头记账
             </Button>

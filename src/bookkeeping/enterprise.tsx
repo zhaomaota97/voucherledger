@@ -60,9 +60,13 @@ const initialEnterpriseId =
     ? restored.enterpriseId
     : 'enterprise-1';
 
+/** 机构级页面的路径前缀：直接打开这些地址时应进入全局配置空间 */
+const GLOBAL_PREFIXES = ['/bookkeeping/templates', '/bookkeeping/data'];
+
 const initialScope = (): WorkspaceScope => {
   if (restored?.scope) return restored.scope;
-  return window.location.pathname.startsWith('/bookkeeping/templates') ? 'global' : 'enterprise';
+  const path = window.location.pathname;
+  return GLOBAL_PREFIXES.some((prefix) => path.startsWith(prefix)) ? 'global' : 'enterprise';
 };
 
 const initialData = (): Record<string, BookkeepingData> => ({
@@ -73,12 +77,21 @@ const initialData = (): Record<string, BookkeepingData> => ({
 interface EnterpriseContextValue {
   enterprises: Enterprise[];
   enterprise: Enterprise;
+  /** 当前账套 id */
+  enterpriseId: string;
   setEnterpriseId: (id: string) => void;
   /** 账套级 / 机构级 */
   scope: WorkspaceScope;
   setScope: (scope: WorkspaceScope) => void;
   data: BookkeepingData;
   updateData: (updater: (current: BookkeepingData) => BookkeepingData) => void;
+  /** 全部账套的原始数据，供备份与导出使用 */
+  allData: Record<string, BookkeepingData>;
+  /** 从备份恢复全部账套数据 */
+  restoreData: (
+    next: Record<string, BookkeepingData>,
+    options?: { enterpriseId?: string; scope?: WorkspaceScope }
+  ) => void;
   /** 清空本地存档并恢复到初始样例数据 */
   resetToSeed: () => void;
   /** 最近一次存档时间 */
@@ -106,6 +119,7 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
     () => ({
       enterprises,
       enterprise,
+      enterpriseId,
       setEnterpriseId: (id: string) => {
         setEnterpriseIdState(id);
         setScope('enterprise');
@@ -119,6 +133,14 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
           [enterprise.id]: updater(current[enterprise.id]),
         }));
       },
+      allData: dataByEnterprise,
+      restoreData: (next, options) => {
+        setDataByEnterprise(next);
+        if (options?.enterpriseId && enterprises.some((item) => item.id === options.enterpriseId)) {
+          setEnterpriseIdState(options.enterpriseId);
+        }
+        if (options?.scope) setScope(options.scope);
+      },
       resetToSeed: () => {
         clearState();
         setDataByEnterprise(makeAllData());
@@ -127,7 +149,7 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
       },
       savedAt,
     }),
-    [data, enterprise, scope, savedAt]
+    [data, enterprise, scope, savedAt, dataByEnterprise]
   );
 
   return <EnterpriseContext.Provider value={value}>{children}</EnterpriseContext.Provider>;

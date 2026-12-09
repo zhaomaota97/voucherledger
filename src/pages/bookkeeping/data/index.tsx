@@ -1,0 +1,141 @@
+import React, { useMemo, useRef } from 'react';
+import { Alert, Button, Card, Descriptions, Grid, Message, Space, Statistic, Typography } from '@arco-design/web-react';
+import { IconDownload, IconRefresh, IconUpload } from '@arco-design/web-react/icon';
+import { useEnterprise } from '@/bookkeeping/enterprise';
+import { exportStateText, importStateText, stateSummary } from '@/bookkeeping/storage';
+import { backupFileName, downloadText } from '@/bookkeeping/export';
+
+const { Title, Text } = Typography;
+const { Row, Col: ColItem } = Grid;
+
+export default function DataPage() {
+  const { enterprise, allData, scope, enterpriseId, restoreData, resetToSeed, savedAt } = useEnterprise();
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const state = useMemo(
+    () => ({
+      scope,
+      enterpriseId,
+      dataByEnterprise: allData,
+    }),
+    [scope, enterpriseId, allData]
+  );
+
+  const summary = useMemo(() => stateSummary({ ...state, version: 1, savedAt }), [state, savedAt]);
+
+  const handleExport = () => {
+    const text = exportStateText(state);
+    downloadText(backupFileName('json'), text, 'application/json;charset=utf-8', false);
+    Message.success('备份已导出，请存到你自己的目录');
+  };
+
+  const handleImport = async (file: File) => {
+    try {
+      const text = await file.text();
+      const restored = importStateText(text);
+      restoreData(restored.dataByEnterprise, {
+        enterpriseId: restored.enterpriseId,
+        scope: restored.scope,
+      });
+      Message.success(
+        `已恢复 ${Object.keys(restored.dataByEnterprise).length} 个账套的数据`
+      );
+    } catch (error) {
+      Message.error(error instanceof Error ? error.message : '恢复失败：文件无法解析');
+    }
+  };
+
+  return (
+    <>
+      <Card>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 24 }}>
+          <div>
+            <Title heading={5} style={{ margin: 0 }}>
+              数据管理
+            </Title>
+            <Text type="secondary">数据只存在这台电脑的浏览器里，换电脑或清理浏览器数据前请务必先导出备份</Text>
+            <div style={{ marginTop: 8 }}>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                当前账套：{enterprise.name} · {enterprise.period}
+              </Text>
+            </div>
+          </div>
+          <Space>
+            <Button icon={<IconDownload />} onClick={handleExport}>
+              导出备份
+            </Button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".json"
+              style={{ display: 'none' }}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void handleImport(file);
+                event.target.value = '';
+              }}
+            />
+            <Button type="primary" icon={<IconUpload />} onClick={() => fileRef.current?.click()}>
+              恢复备份
+            </Button>
+          </Space>
+        </div>
+      </Card>
+
+      <Row gutter={16} style={{ marginTop: 16 }}>
+        <ColItem span={6}>
+          <Card>
+            <Statistic title="账套数" value={summary.enterprises} suffix="个" />
+          </Card>
+        </ColItem>
+        <ColItem span={6}>
+          <Card>
+            <Statistic title="发票" value={summary.invoices} suffix="张" />
+          </Card>
+        </ColItem>
+        <ColItem span={6}>
+          <Card>
+            <Statistic title="记账凭证" value={summary.vouchers} suffix="张" />
+          </Card>
+        </ColItem>
+        <ColItem span={6}>
+          <Card>
+            <Statistic
+              title="最近保存"
+              value={summary.savedAt ? new Date(summary.savedAt).toLocaleTimeString('zh-CN') : '—'}
+            />
+          </Card>
+        </ColItem>
+      </Row>
+
+      <Card style={{ marginTop: 16 }} title="存档说明">
+        <Descriptions
+          column={1}
+          data={[
+            { label: '存储位置', value: '本机浏览器 localStorage（键名 voucherledger:store:v1）' },
+            { label: '自动保存', value: '任何新增凭证、导入发票、切换账套都会立即存档' },
+            { label: '备份内容', value: '全部账套的发票与凭证、当前账套、当前工作空间' },
+            { label: '导出格式', value: 'JSON（可再次导入恢复）' },
+          ]}
+        />
+        <Alert
+          style={{ marginTop: 16 }}
+          type="warning"
+          content="这里的数据是真实业务数据：不要提交到代码仓库，也不要上传到任何在线服务。换电脑时用「导出备份」带走。"
+        />
+        <div style={{ marginTop: 16 }}>
+          <Button
+            status="danger"
+            icon={<IconRefresh />}
+            onClick={() => {
+              resetToSeed();
+              Message.success('已清空本地存档并恢复到初始样例数据');
+            }}
+          >
+            清空存档，恢复初始数据
+          </Button>
+        </div>
+      </Card>
+    </>
+  );
+}
