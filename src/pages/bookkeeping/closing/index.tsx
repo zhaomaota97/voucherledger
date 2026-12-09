@@ -53,7 +53,7 @@ interface CheckRow {
 }
 
 export default function ClosingPage() {
-  const { enterprise, data, updateData, locked, unlockPeriod, opening, setOpening, setOpeningFor, setPeriodLabel } = useEnterprise();
+  const { enterprise, data, updateData, locked, unlockPeriod, opening, setOpeningFor, setPeriodLabel, log } = useEnterprise();
   const vouchersOfEnterprise = data.vouchers;
   // 本月是否已结账：存在结转凭证即视为已结账并锁定期间
   const completed = locked;
@@ -174,6 +174,7 @@ export default function ClosingPage() {
       ...current,
       vouchers: [...current.vouchers.filter((voucher) => voucher.source !== 'closing'), ...created],
     }));
+    log('执行结账', `${enterprise.period} 生成 ${created.length} 张结转凭证，期间锁定`);
     Message.success(`结账完成：已生成 ${created.length} 张结转凭证，${enterprise.period} 已锁定`);
   };
 

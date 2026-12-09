@@ -41,6 +41,7 @@ export const globalRoutes: IRoute[] = [
       { name: '凭证模板', key: 'bookkeeping/templates' },
       { name: '新建客户', key: 'bookkeeping/enterprise' },
       { name: '数据管理', key: 'bookkeeping/data' },
+      { name: '操作日志', key: 'bookkeeping/audit' },
       {
         name: 'menu.dashboard',
         key: 'dashboard',

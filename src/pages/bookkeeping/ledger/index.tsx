@@ -87,7 +87,7 @@ const entryTotal = (voucher: Voucher) =>
   );
 
 export default function LedgerPage() {
-  const { enterprise, data, updateData, locked } = useEnterprise();
+  const { enterprise, data, updateData, locked, log } = useEnterprise();
   const [importing, setImporting] = useState(false);
   const [printing, setPrinting] = useState<Voucher | null>(null);
   const [batchPrinting, setBatchPrinting] = useState(false);
@@ -152,6 +152,7 @@ export default function LedgerPage() {
   const confirmImport = () => {
     if (!plan) return;
     updateData((current) => commitImportPlan(current, plan));
+    log('导入发票', `${plan.fresh.length} 张发票，生成 ${plan.vouchers.length} 张凭证`);
     const reviewHint = plan.needsReview.length ? `，${plan.needsReview.length} 张停在需确认` : '';
     Message.success(`已导入 ${plan.fresh.length} 张发票；生成 ${plan.vouchers.length} 张凭证${reviewHint}`);
     setPlan(null);

@@ -6,6 +6,7 @@ import { loadState, saveState, clearState, type DataSet } from './storage';
 import { defaultOpeningRows, emptyOpeningRows, resolveOpening, openingFromEnding, type OpeningRow } from './opening';
 import { defaultAccounts, type AccountRow } from './accounts';
 import { computeTrialBalance } from './statements';
+import { appendAudit, makeAuditEntry, type AuditEntry } from './audit';
 import { isPeriodLocked, removeClosingVouchers, buildClosingPlan, buildClosingVouchers } from './closing';
 import { listPeriods, mergePeriod, parsePeriod, slicePeriod, nextPeriod, type PeriodInfo } from './period';
 import type { WorkspaceScope } from '../routes';
@@ -100,6 +101,7 @@ const GLOBAL_PREFIXES = [
   '/bookkeeping/templates',
   '/bookkeeping/data',
   '/bookkeeping/enterprise',
+  '/bookkeeping/audit',
 ];
 
 /** 从当前路径推断该在哪个空间：机构级页面 → global；账套页面 → enterprise */
@@ -179,6 +181,10 @@ interface EnterpriseContextValue {
   resetToSeed: () => void;
   /** 最近一次存档时间 */
   savedAt: string;
+  /** 操作留痕（倒序，最多 500 条） */
+  audit: AuditEntry[];
+  /** 记录一条操作留痕 */
+  log: (action: string, detail?: string, target?: { id?: string; name?: string }) => void;
   /** 存档位置：remote = 已镜像到本地 SQLite；local = 仅浏览器 */
   storageMode: 'local' | 'remote';
 }
@@ -192,6 +198,7 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
   const [dataByEnterprise, setDataByEnterprise] = useState(initialData);
   const [savedAt, setSavedAt] = useState(restored?.savedAt ?? '');
   const [storageMode, setStorageMode] = useState<'local' | 'remote'>('local');
+  const [audit, setAudit] = useState<AuditEntry[]>(restored?.audit ?? []);
   const [ready, setReady] = useState(false);
   const pushTimer = useRef<number | undefined>(undefined);
 
@@ -206,6 +213,15 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
     if (!keys.includes(period.key)) keys.unshift(period.key);
     return keys;
   }, [rawData.vouchers, rawData.invoices, period.key]);
+
+  const log = (action: string, detail?: string, target?: { id?: string; name?: string }) => {
+    setAudit((current) =>
+      appendAudit(
+        current,
+        makeAuditEntry(action, detail, target ?? { id: enterpriseId, name: enterprise?.name })
+      )
+    );
+  };
 
   // 启动时先向本地服务要一次存档；服务器上的更新则覆盖本地
   useEffect(() => {
@@ -232,6 +248,7 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
           if (pathScope) setScope(pathScope);
           else if (remote.scope) setScope(remote.scope);
           setSavedAt(remoteSaved);
+          if (Array.isArray(remote.audit)) setAudit(remote.audit);
         }
       }
       setReady(true);
@@ -245,7 +262,7 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
   useEffect(() => {
     if (!ready) return;
     const stamp = new Date().toISOString();
-    saveState({ scope, enterpriseId, dataByEnterprise, enterprises: enterpriseList });
+    saveState({ scope, enterpriseId, dataByEnterprise, enterprises: enterpriseList, audit });
     setSavedAt(stamp);
     const payload: StoredState = {
       version: 1,
@@ -253,6 +270,7 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
       enterpriseId,
       dataByEnterprise,
       enterprises: enterpriseList,
+      audit,
       savedAt: stamp,
     };
     if (pushTimer.current) window.clearTimeout(pushTimer.current);
@@ -261,7 +279,7 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
         if (ok) setStorageMode('remote');
       });
     }, 800);
-  }, [ready, scope, enterpriseId, dataByEnterprise, enterpriseList]);
+  }, [ready, scope, enterpriseId, dataByEnterprise, enterpriseList, audit]);
 
   const value = useMemo<EnterpriseContextValue>(
     () => ({
@@ -296,6 +314,10 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
         }));
         setEnterpriseIdState(id);
         setScope('enterprise');
+        log('新建客户', `${created.name}（${created.taxpayerType === 'small' ? '小规模' : '一般纳税人'}）`, {
+          id,
+          name: created.name,
+        });
         return created;
       },
       scope,
@@ -320,6 +342,7 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
             },
           };
         });
+        log('保存期初余额', `${period.label} · ${rows.length} 个科目`);
       },
       setOpeningFor: (label: string, rows: OpeningRow[]) => {
         const key = parsePeriod(label).key;
@@ -341,6 +364,7 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
           const raw = current[enterprise.id] ?? emptyData();
           return { ...current, [enterprise.id]: { ...raw, accounts: rows } };
         });
+        log('保存科目表', `${rows.length} 个科目`);
       },
       locked: isPeriodLocked(data?.vouchers ?? []),
       unlockPeriod: () => {
@@ -351,6 +375,7 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
             [enterprise.id]: { ...target, vouchers: removeClosingVouchers(target.vouchers) },
           };
         });
+        log('反结账', '撤销结转凭证，期间解锁');
       },
       batchClose: () => {
         const closed: string[] = [];
@@ -383,6 +408,7 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
         });
 
         if (closed.length) setDataByEnterprise(nextMap);
+        if (closed.length) log('批量结账', `已结账 ${closed.length} 户：${closed.join('、')}`);
         return { closed, skipped };
       },
       batchNextPeriod: () => {
@@ -417,6 +443,7 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
         if (advanced.length) {
           setDataByEnterprise(nextMap);
           setEnterpriseList(nextList);
+          log('批量翻月', `已翻月 ${advanced.length} 户：${advanced.join('、')}`);
         }
         return { advanced, skipped };
       },
@@ -428,6 +455,8 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
           setEnterpriseIdState(options.enterpriseId);
         }
         if (options?.scope) setScope(options.scope);
+        if (options?.enterprises?.length) setEnterpriseList(options.enterprises);
+        log('恢复备份', `来自备份文件的 ${Object.keys(next).length} 个账套`);
       },
       resetToSeed: () => {
         clearState();
@@ -442,11 +471,14 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
         setDataByEnterprise(reset);
         setEnterpriseIdState(list[0].id);
         setScope('enterprise');
+        log('清空存档并恢复初始数据');
       },
       savedAt,
       storageMode,
+      audit,
+      log,
     }),
-    [data, enterprise, enterpriseId, enterpriseList, scope, savedAt, dataByEnterprise, storageMode, period, rawData, availablePeriods]
+    [data, enterprise, enterpriseId, enterpriseList, scope, savedAt, dataByEnterprise, storageMode, period, rawData, availablePeriods, audit]
   );
 
   return <EnterpriseContext.Provider value={value}>{children}</EnterpriseContext.Provider>;

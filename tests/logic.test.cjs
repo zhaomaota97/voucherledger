@@ -281,6 +281,18 @@ function runAll(buildDir) {
   const balanceExport = statementOutputs.find((item) => item.key === 'balance');
   check('报表导出含合计行', balanceExport.rows.some((row) => row[2] === '资产合计'));
 
+  // ---------------- 操作留痕 ----------------
+  section('操作留痕');
+  const audit = load('audit.js');
+  const one = audit.makeAuditEntry('执行结账', '生成 5 张结转凭证', { id: 'e1', name: '甲公司' });
+  check('留痕含时间/动作/客户', !!one.at && one.action === '执行结账' && one.enterpriseName === '甲公司');
+  let list = [];
+  for (let i = 0; i < audit.AUDIT_LIMIT + 10; i += 1) {
+    list = audit.appendAudit(list, audit.makeAuditEntry(`动作${i}`));
+  }
+  check('留痕数量封顶', list.length === audit.AUDIT_LIMIT, `${list.length} 条`);
+  check('最新一条在最前', list[0].action === `动作${audit.AUDIT_LIMIT + 9}`, list[0].action);
+
   return failures;
 }
 

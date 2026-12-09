@@ -1,6 +1,7 @@
 import type { Enterprise, Invoice, Voucher } from './types';
 import type { OpeningRow } from './opening';
 import type { AccountRow } from './accounts';
+import type { AuditEntry } from './audit';
 
 /** 单个账套的数据集 */
 export interface DataSet {
@@ -21,6 +22,8 @@ export interface StoredState {
   dataByEnterprise: Record<string, DataSet>;
   /** 账套清单（含用户新建的客户）；缺省时使用内置样例 */
   enterprises?: Enterprise[];
+  /** 操作留痕，最多保留最近若干条 */
+  audit?: AuditEntry[];
   savedAt: string;
 }
 
@@ -55,6 +58,7 @@ export function saveState(state: {
   enterpriseId: string;
   dataByEnterprise: Record<string, DataSet>;
   enterprises?: Enterprise[];
+  audit?: AuditEntry[];
 }): void {
   try {
     const payload: StoredState = {
@@ -82,6 +86,7 @@ export function exportStateText(state: {
   enterpriseId: string;
   dataByEnterprise: Record<string, DataSet>;
   enterprises?: Enterprise[];
+  audit?: AuditEntry[];
 }): string {
   return JSON.stringify(
     { ...state, version: VERSION, exportedAt: new Date().toISOString() },
@@ -106,6 +111,7 @@ export function importStateText(text: string): StoredState {
     enterpriseId: parsed.enterpriseId || Object.keys(parsed.dataByEnterprise)[0],
     dataByEnterprise: parsed.dataByEnterprise,
     enterprises: Array.isArray(parsed.enterprises) ? parsed.enterprises : undefined,
+    audit: Array.isArray(parsed.audit) ? parsed.audit : undefined,
     savedAt: parsed.savedAt || new Date().toISOString(),
   };
 }
