@@ -44,9 +44,7 @@ const sourceMeta: Record<Voucher['source'], { text: string; color: string }> = {
 };
 
 const statusColor: Record<Voucher['status'], string> = {
-  draft: 'gray',
-  review: 'orange',
-  approved: 'green',
+  posted: 'green',
 };
 
 const entryColumns: TableColumnProps<VoucherEntry>[] = [

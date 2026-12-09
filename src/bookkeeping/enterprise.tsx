@@ -1,7 +1,8 @@
-﻿import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useContext, useMemo, useState } from 'react';
 import { initialInvoices, initialVouchers } from './mockData';
 import type { Invoice, Voucher } from './types';
 import { generateVouchers } from './utils';
+import type { WorkspaceScope } from '../routes';
 
 export interface Enterprise {
   id: string;
@@ -57,6 +58,9 @@ interface EnterpriseContextValue {
   enterprises: Enterprise[];
   enterprise: Enterprise;
   setEnterpriseId: (id: string) => void;
+  /** 账套级 / 机构级 */
+  scope: WorkspaceScope;
+  setScope: (scope: WorkspaceScope) => void;
   data: BookkeepingData;
   updateData: (updater: (current: BookkeepingData) => BookkeepingData) => void;
 }
@@ -65,22 +69,34 @@ const EnterpriseContext = createContext<EnterpriseContextValue | null>(null);
 
 export function EnterpriseProvider({ children }: { children: React.ReactNode }) {
   const [enterpriseId, setEnterpriseId] = useState('enterprise-1');
+  // 直接打开机构级页面（如凭证模板）时，默认进入全局配置空间
+  const [scope, setScope] = useState<WorkspaceScope>(() =>
+    window.location.pathname.startsWith('/bookkeeping/templates') ? 'global' : 'enterprise'
+  );
   const [dataByEnterprise, setDataByEnterprise] = useState(makeAllData);
   const enterprise = enterprises.find((item) => item.id === enterpriseId) || enterprises[0];
   const data = dataByEnterprise[enterprise.id];
 
-  const value = useMemo<EnterpriseContextValue>(() => ({
-    enterprises,
-    enterprise,
-    setEnterpriseId,
-    data,
-    updateData: (updater) => {
-      setDataByEnterprise((current) => ({
-        ...current,
-        [enterprise.id]: updater(current[enterprise.id]),
-      }));
-    },
-  }), [data, enterprise]);
+  const value = useMemo<EnterpriseContextValue>(
+    () => ({
+      enterprises,
+      enterprise,
+      setEnterpriseId: (id: string) => {
+        setEnterpriseId(id);
+        setScope('enterprise');
+      },
+      scope,
+      setScope,
+      data,
+      updateData: (updater) => {
+        setDataByEnterprise((current) => ({
+          ...current,
+          [enterprise.id]: updater(current[enterprise.id]),
+        }));
+      },
+    }),
+    [data, enterprise, scope]
+  );
 
   return <EnterpriseContext.Provider value={value}>{children}</EnterpriseContext.Provider>;
 }

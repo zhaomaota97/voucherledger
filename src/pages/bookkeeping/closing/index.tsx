@@ -71,7 +71,6 @@ export default function ClosingPage() {
     return near(debit, credit);
   }).length;
   const noInvoiceCount = vouchers.filter((voucher) => voucher.invoiceIds.length === 0).length;
-  const pendingVouchers = vouchers.filter((voucher) => voucher.status !== 'approved');
   const closingVouchers = vouchers.filter((voucher) => voucher.source === 'closing');
 
   // 按科目编码归集增值税与损益，测算五步结转金额
@@ -160,28 +159,14 @@ export default function ClosingPage() {
       pass: noInvoiceCount === 0,
       detail: `共 ${noInvoiceCount} 张无票业务凭证，结账前请确认业务真实性`,
     },
-    {
-      key: 'pending',
-      label: '4. 尚未审核凭证数',
-      pass: pendingVouchers.length === 0,
-      detail: `共 ${pendingVouchers.length} 张尚未审核凭证，未审核不允许结账`,
-    },
   ];
 
   const runClosing = () => {
-    if (pendingVouchers.length > 0) {
-      Message.warning(`存在 ${pendingVouchers.length} 张未审核凭证，请先完成凭证审核`);
-      return;
-    }
     setCompleted(true);
     Message.success(`结账完成：已生成 5 张结转凭证并锁定 ${enterprise.period}（演示）`);
   };
 
   const recalc = () => {
-    if (pendingVouchers.length > 0) {
-      Message.warning(`存在 ${pendingVouchers.length} 张未审核凭证，暂不能重算结转`);
-      return;
-    }
     Message.success('已重算结转凭证：仅删除并重建来源为「期末结转」的凭证');
   };
 
@@ -228,7 +213,7 @@ export default function ClosingPage() {
     },
   ];
 
-  const completedStatus = completed ? '已结账' : pendingVouchers.length > 0 ? '待审核' : '可结账';
+  const completedStatus = completed ? '已结账' : '可结账';
 
   return (
     <>
@@ -244,7 +229,7 @@ export default function ClosingPage() {
               </Text>
             </div>
           </div>
-          <Tag color={completed ? 'green' : pendingVouchers.length > 0 ? 'orange' : 'blue'}>{completedStatus}</Tag>
+          <Tag color={completed ? 'green' : 'blue'}>{completedStatus}</Tag>
         </div>
       </Card>
 
@@ -324,7 +309,7 @@ export default function ClosingPage() {
             <Button
               type="primary"
               onClick={runClosing}
-              disabled={pendingVouchers.length > 0 || completed}
+              disabled={completed}
             >
               {completed ? '本月已结账' : '执行结账'}
             </Button>
@@ -352,13 +337,7 @@ export default function ClosingPage() {
         />
 
         <div style={{ marginTop: 12 }}>
-          {pendingVouchers.length > 0 ? (
-            <Alert
-              type="warning"
-              showIcon
-              content={`存在 ${pendingVouchers.length} 张尚未审核的凭证，结账已锁定，请先在『凭证审核』页完成审核。`}
-            />
-          ) : completed ? (
+          {completed ? (
             <Alert
               type="success"
               showIcon
@@ -378,7 +357,7 @@ export default function ClosingPage() {
         style={{ marginTop: 16 }}
         type="info"
         showIcon
-        content="结转规则：每次重算只删除并重建 来源＝期末结转 的凭证，绝不改动人工凭证与发票凭证；已审核凭证不受影响。"
+        content="结转规则：每次重算只删除并重建 来源＝期末结转 的凭证，绝不改动人工凭证与发票凭证；不会改动任何人工凭证。"
       />
     </>
   );

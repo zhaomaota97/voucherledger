@@ -1,4 +1,4 @@
-﻿import React, { useContext, useEffect } from 'react';
+import React, { useContext, useEffect } from 'react';
 import {
   Tooltip,
   Input,
@@ -26,7 +26,7 @@ import {
   IconLoading,
 } from '@arco-design/web-react/icon';
 import { useSelector, useDispatch } from 'react-redux';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useHistory } from 'react-router-dom';
 import { GlobalState } from '@/store';
 import { GlobalContext } from '@/context';
 import useLocale from '@/utils/useLocale';
@@ -43,8 +43,9 @@ import { useEnterprise } from '@/bookkeeping/enterprise';
 function Navbar({ show }: { show: boolean }) {
   const t = useLocale();
   const location = useLocation();
-  const { enterprises, enterprise, setEnterpriseId } = useEnterprise();
-  const isTemplateSpace = location.pathname.startsWith('/bookkeeping/templates');
+  const { enterprises, enterprise, setEnterpriseId, scope, setScope } = useEnterprise();
+  const history = useHistory();
+  const GLOBAL_KEY = '__global__';
   const { userInfo, userLoading } = useSelector((state: GlobalState) => state);
   const dispatch = useDispatch();
 
@@ -153,17 +154,30 @@ function Navbar({ show }: { show: boolean }) {
           <Logo />
           <div className={styles['logo-name']}>账页</div>
         </div>
-        {isTemplateSpace ? (
-          <Tag color="arcoblue" className={styles['enterprise-space']}>机构模板空间</Tag>
-        ) : (
-          <Select
-            className={styles['enterprise-select']}
-            value={enterprise.id}
-            options={enterprises.map((item) => ({ label: item.name, value: item.id }))}
-            onChange={setEnterpriseId}
-            triggerProps={{ autoAlignPopupMinWidth: true }}
-          />
-        )}
+        <Select
+          className={styles['enterprise-select']}
+          value={scope === 'global' ? GLOBAL_KEY : enterprise.id}
+          options={[
+            {
+              label: '全局配置（机构级）',
+              value: GLOBAL_KEY,
+            },
+            ...enterprises.map((item) => ({
+              label: item.name,
+              value: item.id,
+            })),
+          ]}
+          onChange={(value) => {
+            if (value === GLOBAL_KEY) {
+              setScope('global');
+              history.push('/bookkeeping/templates');
+            } else {
+              setEnterpriseId(value as string);
+              history.push('/bookkeeping/ledger');
+            }
+          }}
+          triggerProps={{ autoAlignPopupMinWidth: true }}
+        />
       </div>
       <ul className={styles.right}>
         <li>

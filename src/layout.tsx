@@ -1,4 +1,4 @@
-﻿import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Switch, Route, Redirect, useHistory } from 'react-router-dom';
 import { Layout, Menu, Breadcrumb, Spin } from '@arco-design/web-react';
 import cs from 'classnames';
@@ -21,6 +21,7 @@ import NProgress from 'nprogress';
 import Navbar from './components/NavBar';
 import Footer from './components/Footer';
 import useRoute, { IRoute } from '@/routes';
+import { useEnterprise } from '@/bookkeeping/enterprise';
 import { isArray } from './utils/is';
 import useLocale from './utils/useLocale';
 import getUrlParams from './utils/getUrlParams';
@@ -52,6 +53,8 @@ function getIconFromKey(key) {
       return <IconExclamationCircle className={styles.icon} />;
     case 'bookkeeping':
       return <IconBook className={styles.icon} />;
+    case 'global':
+      return <IconSettings className={styles.icon} />;
     case 'user':
       return <IconUser className={styles.icon} />;
     default:
@@ -96,10 +99,13 @@ function PageLayout() {
     (state: GlobalState) => state
   );
 
-  const [routes, defaultRoute] = useRoute(userInfo?.permissions);
+  const { scope } = useEnterprise();
+  const [routes, defaultRoute] = useRoute(userInfo?.permissions, scope);
   const defaultSelectedKeys = [currentComponent || defaultRoute];
   const paths = (currentComponent || defaultRoute).split('/');
-  const defaultOpenKeys = paths.slice(0, paths.length - 1);
+  const defaultOpenKeys = Array.from(
+    new Set([routes[0]?.key, ...paths.slice(0, paths.length - 1)].filter(Boolean))
+  );
 
   const [breadcrumb, setBreadCrumb] = useState([]);
   const [collapsed, setCollapsed] = useState<boolean>(false);

@@ -2,7 +2,7 @@
 
 export type InvoiceDirection = 'input' | 'output';
 export type InvoiceStatus = 'pending' | 'needs_review' | 'generated';
-export type VoucherStatus = 'draft' | 'review' | 'approved';
+export type VoucherStatus = 'posted';
 export type VoucherSource = 'invoice' | 'manual' | 'closing';
 
 export interface InvoiceLine {

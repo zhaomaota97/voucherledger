@@ -4,14 +4,18 @@ import { useEffect, useMemo, useState } from 'react';
 export type IRoute = AuthParams & {
   name: string;
   key: string;
-  // 褰撳墠椤垫槸鍚﹀睍绀洪潰鍖呭睉
+  // 当前页是否展示面包屑
   breadcrumb?: boolean;
   children?: IRoute[];
-  // 褰撳墠璺敱鏄惁娓叉煋鑿滃崟椤癸紝涓?true 鐨勮瘽涓嶄細鍦ㄨ彍鍗曚腑鏄剧ず锛屼絾鍙€氳繃璺敱鍦板潃璁块棶銆?
+  // 当前路由是否渲染菜单项，若为 true 则不会在菜单中显示，但可通过路由地址访问。
   ignore?: boolean;
 };
 
-export const routes: IRoute[] = [
+/** 工作空间：账套级（某家客户的账） / 机构级（全局配置） */
+export type WorkspaceScope = 'enterprise' | 'global';
+
+/** 账套级菜单：跟着企业切换走，只放这家客户的业务 */
+export const enterpriseRoutes: IRoute[] = [
   {
     name: '代账工作台',
     key: 'bookkeeping',
@@ -19,151 +23,132 @@ export const routes: IRoute[] = [
       { name: '业务全景', key: 'bookkeeping/blueprint' },
       { name: '发票与归组', key: 'bookkeeping/invoices' },
       { name: '财务台账', key: 'bookkeeping/ledger' },
-      { name: '凭证审核', key: 'bookkeeping/review' },
       { name: '结转结账', key: 'bookkeeping/closing' },
       { name: '账簿报表', key: 'bookkeeping/reports' },
-      { name: '凭证模板', key: 'bookkeeping/templates' },
     ],
   },
-  {
-    name: 'menu.dashboard',
-    key: 'dashboard',
-    children: [
-      {
-        name: 'menu.dashboard.workplace',
-        key: 'dashboard/workplace',
-      },
-      {
-        name: 'menu.dashboard.monitor',
-        key: 'dashboard/monitor',
-        requiredPermissions: [
-          { resource: 'menu.dashboard.monitor', actions: ['write'] },
-        ],
-      },
-    ],
-  },
-  {
-    name: 'menu.visualization',
-    key: 'visualization',
-    children: [
-      {
-        name: 'menu.visualization.dataAnalysis',
-        key: 'visualization/data-analysis',
-        requiredPermissions: [
-          { resource: 'menu.visualization.dataAnalysis', actions: ['read'] },
-        ],
-      },
-      {
-        name: 'menu.visualization.multiDimensionDataAnalysis',
-        key: 'visualization/multi-dimension-data-analysis',
-        requiredPermissions: [
-          {
-            resource: 'menu.visualization.dataAnalysis',
-            actions: ['read', 'write'],
-          },
-          {
-            resource: 'menu.visualization.multiDimensionDataAnalysis',
-            actions: ['write'],
-          },
-        ],
-        oneOfPerm: true,
-      },
-    ],
-  },
-  {
-    name: 'menu.list',
-    key: 'list',
-    children: [
-      {
-        name: 'menu.list.searchTable',
-        key: 'list/search-table',
-      },
-      {
-        name: 'menu.list.cardList',
-        key: 'list/card',
-      },
-    ],
-  },
-  {
-    name: 'menu.form',
-    key: 'form',
-    children: [
-      {
-        name: 'menu.form.group',
-        key: 'form/group',
-        requiredPermissions: [
-          { resource: 'menu.form.group', actions: ['read', 'write'] },
-        ],
-      },
-      {
-        name: 'menu.form.step',
-        key: 'form/step',
-        requiredPermissions: [
-          { resource: 'menu.form.step', actions: ['read'] },
-        ],
-      },
-    ],
-  },
-  {
-    name: 'menu.profile',
-    key: 'profile',
-    children: [
-      {
-        name: 'menu.profile.basic',
-        key: 'profile/basic',
-      },
-    ],
-  },
+];
 
+/** 机构级菜单：与具体客户无关，模板与系统自带页面都收在这里 */
+export const globalRoutes: IRoute[] = [
   {
-    name: 'menu.result',
-    key: 'result',
+    name: '全局配置',
+    key: 'global',
     children: [
+      { name: '凭证模板', key: 'bookkeeping/templates' },
       {
-        name: 'menu.result.success',
-        key: 'result/success',
-        breadcrumb: false,
+        name: 'menu.dashboard',
+        key: 'dashboard',
+        children: [
+          { name: 'menu.dashboard.workplace', key: 'dashboard/workplace' },
+          {
+            name: 'menu.dashboard.monitor',
+            key: 'dashboard/monitor',
+            requiredPermissions: [
+              { resource: 'menu.dashboard.monitor', actions: ['write'] },
+            ],
+          },
+        ],
       },
       {
-        name: 'menu.result.error',
-        key: 'result/error',
-        breadcrumb: false,
-      },
-    ],
-  },
-  {
-    name: 'menu.exception',
-    key: 'exception',
-    children: [
-      {
-        name: 'menu.exception.403',
-        key: 'exception/403',
-      },
-      {
-        name: 'menu.exception.404',
-        key: 'exception/404',
-      },
-      {
-        name: 'menu.exception.500',
-        key: 'exception/500',
-      },
-    ],
-  },
-  {
-    name: 'menu.user',
-    key: 'user',
-    children: [
-      {
-        name: 'menu.user.info',
-        key: 'user/info',
+        name: 'menu.visualization',
+        key: 'visualization',
+        children: [
+          {
+            name: 'menu.visualization.dataAnalysis',
+            key: 'visualization/data-analysis',
+            requiredPermissions: [
+              { resource: 'menu.visualization.dataAnalysis', actions: ['read'] },
+            ],
+          },
+          {
+            name: 'menu.visualization.multiDimensionDataAnalysis',
+            key: 'visualization/multi-dimension-data-analysis',
+            requiredPermissions: [
+              {
+                resource: 'menu.visualization.dataAnalysis',
+                actions: ['read', 'write'],
+              },
+              {
+                resource: 'menu.visualization.multiDimensionDataAnalysis',
+                actions: ['write'],
+              },
+            ],
+            oneOfPerm: true,
+          },
+        ],
       },
       {
-        name: 'menu.user.setting',
-        key: 'user/setting',
+        name: 'menu.list',
+        key: 'list',
+        children: [
+          { name: 'menu.list.searchTable', key: 'list/search-table' },
+          { name: 'menu.list.cardList', key: 'list/card' },
+        ],
+      },
+      {
+        name: 'menu.form',
+        key: 'form',
+        children: [
+          {
+            name: 'menu.form.group',
+            key: 'form/group',
+            requiredPermissions: [
+              { resource: 'menu.form.group', actions: ['read', 'write'] },
+            ],
+          },
+          {
+            name: 'menu.form.step',
+            key: 'form/step',
+            requiredPermissions: [
+              { resource: 'menu.form.step', actions: ['read'] },
+            ],
+          },
+        ],
+      },
+      {
+        name: 'menu.profile',
+        key: 'profile',
+        children: [{ name: 'menu.profile.basic', key: 'profile/basic' }],
+      },
+      {
+        name: 'menu.result',
+        key: 'result',
+        children: [
+          { name: 'menu.result.success', key: 'result/success', breadcrumb: false },
+          { name: 'menu.result.error', key: 'result/error', breadcrumb: false },
+        ],
+      },
+      {
+        name: 'menu.exception',
+        key: 'exception',
+        children: [
+          { name: 'menu.exception.403', key: 'exception/403' },
+          { name: 'menu.exception.404', key: 'exception/404' },
+          { name: 'menu.exception.500', key: 'exception/500' },
+        ],
+      },
+      {
+        name: 'menu.user',
+        key: 'user',
+        children: [
+          { name: 'menu.user.info', key: 'user/info' },
+          { name: 'menu.user.setting', key: 'user/setting' },
+        ],
       },
     ],
   },
 ];
+
+export const getRoutes = (scope: WorkspaceScope = 'enterprise'): IRoute[] =>
+  scope === 'global' ? globalRoutes : enterpriseRoutes;
+
+/** 默认落地页：每个空间各有一个 */
+export const defaultKeyOf = (scope: WorkspaceScope): string =>
+  scope === 'global' ? 'bookkeeping/templates' : 'bookkeeping/blueprint';
+
+// 兼容旧引用
+export const routes: IRoute[] = enterpriseRoutes;
 
 export const getName = (path: string, routes) => {
   return routes.find((item) => {
@@ -179,17 +164,24 @@ export const getName = (path: string, routes) => {
 export const generatePermission = (role: string) => {
   const actions = role === 'admin' ? ['*'] : ['read'];
   const result = {};
-  routes.forEach((item) => {
-    if (item.children) {
-      item.children.forEach((child) => {
-        result[child.name] = actions;
-      });
-    }
-  });
+  const walk = (list: IRoute[]) => {
+    list.forEach((item) => {
+      if (item.children) {
+        walk(item.children);
+      } else {
+        result[item.name] = actions;
+      }
+    });
+  };
+  walk(enterpriseRoutes);
+  walk(globalRoutes);
   return result;
 };
 
-const useRoute = (userPermission): [IRoute[], string] => {
+const useRoute = (
+  userPermission,
+  scope: WorkspaceScope = 'enterprise'
+): [IRoute[], string] => {
   const filterRoute = (routes: IRoute[], arr = []): IRoute[] => {
     if (!routes.length) {
       return [];
@@ -218,12 +210,13 @@ const useRoute = (userPermission): [IRoute[], string] => {
     return arr;
   };
 
-  const [permissionRoute, setPermissionRoute] = useState(routes);
+  const [permissionRoute, setPermissionRoute] = useState(() =>
+    filterRoute(getRoutes(scope))
+  );
 
   useEffect(() => {
-    const newRoutes = filterRoute(routes);
-    setPermissionRoute(newRoutes);
-  }, [JSON.stringify(userPermission)]);
+    setPermissionRoute(filterRoute(getRoutes(scope)));
+  }, [JSON.stringify(userPermission), scope]);
 
   const defaultRoute = useMemo(() => {
     const first = permissionRoute[0];
