@@ -281,6 +281,51 @@ function runAll(buildDir) {
   const balanceExport = statementOutputs.find((item) => item.key === 'balance');
   check('报表导出含合计行', balanceExport.rows.some((row) => row[2] === '资产合计'));
 
+  // ---------------- 期初导入 ----------------
+  section('期初导入');
+  const openingImport = load('openingImport.js');
+  const openingTable = [
+    ['期初余额导入表'],
+    ['科目编码', '科目名称', '期初借方', '期初贷方'],
+    ['1002', '银行存款', '￥743,512.00', ''],
+    ['2202', '应付账款', '', '82,300.00'],
+    ['4001', '实收资本', '', '661,212.00'],
+    ['', '这一行没有编码', '100', ''],
+    ['6001', '主营业务收入', '', ''],
+  ];
+  const parsedOpening = openingImport.parseOpeningRows(openingTable);
+  check('解析出 3 个有余额的科目', parsedOpening.rows.length === 3, `${parsedOpening.rows.length} 个`);
+  check('跳过无编码行', parsedOpening.skipped === 1, `${parsedOpening.skipped} 行`);
+  check('千分位与货币符号解析', Math.abs(parsedOpening.rows[0].debit - 743512) < 0.005, String(parsedOpening.rows[0].debit));
+  check('导入后借贷平衡', Math.abs(parsedOpening.debit - parsedOpening.credit) < 0.005,
+    `${parsedOpening.debit} / ${parsedOpening.credit}`);
+
+  const aliasTable = [
+    ['科目代码', '借方余额', '贷方余额'],
+    ['1002', '1000', ''],
+    ['2001', '', '1000'],
+  ];
+  const aliasParsed = openingImport.parseOpeningRows(aliasTable);
+  check('列名别名可用', aliasParsed.rows.length === 2 && aliasParsed.rows[0].code === '1002');
+
+  const mergedOpening = openingImport.mergeOpeningRows(
+    [
+      { code: '1002', name: '旧名称', debit: 1, credit: 0 },
+      { code: '9999', name: '保持不动', debit: 5, credit: 0 },
+    ],
+    [{ code: '1002', name: '银行存款', debit: 2, credit: 0 }]
+  );
+  check('导入按编码覆盖', mergedOpening.find((row) => row.code === '1002').debit === 2);
+  check('未出现的科目保留', mergedOpening.some((row) => row.code === '9999'));
+
+  let openingThrow = false;
+  try {
+    openingImport.parseOpeningRows([['随便', '什么'], ['1', '2']]);
+  } catch (error) {
+    openingThrow = /表头/.test(String(error));
+  }
+  check('无表头时报错', openingThrow);
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

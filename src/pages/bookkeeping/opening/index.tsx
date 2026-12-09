@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -11,10 +11,18 @@ import {
   Tag,
   Typography,
 } from '@arco-design/web-react';
-import { IconDelete, IconPlus, IconRefresh } from '@arco-design/web-react/icon';
+import { IconDelete, IconDownload, IconPlus, IconRefresh, IconUpload } from '@arco-design/web-react/icon';
+import readXlsxFile from 'read-excel-file/browser';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { defaultOpeningRows, openingTotals } from '@/bookkeeping/opening';
 import type { OpeningRow } from '@/bookkeeping/opening';
+import {
+  mergeOpeningRows,
+  parseOpeningRows,
+  OPENING_TEMPLATE_HEADERS,
+} from '@/bookkeeping/openingImport';
+import { splitCsv, type Cell } from '@/bookkeeping/invoiceRows';
+import { downloadCsv } from '@/bookkeeping/export';
 import { formatMoney } from '@/bookkeeping/utils';
 
 const { Title, Text } = Typography;
@@ -31,8 +39,42 @@ const toEditable = (rows: OpeningRow[]): EditableRow[] =>
 export default function OpeningPage() {
   const { enterprise, opening, setOpening, accounts } = useEnterprise();
   const [rows, setRows] = useState<EditableRow[]>(() => toEditable(opening));
+  const [importing, setImporting] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const totals = useMemo(() => openingTotals(rows), [rows]);
+
+  const downloadTemplate = () => {
+    const sample = rows
+      .filter((row) => row.code.trim())
+      .slice(0, 5)
+      .map((row) => [row.code, row.name, row.debit, row.credit]);
+    downloadCsv('期初余额导入模板.csv', OPENING_TEMPLATE_HEADERS, sample);
+    Message.success('模板已下载：科目编码 / 科目名称 / 期初借方 / 期初贷方');
+  };
+
+  const importFile = async (file: File) => {
+    setImporting(true);
+    try {
+      const isCsv = file.name.toLowerCase().endsWith('.csv');
+      const tableRows = isCsv
+        ? splitCsv(await file.text())
+        : ((await readXlsxFile(file)) as unknown as Cell[][]);
+      const result = parseOpeningRows(tableRows);
+      const base = rows.map(({ _key, ...row }) => row);
+      setRows(toEditable(mergeOpeningRows(base, result.rows)));
+      const balanced = Math.abs(result.debit - result.credit) < 0.005;
+      Message.success(
+        `已导入 ${result.rows.length} 个科目：借 ${formatMoney(result.debit)} / 贷 ${formatMoney(
+          result.credit
+        )}${balanced ? '，试算平衡' : '，借贷不平请检查'}；确认无误后点「保存期初」`
+      );
+    } catch (error) {
+      Message.error(error instanceof Error ? error.message : '导入失败，请检查文件格式');
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const patch = (index: number, next: Partial<OpeningRow>) => {
     setRows((current) => current.map((row, i) => (i === index ? { ...row, ...next } : row)));
@@ -150,6 +192,23 @@ export default function OpeningPage() {
             </div>
           </div>
           <Space>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".xlsx,.csv"
+              style={{ display: 'none' }}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void importFile(file);
+                event.target.value = '';
+              }}
+            />
+            <Button icon={<IconDownload />} onClick={downloadTemplate}>
+              下载模板
+            </Button>
+            <Button icon={<IconUpload />} loading={importing} onClick={() => fileRef.current?.click()}>
+              导入期初
+            </Button>
             <Button
               icon={<IconRefresh />}
               onClick={() =>
