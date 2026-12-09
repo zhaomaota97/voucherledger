@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useHistory } from 'react-router-dom';
-import { Button, Card, Grid, Message, Space, Table, Tag, Typography } from '@arco-design/web-react';
+import { Button, Card, Dropdown, Grid, Menu, Message, Space, Table, Tag, Typography } from '@arco-design/web-react';
 import { IconCheckCircle, IconDownload, IconRight } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { isPeriodLocked } from '@/bookkeeping/closing';
@@ -8,6 +8,7 @@ import { computeBalanceSheet, computeTrialBalance } from '@/bookkeeping/statemen
 import { resolveOpening } from '@/bookkeeping/opening';
 import { parsePeriod, slicePeriod } from '@/bookkeeping/period';
 import { buildAllLedgerCsv, downloadCsv } from '@/bookkeeping/export';
+import { buildAllStatementExports } from '@/bookkeeping/statementExport';
 import { formatMoney } from '@/bookkeeping/utils';
 
 const { Title, Text } = Typography;
@@ -67,6 +68,17 @@ export default function ClientsPage() {
     Message.success(`已导出 ${enterprises.length} 户、${csvRows.length} 行分录`);
   };
 
+  const exportStatement = (key: string) => {
+    const all = buildAllStatementExports(enterprises, allData);
+    const target = all.find((item) => item.key === key);
+    if (!target || !target.rows.length) {
+      Message.info('没有可导出的数据');
+      return;
+    }
+    downloadCsv(`${target.title}-全部客户.csv`, target.headers, target.rows);
+    Message.success(`已导出 ${target.title}（${target.rows.length} 行）`);
+  };
+
   const runBatchNext = () => {
     const result = batchNextPeriod();
     if (result.advanced.length) {
@@ -111,6 +123,19 @@ export default function ClientsPage() {
             <Button icon={<IconDownload />} onClick={exportAllLedger}>
               导出全部台账
             </Button>
+            <Dropdown
+              position="br"
+              droplist={
+                <Menu onClickMenuItem={(key) => exportStatement(key as string)}>
+                  <Menu.Item key="balance">资产负债表</Menu.Item>
+                  <Menu.Item key="income">利润表</Menu.Item>
+                  <Menu.Item key="cash">现金流量表</Menu.Item>
+                  <Menu.Item key="trial">科目余额表</Menu.Item>
+                </Menu>
+              }
+            >
+              <Button icon={<IconDownload />}>批量导出报表</Button>
+            </Dropdown>
             <Button icon={<IconRight />} onClick={runBatchNext} disabled={lockedCount === 0}>
               批量翻月（{lockedCount} 户已结）
             </Button>
