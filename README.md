@@ -72,6 +72,16 @@ npm run dev      # 开发模式：http://localhost:3000
 
 生产部署：`npm run build` 之后只跑 `npm run server`，它会同时托管 `dist/` 静态站点（含 SPA 路由回退）。
 
+## 测试
+
+```bash
+npm test
+```
+
+55 项纯逻辑断言，覆盖：期间切片与跨月、期初解析与结转、五步结转金额与幂等、期间锁定、六张表计算与勾稽、科目表推断与校验、发票脏数据解析、导入计划与提交、CSV 导出。
+
+测试只编译 `src/bookkeeping/**/*.ts` 到 `tests/.build/` 在 Node 里跑，**不依赖浏览器、不依赖服务、不碰 `data/` 里的真实数据**。
+
 测试账号 `admin` / `admin`。
 
 ## 目录

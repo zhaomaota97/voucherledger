@@ -51,3 +51,6 @@ yarn-error.log*
 .stylelintcache
 # build output
 /dist
+
+# 测试编译产物
+tests/.build/

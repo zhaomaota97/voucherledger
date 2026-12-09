@@ -1,0 +1,287 @@
+/**
+ * 逻辑断言集合。全部基于纯函数 + 合成数据，不依赖浏览器/服务/真实数据。
+ */
+
+const path = require('path');
+
+let failures = 0;
+let total = 0;
+
+function check(label, condition, extra) {
+  total += 1;
+  if (condition) {
+    console.log(`  ✓ ${label}${extra ? '  ' + extra : ''}`);
+  } else {
+    failures += 1;
+    console.error(`  ✗ ${label}${extra ? '  ' + extra : ''}`);
+  }
+}
+
+function section(title) {
+  console.log(`\n${title}`);
+}
+
+// ---------------------------------------------------------------------------
+// 合成数据
+// ---------------------------------------------------------------------------
+const openingRows = (entries) =>
+  Object.entries(entries).map(([code, value]) => ({
+    code,
+    name: code,
+    debit: value.debit || 0,
+    credit: value.credit || 0,
+  }));
+
+const makeOpening = () =>
+  openingRows({
+    '1002': { debit: 100000 },
+    '4001': { credit: 100000 },
+  });
+
+const entry = (code, name, debit, credit) => ({
+  id: `${code}-${Math.random().toString(16).slice(2, 8)}`,
+  summary: '',
+  accountCode: code,
+  accountName: name,
+  debit,
+  credit,
+});
+
+const voucher = (number, source, entries, templateName = '测试模板') => ({
+  id: number,
+  number,
+  date: '2026-11-30',
+  summary: `摘要 ${number}`,
+  status: 'posted',
+  source,
+  templateName,
+  invoiceIds: [],
+  entries,
+  createdAt: '',
+});
+
+const makeVouchers = () => [
+  voucher('记-202611-001', 'invoice', [
+    entry('1122', '应收账款', 10600, 0),
+    entry('6001', '主营业务收入', 0, 10000),
+    entry('22210105', '应交税费—销项税额', 0, 600),
+  ]),
+  voucher('记-202611-002', 'invoice', [
+    entry('6602', '管理费用', 3000, 0),
+    entry('1002', '银行存款', 0, 3000),
+  ]),
+  voucher('记-202611-003', 'invoice', [
+    entry('1002', '银行存款', 10600, 0),
+    entry('1122', '应收账款', 0, 10600),
+  ]),
+];
+
+const invoice = (number, templateName, total) => ({
+  id: `inv-${number}`,
+  number,
+  date: '2026-11-10',
+  type: '电子发票',
+  direction: 'input',
+  counterparty: '供应商',
+  amount: Math.round((total / 1.06) * 100) / 100,
+  tax: Math.round((total - total / 1.06) * 100) / 100,
+  total,
+  taxRate: 0.06,
+  lines: [],
+  status: templateName.startsWith('待确认') ? 'needs_review' : 'pending',
+  templateName,
+});
+
+// ---------------------------------------------------------------------------
+// 测试集合
+// ---------------------------------------------------------------------------
+function runAll(buildDir) {
+  const load = (name) => require(path.join(buildDir, name));
+  const period = load('period.js');
+  const opening = load('opening.js');
+  const closing = load('closing.js');
+  const accounts = load('accounts.js');
+  const invoiceRows = load('invoiceRows.js');
+  const importPlan = load('importPlan.js');
+  const exportMod = load('export.js');
+  const statements = load('statements.js');
+  const cashflow = load('cashflow.js');
+  const statementExport = load('statementExport.js');
+
+  // ---------------- 期间 ----------------
+  section('期间');
+  check('解析 2026年11月', period.parsePeriod('2026年11月').key === '2026-11');
+  check('解析 202611', period.parsePeriod('202611').key === '2026-11');
+  check('12 月翻到次年 1 月', period.nextPeriod('2026年12月').label === '2027年1月');
+  check('1 月回到上年 12 月', period.prevPeriod('2026年1月').label === '2025年12月');
+
+  const rawData = {
+    invoices: [invoice('A', '进项费用—办公用品', 1060), { ...invoice('B', 'x', 1060), date: '2026-12-01' }],
+    vouchers: makeVouchers(),
+  };
+  const sliced = period.slicePeriod(rawData, '2026-11');
+  check('切片只保留本期凭证', sliced.vouchers.length === 3, `${sliced.vouchers.length} 张`);
+  check('切片只保留本期发票', sliced.invoices.length === 1, `${sliced.invoices.length} 张`);
+  const merged = period.mergePeriod(rawData, { ...sliced, vouchers: [...sliced.vouchers] }, '2026-11');
+  check('合并后其他期间保留', merged.invoices.length === 2, `${merged.invoices.length} 张`);
+  check(
+    '期间列表倒序',
+    period.listPeriods(rawData.vouchers, rawData.invoices).join(',') === '2026-12,2026-11'
+  );
+
+  // ---------------- 期初 ----------------
+  section('期初');
+  const legacy = { opening: openingRows({ '1002': { debit: 5 } }) };
+  check('旧字段回落', opening.resolveOpening(legacy, '2026-11')[0].debit === 5);
+  const storedOpening = { openings: { '2026-12': openingRows({ '1002': { debit: 9 } }) } };
+  check('按期间取', opening.resolveOpening(storedOpening, '2026-12')[0].debit === 9);
+  check(
+    '没存过的期间给空期初',
+    opening.resolveOpening(storedOpening, '2027-01').every((row) => !row.debit && !row.credit)
+  );
+  const endingRows = [
+    { code: '1002', name: '银行存款', endingDebit: 120, endingCredit: 0 },
+    { code: '4001', name: '实收资本', endingDebit: 0, endingCredit: 120 },
+    { code: '6001', name: '主营业务收入', endingDebit: 0, endingCredit: 0 },
+  ];
+  const nextOpening = opening.openingFromEnding(endingRows);
+  check('跳过零余额科目', nextOpening.length === 2, `${nextOpening.length} 行`);
+  check('结转后试算平衡', opening.openingTotals(nextOpening).balanced);
+
+  // ---------------- 结转 ----------------
+  section('结转');
+  const vouchers = makeVouchers();
+  const plan = closing.buildClosingPlan(vouchers);
+  check('销项 600 → 应交增值税 600', Math.abs(plan[0].amount - 600) < 0.005, String(plan[0].amount));
+  check('附加税 = 600 × 12%', Math.abs(plan[1].amount - 72) < 0.005, String(plan[1].amount));
+  check('利润总额 = 10000 − 3000 − 72', Math.abs(plan[2].amount - 6928) < 0.005, String(plan[2].amount));
+  check('所得税 = 6928 × 25%', Math.abs(plan[3].amount - 1732) < 0.005, String(plan[3].amount));
+
+  const closingVouchers = closing.buildClosingVouchers(vouchers, plan);
+  check('生成 5 张结转凭证', closingVouchers.length === 5, `${closingVouchers.length} 张`);
+  check(
+    '每张结转凭证借贷平衡',
+    closingVouchers.every((item) => {
+      const debit = item.entries.reduce((sum, e) => sum + e.debit, 0);
+      const credit = item.entries.reduce((sum, e) => sum + e.credit, 0);
+      return Math.abs(debit - credit) < 0.005;
+    })
+  );
+  check('结转损益凭证把收入结平', (() => {
+    const target = closingVouchers.find((item) => item.templateName.includes('结转损益') && !item.templateName.includes('再'));
+    return target && target.entries.some((e) => e.accountCode === '6001' && e.debit === 10000);
+  })());
+
+  const locked = [...vouchers, ...closingVouchers];
+  check('结转后期间锁定', closing.isPeriodLocked(locked));
+  check('反结账解除锁定', !closing.isPeriodLocked(closing.removeClosingVouchers(locked)));
+  check(
+    '重算幂等',
+    closing.buildClosingVouchers(closing.removeClosingVouchers(locked), plan).length === closingVouchers.length
+  );
+
+  // ---------------- 报表 ----------------
+  section('报表');
+  const trial = statements.computeTrialBalance(vouchers, makeOpening());
+  const trialDebit = trial.reduce((sum, row) => sum + row.debit, 0);
+  const trialCredit = trial.reduce((sum, row) => sum + row.credit, 0);
+  check('科目余额表本期借贷相等', Math.abs(trialDebit - trialCredit) < 0.005);
+
+  const sheet = statements.computeBalanceSheet(vouchers, makeOpening());
+  check('资产负债表勾稽', sheet.balanced, `${sheet.assetTotal} = ${sheet.liabilityTotal + sheet.equityTotal}`);
+
+  const income = statements.computeIncome(vouchers);
+  check('营业收入 10000', Math.abs(income.revenue - 10000) < 0.005, String(income.revenue));
+  check('净利润 7000', Math.abs(income.netProfit - 7000) < 0.005, String(income.netProfit));
+
+  const cashRows = cashflow.buildCashFlow(vouchers, makeOpening());
+  const endCash = cashRows[cashRows.length - 1].current;
+  const cashAsset = sheet.assets.find((row) => row.code === '1002').ending;
+  check('现金流量期末 = 货币资金', Math.abs(endCash - cashAsset) < 0.005, `${endCash} vs ${cashAsset}`);
+
+  // ---------------- 科目表 ----------------
+  section('科目表');
+  check('1002 → 资产/借', (() => {
+    const got = accounts.inferCategory('1002');
+    return got.category === 'asset' && got.direction === 'debit';
+  })());
+  check('2202 → 负债/贷', (() => {
+    const got = accounts.inferCategory('2202');
+    return got.category === 'liability' && got.direction === 'credit';
+  })());
+  check('6602 → 损益/借', (() => {
+    const got = accounts.inferCategory('6602');
+    return got.category === 'profit' && got.direction === 'debit';
+  })());
+  const std = accounts.defaultAccounts();
+  check('标准科目 ≥ 40 个', std.length >= 40, `${std.length} 个`);
+  check('标准科目无重复编码', new Set(std.map((row) => row.code)).size === std.length);
+  check('重复编码报错', !!accounts.validateAccounts([
+    { code: '1002', name: 'a', category: 'asset', direction: 'debit' },
+    { code: '1002', name: 'b', category: 'asset', direction: 'debit' },
+  ]));
+
+  // ---------------- 发票解析 ----------------
+  section('发票解析');
+  const dirtyRows = [
+    ['查询结果'],
+    ['发票号码', '开票日期', '发票方向', '销方名称', '购方名称', '项目名称', '金额', '税额', '价税合计', '税率'],
+    ['001', '2026/11/3', '销项', '本公司', '甲公司', '设计服务', '30,000.00', '1,800.00', '31,800.00', '6%'],
+    ['001', '2026/11/3', '销项', '本公司', '甲公司', '顾问服务', '50,000.00', '3,000.00', '53,000.00', '6%'],
+    ['002', '20261105', '进项', '乙公司', '本公司', '办公用品', '2,654.87', '345.13', '', '13'],
+    ['合计', '', '', '', '', '', '82,654.87', '5,145.13', '', ''],
+  ];
+  const parsed = invoiceRows.parseInvoiceRows(dirtyRows, '本公司');
+  check('表头前有标题行也能解析', parsed.length === 2, `${parsed.length} 张`);
+  const merged1 = parsed.find((item) => item.number === '001');
+  check('同号多行合并', merged1.lines.length === 2);
+  check('合并金额累加', Math.abs(merged1.amount - 80000) < 0.005, String(merged1.amount));
+  check('合计行跳过', !parsed.some((item) => item.number.includes('合计')));
+  const single = parsed.find((item) => item.number === '002');
+  check('8 位日期解析', single.date === '2026-11-05', single.date);
+  check('整数税率解析', Math.abs(single.taxRate - 0.13) < 0.0001, String(single.taxRate));
+  check('缺价税合计时补算', Math.abs(single.total - 3000) < 0.005, String(single.total));
+
+  // ---------------- 导入计划 ----------------
+  section('导入计划');
+  const existing = { invoices: [invoice('001', '进项费用—办公用品', 1060)], vouchers: [] };
+  const planInput = [
+    invoice('001', '进项费用—办公用品', 1060),
+    invoice('002', '进项费用—云服务', 10600),
+    invoice('003', '待确认—差旅服务', 530),
+  ];
+  const importPlanResult = importPlan.buildImportPlan('f.xlsx', planInput, existing);
+  check('去重后新增 2 张', importPlanResult.fresh.length === 2);
+  check('重复 1 张', importPlanResult.duplicates === 1);
+  check('需确认 1 张', importPlanResult.needsReview.length === 1);
+  check('生成 1 张凭证', importPlanResult.vouchers.length === 1);
+  const committed = importPlan.commitImportPlan(existing, importPlanResult);
+  check('提交后发票 3 张', committed.invoices.length === 3);
+  const generated = committed.invoices.find((item) => item.number === '002');
+  check('命中发票变已生成并绑凭证', generated.status === 'generated' && !!generated.voucherId);
+  check('需确认发票保持原状态', committed.invoices.find((item) => item.number === '003').status === 'needs_review');
+
+  // ---------------- 导出 ----------------
+  section('导出');
+  const csv = exportMod.toCsv(['a', 'b'], [['x,y', 'z"q']]);
+  check('逗号转义', csv.includes('"x,y"'));
+  check('引号转义', csv.includes('"z""q"'));
+  const allLedger = exportMod.buildAllLedgerCsv(
+    [{ id: 'e1', name: '甲公司', shortName: '甲', taxNo: '', period: '2026年11月', standard: '小企业会计准则' }],
+    { e1: { vouchers: vouchers.slice(0, 1) } }
+  );
+  check('全部台账含客户列', allLedger.rows[0][0] === '甲公司');
+  check('全部台账行数 = 分录数', allLedger.rows.length === 3, `${allLedger.rows.length} 行`);
+
+  const statementOutputs = statementExport.buildAllStatementExports(
+    [{ id: 'e1', name: '甲公司', shortName: '甲', taxNo: '', period: '2026年11月', standard: '小企业会计准则' }],
+    { e1: { invoices: [], vouchers, openings: { '2026-11': makeOpening() } } }
+  );
+  check('产出 4 张报表', statementOutputs.length === 4, statementOutputs.map((item) => item.title).join('/'));
+  const balanceExport = statementOutputs.find((item) => item.key === 'balance');
+  check('报表导出含合计行', balanceExport.rows.some((row) => row[2] === '资产合计'));
+
+  return failures;
+}
+
+module.exports = { runAll };

@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "outDir": "./.build",
+    "rootDir": "../src",
+    "module": "commonjs",
+    "target": "es2019",
+    "moduleResolution": "node",
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "strict": false,
+    "noEmitOnError": true,
+    "lib": ["ES2019", "DOM"],
+    "types": []
+  },
+  "include": ["../src/bookkeeping/**/*.ts"]
+}
