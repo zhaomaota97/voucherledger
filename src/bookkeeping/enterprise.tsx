@@ -4,7 +4,7 @@ import type { Enterprise, TaxpayerType } from './types';
 import { generateVouchers } from './utils';
 import { loadState, saveState, clearState, type DataSet } from './storage';
 import { defaultOpeningRows, emptyOpeningRows, resolveOpening, type OpeningRow } from './opening';
-import { isPeriodLocked, removeClosingVouchers } from './closing';
+import { isPeriodLocked, removeClosingVouchers, buildClosingPlan, buildClosingVouchers } from './closing';
 import { listPeriods, mergePeriod, parsePeriod, slicePeriod, type PeriodInfo } from './period';
 import type { WorkspaceScope } from '../routes';
 import { pullRemoteState, pushRemoteState } from './remote';
@@ -93,7 +93,12 @@ const initialEnterpriseId =
     : initialList[0].id;
 
 /** 机构级页面的路径前缀 */
-const GLOBAL_PREFIXES = ['/bookkeeping/templates', '/bookkeeping/data', '/bookkeeping/enterprise'];
+const GLOBAL_PREFIXES = [
+  '/bookkeeping/clients',
+  '/bookkeeping/templates',
+  '/bookkeeping/data',
+  '/bookkeeping/enterprise',
+];
 
 /** 从当前路径推断该在哪个空间：机构级页面 → global；账套页面 → enterprise */
 const scopeFromPath = (): WorkspaceScope | null => {
@@ -153,6 +158,8 @@ interface EnterpriseContextValue {
   locked: boolean;
   /** 反结账：撤销结转凭证并解锁期间 */
   unlockPeriod: () => void;
+  /** 批量结账：对所有未结账的客户生成结转凭证，返回结果 */
+  batchClose: () => { closed: string[]; skipped: string[] };
   /** 全部账套的原始数据，供备份与导出使用 */
   allData: Record<string, BookkeepingData>;
   /** 从备份恢复全部账套数据 */
@@ -329,6 +336,39 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
             [enterprise.id]: { ...target, vouchers: removeClosingVouchers(target.vouchers) },
           };
         });
+      },
+      batchClose: () => {
+        const closed: string[] = [];
+        const skipped: string[] = [];
+        const nextMap: Record<string, BookkeepingData> = { ...dataByEnterprise };
+
+        enterpriseList.forEach((item) => {
+          const raw = nextMap[item.id];
+          if (!raw) {
+            skipped.push(item.name);
+            return;
+          }
+          const key = parsePeriod(item.period).key;
+          const view = slicePeriod(raw, key);
+          if (isPeriodLocked(view.vouchers)) {
+            skipped.push(item.name);
+            return;
+          }
+          const created = buildClosingVouchers(view.vouchers, buildClosingPlan(view.vouchers));
+          if (!created.length) {
+            skipped.push(item.name);
+            return;
+          }
+          nextMap[item.id] = mergePeriod(
+            raw,
+            { ...view, vouchers: [...view.vouchers, ...created] },
+            key
+          );
+          closed.push(item.name);
+        });
+
+        if (closed.length) setDataByEnterprise(nextMap);
+        return { closed, skipped };
       },
       allData: dataByEnterprise,
       restoreData: (next, options) => {

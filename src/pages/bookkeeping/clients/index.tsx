@@ -1,0 +1,190 @@
+import React, { useMemo, useState } from 'react';
+import { useHistory } from 'react-router-dom';
+import { Button, Card, Grid, Message, Space, Table, Tag, Typography } from '@arco-design/web-react';
+import { IconCheckCircle, IconRight } from '@arco-design/web-react/icon';
+import { useEnterprise } from '@/bookkeeping/enterprise';
+import { isPeriodLocked } from '@/bookkeeping/closing';
+import { computeBalanceSheet, computeTrialBalance } from '@/bookkeeping/statements';
+import { resolveOpening } from '@/bookkeeping/opening';
+import { parsePeriod, slicePeriod } from '@/bookkeeping/period';
+import { formatMoney } from '@/bookkeeping/utils';
+
+const { Title, Text } = Typography;
+const { Row, Col } = Grid;
+
+interface ClientRow {
+  id: string;
+  name: string;
+  period: string;
+  invoices: number;
+  vouchers: number;
+  openingBalanced: boolean;
+  locked: boolean;
+  sheetBalanced: boolean;
+  assetTotal: number;
+}
+
+export default function ClientsPage() {
+  const { enterprises, allData, batchClose, setEnterpriseId } = useEnterprise();
+  const history = useHistory();
+  const [closing, setClosing] = useState(false);
+
+  const rows = useMemo<ClientRow[]>(() => {
+    return enterprises.map((item) => {
+      const raw = allData[item.id] ?? { invoices: [], vouchers: [] };
+      const key = parsePeriod(item.period).key;
+      const view = slicePeriod(raw, key);
+      const opening = resolveOpening(raw, key);
+      const trial = computeTrialBalance(view.vouchers, opening);
+      const openingDebit = trial.reduce((sum, row) => sum + row.openingDebit, 0);
+      const openingCredit = trial.reduce((sum, row) => sum + row.openingCredit, 0);
+      const sheet = computeBalanceSheet(view.vouchers, opening);
+      return {
+        id: item.id,
+        name: item.name,
+        period: item.period,
+        invoices: view.invoices.length,
+        vouchers: view.vouchers.length,
+        openingBalanced: Math.abs(openingDebit - openingCredit) < 0.005,
+        sheetBalanced: sheet.balanced,
+        assetTotal: sheet.assetTotal,
+        locked: isPeriodLocked(view.vouchers),
+      };
+    });
+  }, [enterprises, allData]);
+
+  const lockedCount = rows.filter((row) => row.locked).length;
+  const readyCount = rows.filter((row) => !row.locked).length;
+
+  const runBatchClose = () => {
+    setClosing(true);
+    try {
+      const result = batchClose();
+      if (result.closed.length) {
+        Message.success(`已结账 ${result.closed.length} 户：${result.closed.join('、')}`);
+      } else {
+        Message.info('没有可结账的客户（已结账或本期没有凭证）');
+      }
+    } finally {
+      setClosing(false);
+    }
+  };
+
+  const openClient = (id: string) => {
+    setEnterpriseId(id);
+    history.push('/bookkeeping/ledger');
+  };
+
+  return (
+    <>
+      <Card>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 24 }}>
+          <div>
+            <Title heading={5} style={{ margin: 0 }}>
+              客户总览
+            </Title>
+            <Text type="secondary">
+              所有客户的本期进度一屏看完：期初是否平衡、凭证是否齐、有没有结账、报表是否勾稽。
+            </Text>
+          </div>
+          <Space>
+            <Button
+              type="primary"
+              icon={<IconCheckCircle />}
+              loading={closing}
+              onClick={runBatchClose}
+            >
+              批量结账（{readyCount} 户可结）
+            </Button>
+          </Space>
+        </div>
+      </Card>
+
+      <Row gutter={16} style={{ marginTop: 16 }}>
+        <Col span={6}>
+          <Card>
+            <Text type="secondary">客户数</Text>
+            <div style={{ fontSize: 24, fontWeight: 600, marginTop: 6 }}>{rows.length}</div>
+          </Card>
+        </Col>
+        <Col span={6}>
+          <Card>
+            <Text type="secondary">已结账</Text>
+            <div style={{ fontSize: 24, fontWeight: 600, marginTop: 6, color: '#00b42a' }}>{lockedCount}</div>
+          </Card>
+        </Col>
+        <Col span={6}>
+          <Card>
+            <Text type="secondary">待结账</Text>
+            <div style={{ fontSize: 24, fontWeight: 600, marginTop: 6, color: '#ff7d00' }}>{rows.length - lockedCount}</div>
+          </Card>
+        </Col>
+        <Col span={6}>
+          <Card>
+            <Text type="secondary">报表勾稽异常</Text>
+            <div style={{ fontSize: 24, fontWeight: 600, marginTop: 6, color: rows.some((row) => !row.sheetBalanced) ? '#f53f3f' : '#00b42a' }}>
+              {rows.filter((row) => !row.sheetBalanced).length}
+            </div>
+          </Card>
+        </Col>
+      </Row>
+
+      <Card style={{ marginTop: 16 }}>
+        <Table
+          rowKey="id"
+          pagination={false}
+          data={rows}
+          columns={[
+            {
+              title: '客户',
+              dataIndex: 'name',
+              render: (name: string, row: ClientRow) => (
+                <div>
+                  <div style={{ fontWeight: 600 }}>{name}</div>
+                  <Text type="secondary" style={{ fontSize: 12 }}>{row.period}</Text>
+                </div>
+              ),
+            },
+            { title: '发票', dataIndex: 'invoices', width: 90, align: 'right' as const },
+            { title: '凭证', dataIndex: 'vouchers', width: 90, align: 'right' as const },
+            {
+              title: '期初',
+              width: 100,
+              render: (_: unknown, row: ClientRow) =>
+                row.openingBalanced ? <Tag color="green">平衡</Tag> : <Tag color="red">不平</Tag>,
+            },
+            {
+              title: '结账',
+              width: 110,
+              render: (_: unknown, row: ClientRow) =>
+                row.locked ? <Tag color="green">已结账</Tag> : <Tag color="orange">待结账</Tag>,
+            },
+            {
+              title: '资产负债表',
+              width: 130,
+              render: (_: unknown, row: ClientRow) =>
+                row.sheetBalanced ? <Tag color="green">勾稽通过</Tag> : <Tag color="red">勾稽失败</Tag>,
+            },
+            {
+              title: '资产合计',
+              width: 150,
+              align: 'right' as const,
+              render: (_: unknown, row: ClientRow) => (
+                <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatMoney(row.assetTotal)}</span>
+              ),
+            },
+            {
+              title: '',
+              width: 90,
+              render: (_: unknown, row: ClientRow) => (
+                <Button size="mini" icon={<IconRight />} onClick={() => openClient(row.id)}>
+                  进入
+                </Button>
+              ),
+            },
+          ]}
+        />
+      </Card>
+    </>
+  );
+}
