@@ -20,7 +20,7 @@ import {
 import type { TableColumnProps } from '@arco-design/web-react';
 import { IconDownload, IconPlus, IconPrinter, IconUpload } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
-import { VoucherPrint } from '@/components/VoucherPrint';
+import { VoucherPrint, VoucherBatchPrint } from '@/components/VoucherPrint';
 import { ImportPreviewModal } from '@/components/ImportPreview';
 import { buildImportPlan, commitImportPlan, type ImportPlan } from '@/bookkeeping/importPlan';
 import { buildVoucherEntriesCsv, downloadCsv } from '@/bookkeeping/export';
@@ -90,12 +90,17 @@ export default function LedgerPage() {
   const { enterprise, data, updateData, locked } = useEnterprise();
   const [importing, setImporting] = useState(false);
   const [printing, setPrinting] = useState<Voucher | null>(null);
+  const [batchPrinting, setBatchPrinting] = useState(false);
   const [plan, setPlan] = useState<ImportPlan | null>(null);
 
-  // 支持直接链接到某张凭证的打印视图：?print=first 或 ?print=<凭证id>
+  // 支持直接链接到打印视图：?print=all 批量、?print=first 第一张、?print=<凭证id> 指定凭证
   useEffect(() => {
     const target = new URLSearchParams(window.location.search).get('print');
     if (!target) return;
+    if (target === 'all') {
+      setBatchPrinting(true);
+      return;
+    }
     const voucher =
       target === 'first' ? data.vouchers[0] : data.vouchers.find((item) => item.id === target);
     if (voucher) setPrinting(voucher);
@@ -283,6 +288,18 @@ export default function LedgerPage() {
               }}
             >
               导出台账
+            </Button>
+            <Button
+              icon={<IconPrinter />}
+              onClick={() => {
+                if (!sortedVouchers.length) {
+                  Message.info('本期还没有凭证');
+                  return;
+                }
+                setBatchPrinting(true);
+              }}
+            >
+              批量打印
             </Button>
             <Button icon={<IconPlus />} onClick={openManual} disabled={locked}>
               口头记账
@@ -504,6 +521,14 @@ export default function LedgerPage() {
           voucher={printing}
           enterprise={enterprise}
           onClose={() => setPrinting(null)}
+        />
+      )}
+
+      {batchPrinting && (
+        <VoucherBatchPrint
+          vouchers={[...sortedVouchers].reverse()}
+          enterprise={enterprise}
+          onClose={() => setBatchPrinting(false)}
         />
       )}
 
