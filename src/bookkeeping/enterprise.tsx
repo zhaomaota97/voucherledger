@@ -3,10 +3,11 @@ import { initialInvoices, initialVouchers } from './mockData';
 import type { Enterprise, TaxpayerType } from './types';
 import { generateVouchers } from './utils';
 import { loadState, saveState, clearState, type DataSet } from './storage';
-import { defaultOpeningRows, emptyOpeningRows, resolveOpening, type OpeningRow } from './opening';
+import { defaultOpeningRows, emptyOpeningRows, resolveOpening, openingFromEnding, type OpeningRow } from './opening';
 import { defaultAccounts, type AccountRow } from './accounts';
+import { computeTrialBalance } from './statements';
 import { isPeriodLocked, removeClosingVouchers, buildClosingPlan, buildClosingVouchers } from './closing';
-import { listPeriods, mergePeriod, parsePeriod, slicePeriod, type PeriodInfo } from './period';
+import { listPeriods, mergePeriod, parsePeriod, slicePeriod, nextPeriod, type PeriodInfo } from './period';
 import type { WorkspaceScope } from '../routes';
 import { pullRemoteState, pushRemoteState } from './remote';
 import type { StoredState } from './storage';
@@ -165,6 +166,8 @@ interface EnterpriseContextValue {
   unlockPeriod: () => void;
   /** 批量结账：对所有未结账的客户生成结转凭证，返回结果 */
   batchClose: () => { closed: string[]; skipped: string[] };
+  /** 批量翻月：把所有已结账客户推进到下期，期初自动结转 */
+  batchNextPeriod: () => { advanced: string[]; skipped: string[] };
   /** 全部账套的原始数据，供备份与导出使用 */
   allData: Record<string, BookkeepingData>;
   /** 从备份恢复全部账套数据 */
@@ -381,6 +384,41 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
 
         if (closed.length) setDataByEnterprise(nextMap);
         return { closed, skipped };
+      },
+      batchNextPeriod: () => {
+        const advanced: string[] = [];
+        const skipped: string[] = [];
+        const nextMap: Record<string, BookkeepingData> = { ...dataByEnterprise };
+        const nextList = enterpriseList.map((item) => ({ ...item }));
+
+        nextList.forEach((item, index) => {
+          const raw = nextMap[item.id];
+          if (!raw) {
+            skipped.push(item.name);
+            return;
+          }
+          const key = parsePeriod(item.period).key;
+          const view = slicePeriod(raw, key);
+          if (!isPeriodLocked(view.vouchers)) {
+            skipped.push(item.name);
+            return;
+          }
+          const trial = computeTrialBalance(view.vouchers, resolveOpening(raw, key));
+          const nextOpening = openingFromEnding(trial);
+          const target = nextPeriod(item.period);
+          nextMap[item.id] = {
+            ...raw,
+            openings: { ...(raw.openings ?? {}), [target.key]: nextOpening },
+          };
+          nextList[index] = { ...item, period: target.label };
+          advanced.push(item.name);
+        });
+
+        if (advanced.length) {
+          setDataByEnterprise(nextMap);
+          setEnterpriseList(nextList);
+        }
+        return { advanced, skipped };
       },
       allData: dataByEnterprise,
       restoreData: (next, options) => {

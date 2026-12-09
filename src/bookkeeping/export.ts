@@ -1,4 +1,4 @@
-import type { Voucher } from './types';
+import type { Enterprise, Voucher } from './types';
 
 /** 把单元格转义成 CSV 安全格式 */
 const escapeCell = (value: string | number | null | undefined): string => {
@@ -72,4 +72,48 @@ export function backupFileName(extension: string): string {
   const pad = (value: number) => String(value).padStart(2, '0');
   const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
   return `voucherledger-backup-${stamp}.${extension}`;
+}
+
+/** 所有客户的台账分录合并成一张表（带客户列），适合一次性交付或核对 */
+export function buildAllLedgerCsv(
+  enterprises: Enterprise[],
+  allData: Record<string, { vouchers: Voucher[] }>
+): { headers: string[]; rows: (string | number)[][] } {
+  const headers = [
+    '客户',
+    '期间',
+    '凭证号',
+    '日期',
+    '凭证摘要',
+    '来源',
+    '科目编码',
+    '科目名称',
+    '借方金额',
+    '贷方金额',
+  ];
+  const rows: (string | number)[][] = [];
+
+  enterprises.forEach((item) => {
+    const vouchers = allData[item.id]?.vouchers ?? [];
+    [...vouchers]
+      .sort((left, right) => left.number.localeCompare(right.number))
+      .forEach((voucher) => {
+        voucher.entries.forEach((entry) => {
+          rows.push([
+            item.name,
+            item.period,
+            voucher.number,
+            voucher.date,
+            voucher.summary,
+            SOURCE_TEXT[voucher.source] || voucher.source,
+            entry.accountCode,
+            entry.accountName,
+            entry.debit ? entry.debit.toFixed(2) : '',
+            entry.credit ? entry.credit.toFixed(2) : '',
+          ]);
+        });
+      });
+  });
+
+  return { headers, rows };
 }

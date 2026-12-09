@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { useHistory } from 'react-router-dom';
 import { Button, Card, Grid, Message, Space, Table, Tag, Typography } from '@arco-design/web-react';
-import { IconCheckCircle, IconRight } from '@arco-design/web-react/icon';
+import { IconCheckCircle, IconDownload, IconRight } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { isPeriodLocked } from '@/bookkeeping/closing';
 import { computeBalanceSheet, computeTrialBalance } from '@/bookkeeping/statements';
 import { resolveOpening } from '@/bookkeeping/opening';
 import { parsePeriod, slicePeriod } from '@/bookkeeping/period';
+import { buildAllLedgerCsv, downloadCsv } from '@/bookkeeping/export';
 import { formatMoney } from '@/bookkeeping/utils';
 
 const { Title, Text } = Typography;
@@ -25,7 +26,7 @@ interface ClientRow {
 }
 
 export default function ClientsPage() {
-  const { enterprises, allData, batchClose, setEnterpriseId } = useEnterprise();
+  const { enterprises, allData, batchClose, batchNextPeriod, setEnterpriseId } = useEnterprise();
   const history = useHistory();
   const [closing, setClosing] = useState(false);
 
@@ -55,6 +56,25 @@ export default function ClientsPage() {
 
   const lockedCount = rows.filter((row) => row.locked).length;
   const readyCount = rows.filter((row) => !row.locked).length;
+
+  const exportAllLedger = () => {
+    const { headers, rows: csvRows } = buildAllLedgerCsv(enterprises, allData);
+    if (!csvRows.length) {
+      Message.info('还没有可导出的凭证');
+      return;
+    }
+    downloadCsv('全部客户台账.csv', headers, csvRows);
+    Message.success(`已导出 ${enterprises.length} 户、${csvRows.length} 行分录`);
+  };
+
+  const runBatchNext = () => {
+    const result = batchNextPeriod();
+    if (result.advanced.length) {
+      Message.success(`已翻月 ${result.advanced.length} 户：${result.advanced.join('、')}`);
+    } else {
+      Message.info('没有可翻月的客户（需先完成结账）');
+    }
+  };
 
   const runBatchClose = () => {
     setClosing(true);
@@ -88,6 +108,12 @@ export default function ClientsPage() {
             </Text>
           </div>
           <Space>
+            <Button icon={<IconDownload />} onClick={exportAllLedger}>
+              导出全部台账
+            </Button>
+            <Button icon={<IconRight />} onClick={runBatchNext} disabled={lockedCount === 0}>
+              批量翻月（{lockedCount} 户已结）
+            </Button>
             <Button
               type="primary"
               icon={<IconCheckCircle />}
