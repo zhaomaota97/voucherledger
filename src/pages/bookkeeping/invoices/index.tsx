@@ -14,12 +14,13 @@ import type { TableColumnProps } from '@arco-design/web-react';
 import { IconSearch, IconUpload } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { parseInvoiceFile } from '@/bookkeeping/importInvoices';
+import { buildImportPlan, commitImportPlan, type ImportPlan } from '@/bookkeeping/importPlan';
+import { ImportPreviewModal } from '@/components/ImportPreview';
 import type { Invoice, InvoiceLine } from '@/bookkeeping/types';
 import {
   formatDate,
   formatMoney,
   formatTaxRate,
-  generateVouchers,
   invoiceStatusText,
 } from '@/bookkeeping/utils';
 
@@ -80,6 +81,7 @@ export default function InvoicesPage() {
   const [tab, setTab] = useState<InvoiceTab>('all');
   const [keyword, setKeyword] = useState('');
   const [importing, setImporting] = useState(false);
+  const [plan, setPlan] = useState<ImportPlan | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const counts = useMemo(
@@ -116,42 +118,28 @@ export default function InvoicesPage() {
     setImporting(true);
     try {
       const parsed = await parseInvoiceFile(file, enterprise.name);
-      const existingNumbers = new Set(data.invoices.map((invoice) => invoice.number));
-      const unique = parsed.filter((invoice) => !existingNumbers.has(invoice.number));
-      if (!unique.length) {
+      const nextPlan = buildImportPlan(file.name, parsed, data);
+      if (nextPlan.empty) {
         Message.warning('没有新的发票：文件中的发票号都已导入过');
         return;
       }
-
-      // 未命中模板的发票停在“需确认”，不自动生成凭证
-      const needsReview = unique.filter(isNeedsReview);
-      const ready = unique.filter((invoice) => !isNeedsReview(invoice));
-      const created = generateVouchers(ready, data.vouchers);
-      const voucherByInvoice = new Map<string, string>();
-      created.forEach((voucher) => {
-        voucher.invoiceIds.forEach((id) => voucherByInvoice.set(id, voucher.id));
-      });
-
-      updateData((current) => ({
-        invoices: [
-          ...unique.map((invoice) => {
-            const voucherId = voucherByInvoice.get(invoice.id);
-            return voucherId
-              ? { ...invoice, status: 'generated' as const, voucherId }
-              : { ...invoice, status: invoice.status };
-          }),
-          ...current.invoices,
-        ],
-        vouchers: [...created, ...current.vouchers],
-      }));
-
-      const reviewHint = needsReview.length ? `，${needsReview.length} 张停在需确认` : '';
-      Message.success(`已导入 ${unique.length} 张发票，多行明细自动合并；生成 ${created.length} 张凭证${reviewHint}`);
+      // 先预览，确认后才落库
+      setPlan(nextPlan);
     } catch (error) {
       Message.error(error instanceof Error ? error.message : '导入失败，请检查文件格式');
     } finally {
       setImporting(false);
     }
+  };
+
+  const confirmImport = () => {
+    if (!plan) return;
+    updateData((current) => commitImportPlan(current, plan));
+    const reviewHint = plan.needsReview.length ? `，${plan.needsReview.length} 张停在需确认` : '';
+    Message.success(
+      `已导入 ${plan.fresh.length} 张发票，生成 ${plan.vouchers.length} 张凭证${reviewHint}`
+    );
+    setPlan(null);
   };
 
   const columns: TableColumnProps<Invoice>[] = [
@@ -380,6 +368,8 @@ export default function InvoicesPage() {
           }}
         />
       </Card>
+
+      <ImportPreviewModal plan={plan} onConfirm={confirmImport} onCancel={() => setPlan(null)} />
     </>
   );
 }

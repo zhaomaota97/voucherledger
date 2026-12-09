@@ -21,6 +21,8 @@ import type { TableColumnProps } from '@arco-design/web-react';
 import { IconDownload, IconPlus, IconPrinter, IconUpload } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { VoucherPrint } from '@/components/VoucherPrint';
+import { ImportPreviewModal } from '@/components/ImportPreview';
+import { buildImportPlan, commitImportPlan, type ImportPlan } from '@/bookkeeping/importPlan';
 import { buildVoucherEntriesCsv, downloadCsv } from '@/bookkeeping/export';
 import { parseInvoiceFile } from '@/bookkeeping/importInvoices';
 import type { Invoice, Voucher, VoucherEntry } from '@/bookkeeping/types';
@@ -28,7 +30,6 @@ import {
   createManualVoucher,
   formatDate,
   formatMoney,
-  generateVouchers,
   quickEntryLabels,
   voucherStatusText,
 } from '@/bookkeeping/utils';
@@ -89,6 +90,7 @@ export default function LedgerPage() {
   const { enterprise, data, updateData, locked } = useEnterprise();
   const [importing, setImporting] = useState(false);
   const [printing, setPrinting] = useState<Voucher | null>(null);
+  const [plan, setPlan] = useState<ImportPlan | null>(null);
 
   // 支持直接链接到某张凭证的打印视图：?print=first 或 ?print=<凭证id>
   useEffect(() => {
@@ -129,44 +131,25 @@ export default function LedgerPage() {
     setImporting(true);
     try {
       const parsed = await parseInvoiceFile(file, enterprise.name);
-      const existingNumbers = new Set(data.invoices.map((invoice) => invoice.number));
-      const unique = parsed.filter((invoice) => !existingNumbers.has(invoice.number));
-      if (!unique.length) {
+      const nextPlan = buildImportPlan(file.name, parsed, data);
+      if (nextPlan.empty) {
         Message.warning('没有新的发票：文件中的发票号都已导入过');
         return;
       }
-
-      // 未命中模板的发票停在“需确认”，不自动生成凭证
-      const needsReview = unique.filter(
-        (invoice) => invoice.status === 'needs_review' || invoice.templateName.startsWith('待确认'),
-      );
-      const ready = unique.filter((invoice) => !needsReview.includes(invoice));
-      const created = generateVouchers(ready, data.vouchers);
-      const voucherByInvoice = new Map<string, string>();
-      created.forEach((voucher) => {
-        voucher.invoiceIds.forEach((id) => voucherByInvoice.set(id, voucher.id));
-      });
-
-      updateData((current) => ({
-        invoices: [
-          ...unique.map((invoice) => {
-            const voucherId = voucherByInvoice.get(invoice.id);
-            return voucherId
-              ? { ...invoice, status: 'generated' as const, voucherId }
-              : { ...invoice, status: invoice.status };
-          }),
-          ...current.invoices,
-        ],
-        vouchers: [...created, ...current.vouchers],
-      }));
-
-      const reviewHint = needsReview.length ? `，${needsReview.length} 张停在需确认` : '';
-      Message.success(`已导入 ${unique.length} 张发票；生成 ${created.length} 张凭证${reviewHint}`);
+      setPlan(nextPlan);
     } catch (error) {
       Message.error(error instanceof Error ? error.message : '导入失败，请检查文件格式');
     } finally {
       setImporting(false);
     }
+  };
+
+  const confirmImport = () => {
+    if (!plan) return;
+    updateData((current) => commitImportPlan(current, plan));
+    const reviewHint = plan.needsReview.length ? `，${plan.needsReview.length} 张停在需确认` : '';
+    Message.success(`已导入 ${plan.fresh.length} 张发票；生成 ${plan.vouchers.length} 张凭证${reviewHint}`);
+    setPlan(null);
   };
 
   const openManual = () => {
@@ -523,6 +506,8 @@ export default function LedgerPage() {
           onClose={() => setPrinting(null)}
         />
       )}
+
+      <ImportPreviewModal plan={plan} onConfirm={confirmImport} onCancel={() => setPlan(null)} />
     </>
   );
 }
