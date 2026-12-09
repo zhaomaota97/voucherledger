@@ -217,7 +217,7 @@ function FlowDiagram() {
         strokeWidth={1.5}
       />
       <text x={1180} y={BUS_Y - 8} textAnchor="end" fontSize={11} fill={COLOR.textMuted}>
-        账簿 / 报表输出
+        输出：账簿与报表
       </text>
       {stageCenters.map((center) => (
         <g key={`output-connector-${center}`}>

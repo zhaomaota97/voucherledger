@@ -28,4 +28,10 @@ export default defineConfig({
       },
     },
   },
+  server: {
+    watch: {
+      // 编辑器/工具写入时产生的临时目录会让 chokidar 报 EBUSY 并崩溃
+      ignored: ['**/.*tmpdir/**', '**/.*.tmp', '**/node_modules/**', '**/dist/**'],
+    },
+  },
 });
