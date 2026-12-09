@@ -15,6 +15,7 @@ import { IconCheckCircle, IconClockCircle } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { buildClosingPlan, buildClosingVouchers } from '@/bookkeeping/closing';
 import { computeTrialBalance } from '@/bookkeeping/statements';
+import { openingFromEnding } from '@/bookkeeping/opening';
 import { nextPeriod } from '@/bookkeeping/period';
 import type { Voucher } from '@/bookkeeping/types';
 import { formatMoney, voucherStatusText } from '@/bookkeeping/utils';
@@ -52,7 +53,7 @@ interface CheckRow {
 }
 
 export default function ClosingPage() {
-  const { enterprise, data, updateData, locked, unlockPeriod, opening, setOpening, setPeriodLabel } = useEnterprise();
+  const { enterprise, data, updateData, locked, unlockPeriod, opening, setOpening, setOpeningFor, setPeriodLabel } = useEnterprise();
   const vouchersOfEnterprise = data.vouchers;
   // 本月是否已结账：存在结转凭证即视为已结账并锁定期间
   const completed = locked;
@@ -183,16 +184,9 @@ export default function ClosingPage() {
   /** 结账后进入下一期：把本期期末余额转成下期期初 */
   const goNextPeriod = () => {
     const rows = computeTrialBalance(data.vouchers, opening);
-    const nextOpening = rows
-      .filter((row) => row.endingDebit || row.endingCredit)
-      .map((row) => ({
-        code: row.code,
-        name: row.name,
-        debit: row.endingDebit,
-        credit: row.endingCredit,
-      }));
+    const nextOpening = openingFromEnding(rows);
     const target = nextPeriod(enterprise.period);
-    setOpening(nextOpening);
+    setOpeningFor(target.label, nextOpening);
     setPeriodLabel(target.label);
     Message.success(`已进入 ${target.label}：期初余额按 ${enterprise.period} 期末余额生成`);
   };

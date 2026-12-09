@@ -39,11 +39,12 @@ import defaultLocale from '@/locale';
 import useStorage from '@/utils/useStorage';
 import { generatePermission } from '@/routes';
 import { useEnterprise } from '@/bookkeeping/enterprise';
+import { parsePeriod } from '@/bookkeeping/period';
 
 function Navbar({ show }: { show: boolean }) {
   const t = useLocale();
   const location = useLocation();
-  const { enterprises, enterprise, setEnterpriseId, scope, setScope } = useEnterprise();
+  const { enterprises, enterprise, setEnterpriseId, scope, setScope, period, availablePeriods, setPeriodLabel } = useEnterprise();
   const history = useHistory();
   const GLOBAL_KEY = '__global__';
   const NEW_ENTERPRISE_KEY = '__new_enterprise__';
@@ -184,6 +185,17 @@ function Navbar({ show }: { show: boolean }) {
               history.push('/bookkeeping/ledger');
             }
           }}
+          triggerProps={{ autoAlignPopupMinWidth: true }}
+        />
+        <Select
+          className={styles['enterprise-select']}
+          style={{ width: 160 }}
+          value={period.key}
+          options={availablePeriods.map((key) => ({
+            label: parsePeriod(key).label,
+            value: key,
+          }))}
+          onChange={(value) => setPeriodLabel(parsePeriod(value as string).label)}
           triggerProps={{ autoAlignPopupMinWidth: true }}
         />
       </div>

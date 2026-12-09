@@ -3,9 +3,9 @@ import { initialInvoices, initialVouchers } from './mockData';
 import type { Enterprise, TaxpayerType } from './types';
 import { generateVouchers } from './utils';
 import { loadState, saveState, clearState, type DataSet } from './storage';
-import { defaultOpeningRows, emptyOpeningRows, mergeOpening, type OpeningRow } from './opening';
+import { defaultOpeningRows, emptyOpeningRows, resolveOpening, type OpeningRow } from './opening';
 import { isPeriodLocked, removeClosingVouchers } from './closing';
-import { mergePeriod, parsePeriod, slicePeriod, type PeriodInfo } from './period';
+import { listPeriods, mergePeriod, parsePeriod, slicePeriod, type PeriodInfo } from './period';
 import type { WorkspaceScope } from '../routes';
 import { pullRemoteState, pushRemoteState } from './remote';
 import type { StoredState } from './storage';
@@ -92,15 +92,18 @@ const initialEnterpriseId =
     ? restored.enterpriseId
     : initialList[0].id;
 
-/** 机构级页面的路径前缀：直接打开这些地址时应进入全局配置空间 */
+/** 机构级页面的路径前缀 */
 const GLOBAL_PREFIXES = ['/bookkeeping/templates', '/bookkeeping/data', '/bookkeeping/enterprise'];
 
-const initialScope = (): WorkspaceScope => {
-  // 直接打开机构级页面时，路径优先于上次记住的空间
+/** 从当前路径推断该在哪个空间：机构级页面 → global；账套页面 → enterprise */
+const scopeFromPath = (): WorkspaceScope | null => {
   const path = window.location.pathname;
   if (GLOBAL_PREFIXES.some((prefix) => path.startsWith(prefix))) return 'global';
-  return restored?.scope ?? 'enterprise';
+  if (path.startsWith('/bookkeeping/')) return 'enterprise';
+  return null;
 };
+
+const initialScope = (): WorkspaceScope => scopeFromPath() ?? restored?.scope ?? 'enterprise';
 
 const initialData = (): Record<string, BookkeepingData> => {
   const seeded = seedData();
@@ -131,6 +134,10 @@ interface EnterpriseContextValue {
   period: PeriodInfo;
   /** 切换到指定期间（跨月） */
   setPeriodLabel: (label: string) => void;
+  /** 有数据的期间列表（倒序，供回看历史） */
+  availablePeriods: string[];
+  /** 为指定期间写入期初余额（进入下一期时用） */
+  setOpeningFor: (label: string, rows: OpeningRow[]) => void;
   /** 新建客户（建账） */
   addEnterprise: (input: NewEnterpriseInput) => Enterprise;
   /** 账套级 / 机构级 */
@@ -179,6 +186,12 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
   // 页面只看到当前期间的发票与凭证，历史期间保留在原始数据里
   const data = useMemo(() => slicePeriod(rawData, period.key), [rawData, period.key]);
 
+  const availablePeriods = useMemo(() => {
+    const keys = listPeriods(rawData.vouchers, rawData.invoices);
+    if (!keys.includes(period.key)) keys.unshift(period.key);
+    return keys;
+  }, [rawData.vouchers, rawData.invoices, period.key]);
+
   // 启动时先向本地服务要一次存档；服务器上的更新则覆盖本地
   useEffect(() => {
     let cancelled = false;
@@ -199,11 +212,10 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
           if (list.some((item) => item.id === remote.enterpriseId)) {
             setEnterpriseIdState(remote.enterpriseId);
           }
-          // 直接打开机构级页面时，不套用存档里的工作空间
-          const onGlobalPath = GLOBAL_PREFIXES.some((prefix) =>
-            window.location.pathname.startsWith(prefix)
-          );
-          if (remote.scope && !onGlobalPath) setScope(remote.scope);
+          // 直接打开某个页面时，以路径所在的空间为准，不套用存档里的工作空间
+          const pathScope = scopeFromPath();
+          if (pathScope) setScope(pathScope);
+          else if (remote.scope) setScope(remote.scope);
           setSavedAt(remoteSaved);
         }
       }
@@ -281,13 +293,33 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
           return { ...current, [enterprise.id]: mergePeriod(raw, updater(view), period.key) };
         });
       },
-      opening: mergeOpening(defaultOpeningRows(), data?.opening),
+      opening: resolveOpening(rawData, period.key),
       setOpening: (rows: OpeningRow[]) => {
-        setDataByEnterprise((current) => ({
-          ...current,
-          [enterprise.id]: { ...(current[enterprise.id] ?? emptyData()), opening: rows },
-        }));
+        setDataByEnterprise((current) => {
+          const raw = current[enterprise.id] ?? emptyData();
+          return {
+            ...current,
+            [enterprise.id]: {
+              ...raw,
+              openings: { ...(raw.openings ?? {}), [period.key]: rows },
+            },
+          };
+        });
       },
+      setOpeningFor: (label: string, rows: OpeningRow[]) => {
+        const key = parsePeriod(label).key;
+        setDataByEnterprise((current) => {
+          const raw = current[enterprise.id] ?? emptyData();
+          return {
+            ...current,
+            [enterprise.id]: {
+              ...raw,
+              openings: { ...(raw.openings ?? {}), [key]: rows },
+            },
+          };
+        });
+      },
+      availablePeriods,
       locked: isPeriodLocked(data?.vouchers ?? []),
       unlockPeriod: () => {
         setDataByEnterprise((current) => {
@@ -324,7 +356,7 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
       savedAt,
       storageMode,
     }),
-    [data, enterprise, enterpriseId, enterpriseList, scope, savedAt, dataByEnterprise, storageMode]
+    [data, enterprise, enterpriseId, enterpriseList, scope, savedAt, dataByEnterprise, storageMode, period, rawData, availablePeriods]
   );
 
   return <EnterpriseContext.Provider value={value}>{children}</EnterpriseContext.Provider>;

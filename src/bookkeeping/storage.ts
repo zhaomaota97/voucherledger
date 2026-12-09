@@ -5,8 +5,10 @@ import type { OpeningRow } from './opening';
 export interface DataSet {
   invoices: Invoice[];
   vouchers: Voucher[];
-  /** 建账时录入的期初余额；缺省时回落到样例期初 */
+  /** 兼容旧数据：当前期间的期初余额 */
   opening?: OpeningRow[];
+  /** 按期间存储的期初余额，键为 'YYYY-MM' */
+  openings?: Record<string, OpeningRow[]>;
 }
 
 export interface StoredState {

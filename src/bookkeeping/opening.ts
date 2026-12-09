@@ -52,3 +52,32 @@ export function mergeOpening(base: OpeningRow[], override: OpeningRow[] | undefi
   });
   return Array.from(map.values()).sort((left, right) => left.code.localeCompare(right.code));
 }
+
+/**
+ * 取某一期间的期初余额：
+ * 1. 按期间存过的优先；
+ * 2. 已经有多期间数据但这一期没存过 → 空期初（不把样例期初套到新月份）；
+ * 3. 完全没有多期间数据 → 兼容旧字段，再退回样例期初。
+ */
+export function resolveOpening(
+  raw: { opening?: OpeningRow[]; openings?: Record<string, OpeningRow[]> },
+  key: string
+): OpeningRow[] {
+  if (raw.openings && raw.openings[key]) return raw.openings[key];
+  if (raw.openings && Object.keys(raw.openings).length) return emptyOpeningRows();
+  return raw.opening ?? defaultOpeningRows();
+}
+
+/** 把期末余额转成下期期初（借方余额进借方，贷方余额进贷方） */
+export function openingFromEnding(
+  rows: { code: string; name: string; endingDebit: number; endingCredit: number }[]
+): OpeningRow[] {
+  return rows
+    .filter((row) => row.endingDebit || row.endingCredit)
+    .map((row) => ({
+      code: row.code,
+      name: row.name,
+      debit: round2(row.endingDebit),
+      credit: round2(row.endingCredit),
+    }));
+}
