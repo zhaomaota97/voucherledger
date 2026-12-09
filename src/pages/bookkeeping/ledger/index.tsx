@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
   Card,
@@ -18,8 +18,9 @@ import {
   Typography,
 } from '@arco-design/web-react';
 import type { TableColumnProps } from '@arco-design/web-react';
-import { IconDownload, IconPlus, IconUpload } from '@arco-design/web-react/icon';
+import { IconDownload, IconPlus, IconPrinter, IconUpload } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
+import { VoucherPrint } from '@/components/VoucherPrint';
 import { buildVoucherEntriesCsv, downloadCsv } from '@/bookkeeping/export';
 import { parseInvoiceFile } from '@/bookkeeping/importInvoices';
 import type { Invoice, Voucher, VoucherEntry } from '@/bookkeeping/types';
@@ -87,6 +88,17 @@ const entryTotal = (voucher: Voucher) =>
 export default function LedgerPage() {
   const { enterprise, data, updateData, locked } = useEnterprise();
   const [importing, setImporting] = useState(false);
+  const [printing, setPrinting] = useState<Voucher | null>(null);
+
+  // 支持直接链接到某张凭证的打印视图：?print=first 或 ?print=<凭证id>
+  useEffect(() => {
+    const target = new URLSearchParams(window.location.search).get('print');
+    if (!target) return;
+    const voucher =
+      target === 'first' ? data.vouchers[0] : data.vouchers.find((item) => item.id === target);
+    if (voucher) setPrinting(voucher);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [manualOpen, setManualOpen] = useState(false);
   const [manualType, setManualType] = useState<QuickEntryType>('salary');
   const [manualAmount, setManualAmount] = useState<number | undefined>();
@@ -343,11 +355,19 @@ export default function LedgerPage() {
               <div style={{ padding: '4px 8px 12px' }}>
                 <Row gutter={20}>
                   <Col span={15}>
-                    <div style={{ marginBottom: 8 }}>
+                    <div style={{ marginBottom: 8, display: 'flex', alignItems: 'center', gap: 12 }}>
                       <Text bold>凭证分录</Text>
-                      <Text type="secondary" style={{ marginLeft: 12, fontSize: 12 }}>
+                      <Text type="secondary" style={{ fontSize: 12 }}>
                         归组规则：{voucher.templateName}
                       </Text>
+                      <Button
+                        size="mini"
+                        icon={<IconPrinter />}
+                        style={{ marginLeft: 'auto' }}
+                        onClick={() => setPrinting(voucher)}
+                      >
+                        打印凭证
+                      </Button>
                     </div>
                     <Table
                       rowKey="id"
@@ -495,6 +515,14 @@ export default function LedgerPage() {
           </Form.Item>
         </Form>
       </Modal>
+
+      {printing && (
+        <VoucherPrint
+          voucher={printing}
+          enterprise={enterprise}
+          onClose={() => setPrinting(null)}
+        />
+      )}
     </>
   );
 }
