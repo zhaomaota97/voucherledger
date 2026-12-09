@@ -37,27 +37,47 @@
 
 React 17 + Arco Design Pro + Vite 2 + TypeScript。
 
-**当前是前端原型，没有后端**：账套、发票、凭证都由 `src/bookkeeping/mockData.ts` 生成，状态存在内存里，刷新即还原。
+## 数据与存档
+
+- **本地优先**：读写先走浏览器内存 + localStorage，界面即时响应、不卡顿
+- **服务端镜像**：`npm run server` 启动后，整份状态会防抖写入 SQLite（`data/voucherledger.db`）
+- 启动时先向服务端要一次存档：服务端更新则覆盖本地，避免新浏览器覆盖旧数据
+- 服务没启动时自动降级为纯浏览器存储，不影响使用
+- **备份**：数据管理页可导出/导入 JSON；或者直接复制 `data/voucherledger.db`
+
+> `data/` 已加入 `.gitignore`，真实业务数据不会进代码仓库。
 
 ## 本地运行
 
 ```bash
 npm install --legacy-peer-deps
-npm run dev
+
+npm run server   # 本地存档服务：http://127.0.0.1:8787
+npm run dev      # 开发模式：http://localhost:3000
 ```
 
-默认地址 `http://127.0.0.1:5174`，测试账号 `admin` / `admin`。
+生产部署：`npm run build` 之后只跑 `npm run server`，它会同时托管 `dist/` 静态站点。
+
+测试账号 `admin` / `admin`。
 
 ## 目录
 
 ```
+server/server.py       本地服务：SQLite 存档 + 静态托管（Python 标准库，零依赖）
 src/
-  bookkeeping/          数据层：类型、样例数据、发票解析、凭证生成
-    types.ts            Invoice / Voucher / VoucherEntry
-    mockData.ts         3 个账套的样例数据与报表数据
-    importInvoices.ts   Excel/CSV 解析：列名别名、脏数据清洗、按票号合并
-    utils.ts            凭证生成、口头记账模板、金额格式化
-    enterprise.tsx      账套上下文（切换客户、读写数据）
-  pages/bookkeeping/    七个业务页面
-  routes.ts             菜单与路由（只保留代账相关）
+  bookkeeping/         数据层
+    types.ts           Invoice / Voucher / Enterprise
+    mockData.ts        样例账套与期初数据
+    importInvoices.ts  Excel/CSV 解析：列名别名、脏数据清洗、按票号合并
+    utils.ts           凭证生成、口头记账模板、格式化
+    closing.ts         五步结转引擎（幂等重算、负债计提）
+    statements.ts      报表引擎：科目余额表 / 利润表 / 资产负债表
+    opening.ts         期初余额、试算平衡
+    storage.ts         localStorage 存档 + 导入导出
+    remote.ts          SQLite 服务端同步
+    export.ts          CSV 导出
+    enterprise.tsx     账套上下文（切换客户、建账、期初）
+  pages/bookkeeping/   业务页面
+  routes.ts            菜单与路由
 ```
+

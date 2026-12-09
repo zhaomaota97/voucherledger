@@ -1,10 +1,12 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { initialInvoices, initialVouchers } from './mockData';
 import type { Enterprise, TaxpayerType } from './types';
 import { generateVouchers } from './utils';
 import { loadState, saveState, clearState, type DataSet } from './storage';
 import { defaultOpeningRows, emptyOpeningRows, mergeOpening, type OpeningRow } from './opening';
 import type { WorkspaceScope } from '../routes';
+import { pullRemoteState, pushRemoteState } from './remote';
+import type { StoredState } from './storage';
 
 export type BookkeepingData = DataSet;
 export type { Enterprise };
@@ -144,6 +146,8 @@ interface EnterpriseContextValue {
   resetToSeed: () => void;
   /** 最近一次存档时间 */
   savedAt: string;
+  /** 存档位置：remote = 已镜像到本地 SQLite；local = 仅浏览器 */
+  storageMode: 'local' | 'remote';
 }
 
 const EnterpriseContext = createContext<EnterpriseContextValue | null>(null);
@@ -154,15 +158,65 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
   const [scope, setScope] = useState<WorkspaceScope>(initialScope);
   const [dataByEnterprise, setDataByEnterprise] = useState(initialData);
   const [savedAt, setSavedAt] = useState(restored?.savedAt ?? '');
+  const [storageMode, setStorageMode] = useState<'local' | 'remote'>('local');
+  const [ready, setReady] = useState(false);
+  const pushTimer = useRef<number | undefined>(undefined);
 
   const enterprise = enterpriseList.find((item) => item.id === enterpriseId) || enterpriseList[0];
   const data = dataByEnterprise[enterprise.id] ?? emptyData();
 
-  // 任何数据、账套、空间变化都自动存档，刷新不丢
+  // 启动时先向本地服务要一次存档；服务器上的更新则覆盖本地
   useEffect(() => {
+    let cancelled = false;
+    void pullRemoteState().then((remote) => {
+      if (cancelled) return;
+      if (remote?.dataByEnterprise) {
+        setStorageMode('remote');
+        const remoteSaved = remote.savedAt || '';
+        const localSaved = restored?.savedAt || '';
+        if (remoteSaved > localSaved) {
+          const list = remote.enterprises && remote.enterprises.length ? remote.enterprises : seedEnterprises;
+          const next: Record<string, BookkeepingData> = {};
+          list.forEach((item) => {
+            next[item.id] = remote.dataByEnterprise[item.id] ?? emptyData();
+          });
+          setEnterpriseList(list);
+          setDataByEnterprise(next);
+          if (list.some((item) => item.id === remote.enterpriseId)) {
+            setEnterpriseIdState(remote.enterpriseId);
+          }
+          if (remote.scope) setScope(remote.scope);
+          setSavedAt(remoteSaved);
+        }
+      }
+      setReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // 本地即时存档 + 防抖镜像到 SQLite
+  useEffect(() => {
+    if (!ready) return;
+    const stamp = new Date().toISOString();
     saveState({ scope, enterpriseId, dataByEnterprise, enterprises: enterpriseList });
-    setSavedAt(new Date().toISOString());
-  }, [scope, enterpriseId, dataByEnterprise, enterpriseList]);
+    setSavedAt(stamp);
+    const payload: StoredState = {
+      version: 1,
+      scope,
+      enterpriseId,
+      dataByEnterprise,
+      enterprises: enterpriseList,
+      savedAt: stamp,
+    };
+    if (pushTimer.current) window.clearTimeout(pushTimer.current);
+    pushTimer.current = window.setTimeout(() => {
+      void pushRemoteState(payload).then((ok) => {
+        if (ok) setStorageMode('remote');
+      });
+    }, 800);
+  }, [ready, scope, enterpriseId, dataByEnterprise, enterpriseList]);
 
   const value = useMemo<EnterpriseContextValue>(
     () => ({
@@ -233,8 +287,9 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
         setScope('enterprise');
       },
       savedAt,
+      storageMode,
     }),
-    [data, enterprise, enterpriseId, enterpriseList, scope, savedAt, dataByEnterprise]
+    [data, enterprise, enterpriseId, enterpriseList, scope, savedAt, dataByEnterprise, storageMode]
   );
 
   return <EnterpriseContext.Provider value={value}>{children}</EnterpriseContext.Provider>;

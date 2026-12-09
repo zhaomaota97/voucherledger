@@ -9,7 +9,7 @@ const { Title, Text } = Typography;
 const { Row, Col: ColItem } = Grid;
 
 export default function DataPage() {
-  const { enterprise, enterprises, allData, scope, enterpriseId, restoreData, resetToSeed, savedAt } = useEnterprise();
+  const { enterprise, enterprises, allData, scope, enterpriseId, restoreData, resetToSeed, savedAt, storageMode } = useEnterprise();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const state = useMemo(
@@ -55,7 +55,7 @@ export default function DataPage() {
             <Title heading={5} style={{ margin: 0 }}>
               数据管理
             </Title>
-            <Text type="secondary">数据只存在这台电脑的浏览器里，换电脑或清理浏览器数据前请务必先导出备份</Text>
+            <Text type="secondary">数据会镜像到本机 SQLite 数据库，浏览器另有缓存；换电脑时用「导出备份」带走</Text>
             <div style={{ marginTop: 8 }}>
               <Text type="secondary" style={{ fontSize: 12 }}>
                 当前账套：{enterprise.name} · {enterprise.period}
@@ -114,7 +114,8 @@ export default function DataPage() {
         <Descriptions
           column={1}
           data={[
-            { label: '存储位置', value: '本机浏览器 localStorage（键名 voucherledger:store:v1）' },
+            { label: '存储位置', value: storageMode === 'remote' ? '本地 SQLite（data/voucherledger.db）+ 浏览器缓存' : '仅浏览器 localStorage（本地服务未启动）' },
+            { label: '存档位置状态', value: storageMode === 'remote' ? '已镜像到本地数据库' : '未连接本地服务，数据只在浏览器里' },
             { label: '自动保存', value: '任何新增凭证、导入发票、切换账套都会立即存档' },
             { label: '备份内容', value: '全部账套的发票与凭证、当前账套、当前工作空间' },
             { label: '导出格式', value: 'JSON（可再次导入恢复）' },

@@ -33,5 +33,12 @@ export default defineConfig({
       // 编辑器/工具写入时产生的临时目录会让 chokidar 报 EBUSY 并崩溃
       ignored: ['**/.*tmpdir/**', '**/.*.tmp', '**/node_modules/**', '**/dist/**'],
     },
+    proxy: {
+      // 本地存档服务（python server/server.py）
+      '/api': {
+        target: 'http://127.0.0.1:8787',
+        changeOrigin: true,
+      },
+    },
   },
 });
