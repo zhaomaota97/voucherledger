@@ -1,161 +1,359 @@
-﻿import React, { useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   Alert,
-  Button,
   Card,
-  Form,
-  Input,
-  Message,
-  Modal,
-  Select,
+  Descriptions,
+  Divider,
   Space,
-  Switch,
   Table,
   Tag,
   Typography,
 } from '@arco-design/web-react';
-import { IconEdit, IconPlus } from '@arco-design/web-react/icon';
+import { useEnterprise } from '@/bookkeeping/enterprise';
+import type { Invoice, InvoiceDirection } from '@/bookkeeping/types';
+import { formatDate, formatMoney, formatTaxRate } from '@/bookkeeping/utils';
 
 const { Title, Text } = Typography;
 
-interface VoucherTemplate {
-  id: string;
+type TemplateDirection = InvoiceDirection | 'mixed';
+
+interface TemplateStat {
+  key: string;
   name: string;
-  businessType: string;
-  scope: string;
-  debit: string;
-  credit: string;
-  enabled: boolean;
-  updatedAt: string;
+  direction: TemplateDirection;
+  invoiceCount: number;
+  totalAmount: number;
+  mergeStrategy: string;
+  version: string;
 }
 
-const initialTemplates: VoucherTemplate[] = [
-  { id: 'tpl-1', name: '销项服务收入', businessType: '销售发票', scope: '全部企业', debit: '应收账款 / 银行存款', credit: '主营业务收入 / 应交税费—销项税额', enabled: true, updatedAt: '2026-11-30 16:20' },
-  { id: 'tpl-2', name: '进项费用—云服务', businessType: '采购发票', scope: '全部企业', debit: '管理费用—云服务费 / 应交税费—进项税额', credit: '银行存款', enabled: true, updatedAt: '2026-11-30 16:20' },
-  { id: 'tpl-3', name: '进项费用—办公用品', businessType: '采购发票', scope: '全部企业', debit: '管理费用—办公费 / 应交税费—进项税额', credit: '应付账款', enabled: true, updatedAt: '2026-11-30 16:20' },
-  { id: 'tpl-4', name: '工资计提', businessType: '无票业务', scope: '全部企业', debit: '管理费用—工资', credit: '应付职工薪酬', enabled: true, updatedAt: '2026-11-30 16:20' },
-  { id: 'tpl-5', name: '期末损益结转', businessType: '期末结转', scope: '全部企业', debit: '主营业务收入', credit: '本年利润 / 成本费用科目', enabled: true, updatedAt: '2026-11-30 16:20' },
-];
+const directionMeta: Record<TemplateDirection, { text: string; color: string }> = {
+  output: { text: '销项', color: 'arcoblue' },
+  input: { text: '进项', color: 'green' },
+  mixed: { text: '混合', color: 'gray' },
+};
 
-const emptyForm = { name: '', businessType: '采购发票', scope: '全部企业', debit: '', credit: '', enabled: true };
+const mergeStrategyText = (direction: TemplateDirection) =>
+  direction === 'output' ? '同一客户同月合并' : '按张生成';
+
+const sumBy = <T,>(items: T[], pick: (item: T) => number) =>
+  items.reduce((total, item) => total + pick(item), 0);
 
 export default function TemplatesPage() {
-  const [templates, setTemplates] = useState(initialTemplates);
-  const [open, setOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState(emptyForm);
+  const { enterprise, data } = useEnterprise();
 
-  const openCreate = () => {
-    setEditingId(null);
-    setForm(emptyForm);
-    setOpen(true);
-  };
+  // 按数据里的 templateName 动态汇总，不写死模板清单
+  const stats = useMemo<TemplateStat[]>(() => {
+    const map = new Map<
+      string,
+      {
+        name: string;
+        directions: Set<InvoiceDirection>;
+        invoiceCount: number;
+        totalAmount: number;
+      }
+    >();
 
-  const openEdit = (record: VoucherTemplate) => {
-    setEditingId(record.id);
-    setForm({ name: record.name, businessType: record.businessType, scope: record.scope, debit: record.debit, credit: record.credit, enabled: record.enabled });
-    setOpen(true);
-  };
+    data.invoices.forEach((invoice: Invoice) => {
+      const current =
+        map.get(invoice.templateName) ??
+        {
+          name: invoice.templateName,
+          directions: new Set<InvoiceDirection>(),
+          invoiceCount: 0,
+          totalAmount: 0,
+        };
+      current.directions.add(invoice.direction);
+      current.invoiceCount += 1;
+      current.totalAmount += invoice.total;
+      map.set(invoice.templateName, current);
+    });
 
-  const save = () => {
-    if (!form.name.trim() || !form.debit.trim() || !form.credit.trim()) {
-      Message.error('请填写模板名称和借贷规则');
-      return;
-    }
-    if (editingId) {
-      setTemplates((current) => current.map((item) => item.id === editingId ? { ...item, ...form, updatedAt: '2026-12-10 10:00' } : item));
-      Message.success('模板已更新');
-    } else {
-      setTemplates((current) => [{ id: `tpl-${Date.now()}`, ...form, updatedAt: '2026-12-10 10:00' }, ...current]);
-      Message.success('模板已创建');
-    }
-    setOpen(false);
-  };
+    return Array.from(map.values())
+      .map((item) => {
+        const direction: TemplateDirection =
+          item.directions.size === 1 ? Array.from(item.directions)[0] : 'mixed';
+        return {
+          key: item.name,
+          name: item.name,
+          direction,
+          invoiceCount: item.invoiceCount,
+          totalAmount: item.totalAmount,
+          mergeStrategy: mergeStrategyText(direction),
+          version: 'v1',
+        };
+      })
+      .sort((a, b) => b.invoiceCount - a.invoiceCount || a.name.localeCompare(b.name));
+  }, [data.invoices]);
 
-  const toggle = (id: string, enabled: boolean) => {
-    setTemplates((current) => current.map((item) => item.id === id ? { ...item, enabled, updatedAt: '2026-12-10 10:00' } : item));
-  };
+  const totalInvoiceCount = useMemo(() => sumBy(stats, (item) => item.invoiceCount), [stats]);
+  const totalAmount = useMemo(() => sumBy(stats, (item) => item.totalAmount), [stats]);
+
+  // 规则示例：优先「销项服务收入」，数据里没有时取任意一张销项模板
+  const example = useMemo(
+    () =>
+      stats.find((item) => item.name === '销项服务收入') ??
+      stats.find((item) => item.direction === 'output'),
+    [stats],
+  );
+
+  const exampleInvoices = useMemo(
+    () => (example ? data.invoices.filter((invoice) => invoice.templateName === example.name) : []),
+    [data.invoices, example],
+  );
+  const exampleTypes = useMemo(
+    () => Array.from(new Set(exampleInvoices.map((invoice) => invoice.type))),
+    [exampleInvoices],
+  );
+  const exampleRates = useMemo(
+    () => Array.from(new Set(exampleInvoices.map((invoice) => invoice.taxRate))).sort((a, b) => a - b),
+    [exampleInvoices],
+  );
+  const lockedVoucherCount = useMemo(
+    () =>
+      example
+        ? data.vouchers.filter((voucher) => voucher.templateName === example.name).length
+        : 0,
+    [data.vouchers, example],
+  );
+  const sampleInvoice = exampleInvoices[0];
+
+  const columns = [
+    {
+      title: '模板名称',
+      dataIndex: 'name',
+      render: (name: string, record: TemplateStat) => (
+        <Space size={8}>
+          <Text bold>{name}</Text>
+          <Tag color={directionMeta[record.direction].color}>{directionMeta[record.direction].text}</Tag>
+        </Space>
+      ),
+    },
+    {
+      title: '命中发票数',
+      dataIndex: 'invoiceCount',
+      width: 130,
+      align: 'right' as const,
+      render: (count: number) => `${count} 张`,
+    },
+    {
+      title: '合计金额（价税合计）',
+      dataIndex: 'totalAmount',
+      width: 210,
+      align: 'right' as const,
+      render: (amount: number) => formatMoney(amount),
+    },
+    {
+      title: '合并策略',
+      dataIndex: 'mergeStrategy',
+      width: 200,
+      render: (strategy: string) => (
+        <Tag color={strategy.includes('同月') ? 'arcoblue' : 'gray'}>{strategy}</Tag>
+      ),
+    },
+    {
+      title: '状态',
+      dataIndex: 'version',
+      width: 110,
+      render: () => <Tag color="green">启用</Tag>,
+    },
+  ];
+
+  const exampleEntries = [
+    {
+      key: 'debit',
+      side: '借',
+      accountCode: '1122',
+      accountName: '应收账款',
+      amountRule: '价税合计（不含税金额 + 税额）',
+    },
+    {
+      key: 'credit-revenue',
+      side: '贷',
+      accountCode: '6001',
+      accountName: '主营业务收入',
+      amountRule: '不含税金额',
+    },
+    {
+      key: 'credit-tax',
+      side: '贷',
+      accountCode: '22210105',
+      accountName: '应交税费—应交增值税（销项税额）',
+      amountRule: '税额',
+    },
+  ];
+
+  const ruleItems = example
+    ? [
+        {
+          label: '匹配条件',
+          span: 2,
+          value: (
+            <Space size={8} wrap>
+              <Tag>发票类型：{exampleTypes.length ? exampleTypes.join(' / ') : '—'}</Tag>
+              <Tag>我方 = 销方</Tag>
+              <Tag>税率：{exampleRates.length ? exampleRates.map(formatTaxRate).join(' / ') : '—'}</Tag>
+            </Space>
+          ),
+        },
+        {
+          label: '合并键',
+          value: '客户名称 + 开票月份（同一客户同月合并为一张凭证）',
+        },
+        { label: '合并策略', value: example.mergeStrategy },
+        {
+          label: '命中发票',
+          value: `${example.invoiceCount} 张 · 价税合计 ${formatMoney(example.totalAmount)}`,
+        },
+        {
+          label: '已生成凭证',
+          value: `${lockedVoucherCount} 张（锁定在生成时的模板版本）`,
+        },
+        { label: '版本', value: 'v1' },
+        { label: '状态', value: <Tag color="green">启用</Tag> },
+      ]
+    : [];
 
   return (
     <>
       <Card>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 24 }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
+            gap: 24,
+            flexWrap: 'wrap',
+          }}
+        >
           <div>
-            <Title heading={5} style={{ margin: 0 }}>凭证模板</Title>
-            <Text type="secondary">机构模板空间 · 模板属于代账机构，适用于其下的企业账套</Text>
+            <Title heading={5} style={{ margin: 0 }}>
+              凭证模板
+            </Title>
+            <Text type="secondary">
+              {enterprise.name} · {enterprise.period} · 共 {stats.length} 个模板命中 {totalInvoiceCount} 张发票
+            </Text>
           </div>
-          <Button type="primary" icon={<IconPlus />} onClick={openCreate}>新建模板</Button>
+          <Space size={8}>
+            <Tag color="arcoblue">只读规则清单</Tag>
+            <Tag>本期不支持编辑</Tag>
+          </Space>
         </div>
-        <Alert style={{ marginTop: 16 }} type="info" showIcon content="模板在企业之上统一维护。企业账套只决定启用哪些模板，以及模板中的科目映射。" />
-      </Card>
-
-      <Card style={{ marginTop: 16 }}>
-        <Table
-          rowKey="id"
-          pagination={false}
-          data={templates}
-          columns={[
-            { title: '模板名称', dataIndex: 'name', width: 180 },
-            { title: '业务类型', dataIndex: 'businessType', width: 120 },
-            { title: '适用范围', dataIndex: 'scope', width: 130 },
-            { title: '借方规则', dataIndex: 'debit' },
-            { title: '贷方规则', dataIndex: 'credit' },
-            { title: '更新时间', dataIndex: 'updatedAt', width: 155 },
-            {
-              title: '状态',
-              dataIndex: 'enabled',
-              width: 90,
-              render: (enabled: boolean, record: VoucherTemplate) => <Switch size="small" checked={enabled} onChange={(value) => toggle(record.id, value)} />,
-            },
-            {
-              title: '操作',
-              width: 90,
-              render: (_: unknown, record: VoucherTemplate) => <Button type="text" size="small" icon={<IconEdit />} onClick={() => openEdit(record)}>编辑</Button>,
-            },
-          ]}
+        <Alert
+          style={{ marginTop: 16 }}
+          type="info"
+          showIcon
+          content="每张记账凭证只能由一个模板生成；一个模板可以合并 N 张发票；已生成的凭证锁定在生成时的模板版本上。"
         />
       </Card>
 
-      <Modal
-        title={editingId ? '编辑凭证模板' : '新建凭证模板'}
-        visible={open}
-        onCancel={() => setOpen(false)}
-        onOk={save}
-        okText="保存"
-        cancelText="取消"
-        style={{ width: 620 }}
-      >
-        <Form layout="vertical">
-          <Form.Item label="模板名称" required>
-            <Input value={form.name} onChange={(value) => setForm({ ...form, name: value })} placeholder="例如：进项费用—差旅费" />
-          </Form.Item>
-          <Space size={16} style={{ width: '100%' }}>
-            <Form.Item label="业务类型" style={{ flex: 1 }}>
-              <Select value={form.businessType} onChange={(value) => setForm({ ...form, businessType: value })}>
-                <Select.Option value="销售发票">销售发票</Select.Option>
-                <Select.Option value="采购发票">采购发票</Select.Option>
-                <Select.Option value="无票业务">无票业务</Select.Option>
-                <Select.Option value="期末结转">期末结转</Select.Option>
-              </Select>
-            </Form.Item>
-            <Form.Item label="适用范围" style={{ flex: 1 }}>
-              <Select value={form.scope} onChange={(value) => setForm({ ...form, scope: value })}>
-                <Select.Option value="全部企业">全部企业</Select.Option>
-                <Select.Option value="指定企业">指定企业</Select.Option>
-              </Select>
-            </Form.Item>
-          </Space>
-          <Form.Item label="借方规则" required>
-            <Input value={form.debit} onChange={(value) => setForm({ ...form, debit: value })} placeholder="例如：管理费用—差旅费 / 应交税费—进项税额" />
-          </Form.Item>
-          <Form.Item label="贷方规则" required>
-            <Input value={form.credit} onChange={(value) => setForm({ ...form, credit: value })} placeholder="例如：银行存款" />
-          </Form.Item>
-          <Form.Item label="启用状态">
-            <Switch checked={form.enabled} onChange={(value) => setForm({ ...form, enabled: value })} />
-          </Form.Item>
-        </Form>
-      </Modal>
+      <Card style={{ marginTop: 16 }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
+            gap: 16,
+            marginBottom: 12,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div>
+            <Title heading={6} style={{ margin: 0 }}>
+              模板命中统计
+            </Title>
+            <Text type="secondary">
+              按发票数据中的 templateName 动态汇总，新增模板会自动出现在这里。
+            </Text>
+          </div>
+          <Text type="secondary">
+            合计：{totalInvoiceCount} 张 · {formatMoney(totalAmount)}
+          </Text>
+        </div>
+        <Table rowKey="key" columns={columns} data={stats} pagination={false} />
+      </Card>
+
+      {example ? (
+        <Card style={{ marginTop: 16 }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'flex-start',
+              gap: 16,
+              marginBottom: 16,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div>
+              <Title heading={6} style={{ margin: 0 }}>
+                模板规则示例 · {example.name}
+              </Title>
+              <Text type="secondary">一条完整规则 = 匹配条件 + 分录行 + 合并键 + 版本。</Text>
+            </div>
+            <Space size={8}>
+              <Tag color="arcoblue">分录 3 行</Tag>
+              <Tag>版本 {example.version}</Tag>
+            </Space>
+          </div>
+
+          <Descriptions
+            column={2}
+            border
+            data={ruleItems}
+            labelStyle={{ width: 130, color: 'var(--color-text-2)' }}
+          />
+
+          <Divider style={{ margin: '20px 0 16px' }} />
+
+          <Text bold>分录行</Text>
+          <Table
+            style={{ marginTop: 8 }}
+            rowKey="key"
+            pagination={false}
+            data={exampleEntries}
+            columns={[
+              {
+                title: '方向',
+                dataIndex: 'side',
+                width: 90,
+                render: (side: string) => (
+                  <Tag color={side === '借' ? 'arcoblue' : 'orange'}>{side}</Tag>
+                ),
+              },
+              {
+                title: '会计科目',
+                render: (_: unknown, record: (typeof exampleEntries)[number]) =>
+                  `${record.accountCode} ${record.accountName}`,
+              },
+              { title: '金额来源', dataIndex: 'amountRule' },
+            ]}
+          />
+
+          {sampleInvoice ? (
+            <Alert
+              style={{ marginTop: 16 }}
+              type="info"
+              showIcon
+              content={`示例：${formatDate(sampleInvoice.date)} 的发票 ${sampleInvoice.number}（价税合计 ${formatMoney(
+                sampleInvoice.total,
+              )}）→ 借 应收账款 ${formatMoney(sampleInvoice.total)}；贷 主营业务收入 ${formatMoney(
+                sampleInvoice.amount,
+              )}；贷 应交税费—应交增值税（销项税额） ${formatMoney(
+                sampleInvoice.tax,
+              )}。多行明细自动合并为一行分录。`}
+            />
+          ) : null}
+        </Card>
+      ) : (
+        <Card style={{ marginTop: 16 }}>
+          <Alert
+            type="warning"
+            showIcon
+            content="当前账套还没有销项发票数据，导入发票后这里会展示模板规则的完整示例。"
+          />
+        </Card>
+      )}
     </>
   );
 }

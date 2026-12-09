@@ -1,88 +1,504 @@
-﻿import React, { useState } from 'react';
-import { Card, Table, Tabs, Typography } from '@arco-design/web-react';
+import React, { useMemo, useState } from 'react';
+import { Card, Grid, Select, Space, Table, Tabs, Tag, Typography } from '@arco-design/web-react';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { reportData } from '@/bookkeeping/mockData';
-import { formatMoney } from '@/bookkeeping/utils';
+import { formatDate, formatMoney } from '@/bookkeeping/utils';
 
 const { Title, Text } = Typography;
+const { Row, Col } = Grid;
+
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+const near = (left: number, right: number) => Math.abs(left - right) < 0.005;
+const round2 = (value: number) => Math.round(value * 100) / 100;
+const moneyText = (value: number, bold?: boolean) => <Text bold={bold}>{formatMoney(value)}</Text>;
+
+interface BalanceRow {
+  code: string;
+  name: string;
+  ending: number;
+  opening: number;
+  bold?: boolean;
+}
+
+interface IncomeRow {
+  code: string;
+  name: string;
+  current: number;
+  ytd: number;
+  bold?: boolean;
+}
+
+interface CashRow {
+  name: string;
+  current: number;
+  ytd: number;
+  indent: number;
+  bold?: boolean;
+}
+
+interface TrialRow {
+  code: string;
+  name: string;
+  openingDebit: number;
+  openingCredit: number;
+  debit: number;
+  credit: number;
+  endingDebit: number;
+  endingCredit: number;
+  bold?: boolean;
+}
+
+interface GeneralRow {
+  code: string;
+  name: string;
+  debit: number;
+  credit: number;
+  balance: number;
+  bold?: boolean;
+}
+
+interface DetailLine {
+  id: string;
+  date: string;
+  number: string;
+  summary: string;
+  debit: number;
+  credit: number;
+  balance: number;
+  bold?: boolean;
+}
 
 export default function ReportsPage() {
-  const { enterprise } = useEnterprise();
+  const { enterprise, data } = useEnterprise();
   const [tab, setTab] = useState('balance');
-  const { balanceSheet, income, cashFlow, trialBalance, bankLedger, expenseLedger } = reportData;
+  const [detailCode, setDetailCode] = useState('');
+  const { balanceSheet, income, cashFlow, trialBalance } = reportData;
 
-  const moneyColumn = (title: string, dataIndex: string) => ({
-    title,
-    dataIndex,
-    align: 'right' as const,
-    render: (value: number) => value === 0 ? '' : formatMoney(value),
-  });
+  // ---------- 资产负债表 ----------
+  const assetTotal = round2(sum(balanceSheet.assets.map((item) => item.ending)));
+  const assetOpeningTotal = round2(sum(balanceSheet.assets.map((item) => item.opening)));
+  const liabilitiesTotal = round2(sum(balanceSheet.liabilities.map((item) => item.ending)));
+  const liabilitiesOpeningTotal = round2(sum(balanceSheet.liabilities.map((item) => item.opening)));
+  const equityTotal = round2(sum(balanceSheet.equity.map((item) => item.ending)));
+  const equityOpeningTotal = round2(sum(balanceSheet.equity.map((item) => item.opening)));
+  const liabilityEquityTotal = round2(liabilitiesTotal + equityTotal);
+  const liabilityEquityOpeningTotal = round2(liabilitiesOpeningTotal + equityOpeningTotal);
+  const balanceChecked = near(assetTotal, liabilityEquityTotal);
+
+  const assetRows: BalanceRow[] = [
+    ...balanceSheet.assets,
+    { code: '', name: '资产合计', ending: assetTotal, opening: assetOpeningTotal, bold: true },
+  ];
+  const liabilityEquityRows: BalanceRow[] = [
+    ...balanceSheet.liabilities,
+    { code: '', name: '负债合计', ending: liabilitiesTotal, opening: liabilitiesOpeningTotal, bold: true },
+    ...balanceSheet.equity,
+    { code: '', name: '所有者权益合计', ending: equityTotal, opening: equityOpeningTotal, bold: true },
+    { code: '', name: '负债和所有者权益合计', ending: liabilityEquityTotal, opening: liabilityEquityOpeningTotal, bold: true },
+  ];
+
+  const balanceColumns = [
+    {
+      title: '科目',
+      render: (_: unknown, item: BalanceRow) =>
+        item.bold ? <Text bold>{item.name}</Text> : `${item.code} ${item.name}`,
+    },
+    {
+      title: '期末余额',
+      width: 150,
+      align: 'right' as const,
+      render: (_: unknown, item: BalanceRow) => moneyText(item.ending, item.bold),
+    },
+    {
+      title: '期初余额',
+      width: 150,
+      align: 'right' as const,
+      render: (_: unknown, item: BalanceRow) => moneyText(item.opening, item.bold),
+    },
+  ];
+
+  // ---------- 利润表 ----------
+  const operatingProfit = round2(
+    income.reduce((total, item) => total + (item.code === '6001' ? item.current : -item.current), 0),
+  );
+  const operatingProfitYtd = round2(
+    income.reduce((total, item) => total + (item.code === '6001' ? item.ytd : -item.ytd), 0),
+  );
+  const incomeRows: IncomeRow[] = [
+    ...income,
+    { code: '', name: '二、营业利润', current: operatingProfit, ytd: operatingProfitYtd, bold: true },
+    { code: '', name: '三、利润总额', current: operatingProfit, ytd: operatingProfitYtd, bold: true },
+  ];
+
+  const incomeColumns = [
+    {
+      title: '项目',
+      render: (_: unknown, item: IncomeRow) =>
+        item.bold ? <Text bold>{item.name}</Text> : `${item.code} ${item.name}`,
+    },
+    {
+      title: '本月金额',
+      width: 170,
+      align: 'right' as const,
+      render: (_: unknown, item: IncomeRow) => moneyText(item.current, item.bold),
+    },
+    {
+      title: '本年累计',
+      width: 170,
+      align: 'right' as const,
+      render: (_: unknown, item: IncomeRow) => moneyText(item.ytd, item.bold),
+    },
+  ];
+
+  // ---------- 现金流量表 ----------
+  const cashRows: CashRow[] = cashFlow;
+
+  const cashColumns = [
+    {
+      title: '项目',
+      dataIndex: 'name',
+      render: (name: string, item: CashRow) => (
+        <span style={{ paddingLeft: item.indent * 16, fontWeight: item.bold ? 600 : 400 }}>{name}</span>
+      ),
+    },
+    {
+      title: '本月金额',
+      width: 170,
+      align: 'right' as const,
+      render: (_: unknown, item: CashRow) => moneyText(item.current, item.bold),
+    },
+    {
+      title: '本年累计',
+      width: 170,
+      align: 'right' as const,
+      render: (_: unknown, item: CashRow) => moneyText(item.ytd, item.bold),
+    },
+  ];
+
+  // ---------- 科目余额表 ----------
+  const trialTotals = {
+    openingDebit: round2(sum(trialBalance.map((item) => item.openingDebit))),
+    openingCredit: round2(sum(trialBalance.map((item) => item.openingCredit))),
+    debit: round2(sum(trialBalance.map((item) => item.debit))),
+    credit: round2(sum(trialBalance.map((item) => item.credit))),
+    endingDebit: round2(sum(trialBalance.map((item) => item.endingDebit))),
+    endingCredit: round2(sum(trialBalance.map((item) => item.endingCredit))),
+  };
+  const trialRows: TrialRow[] = [
+    ...trialBalance,
+    { code: '', name: '合计', ...trialTotals, bold: true },
+  ];
+
+  const trialColumns = [
+    {
+      title: '会计科目',
+      width: 240,
+      render: (_: unknown, item: TrialRow) =>
+        item.bold ? <Text bold>{item.name}</Text> : `${item.code} ${item.name}`,
+    },
+    { title: '期初借方', width: 130, align: 'right' as const, render: (_: unknown, item: TrialRow) => moneyText(item.openingDebit, item.bold) },
+    { title: '期初贷方', width: 130, align: 'right' as const, render: (_: unknown, item: TrialRow) => moneyText(item.openingCredit, item.bold) },
+    { title: '本期借方', width: 130, align: 'right' as const, render: (_: unknown, item: TrialRow) => moneyText(item.debit, item.bold) },
+    { title: '本期贷方', width: 130, align: 'right' as const, render: (_: unknown, item: TrialRow) => moneyText(item.credit, item.bold) },
+    { title: '期末借方', width: 130, align: 'right' as const, render: (_: unknown, item: TrialRow) => moneyText(item.endingDebit, item.bold) },
+    { title: '期末贷方', width: 130, align: 'right' as const, render: (_: unknown, item: TrialRow) => moneyText(item.endingCredit, item.bold) },
+  ];
+
+  // ---------- 总账：按一级科目归集本期发生额 ----------
+  const generalRows = useMemo(() => {
+    const map = new Map<string, { name: string; debit: number; credit: number }>();
+    data.vouchers.forEach((voucher) => {
+      voucher.entries.forEach((item) => {
+        const code = item.accountCode.slice(0, 4);
+        const dashIndex = item.accountName.indexOf('—');
+        const name = dashIndex > 0 ? item.accountName.slice(0, dashIndex) : item.accountName;
+        const current = map.get(code) || { name, debit: 0, credit: 0 };
+        map.set(code, {
+          name: current.name,
+          debit: current.debit + item.debit,
+          credit: current.credit + item.credit,
+        });
+      });
+    });
+    const rows: GeneralRow[] = Array.from(map.entries())
+      .map(([code, value]) => ({
+        code,
+        name: value.name,
+        debit: round2(value.debit),
+        credit: round2(value.credit),
+        balance: round2(value.debit - value.credit),
+      }))
+      .sort((left, right) => left.code.localeCompare(right.code));
+    const debitTotal = round2(sum(rows.map((row) => row.debit)));
+    const creditTotal = round2(sum(rows.map((row) => row.credit)));
+    return [
+      ...rows,
+      { code: '', name: '合计', debit: debitTotal, credit: creditTotal, balance: round2(debitTotal - creditTotal), bold: true },
+    ];
+  }, [data.vouchers]);
+
+  const generalColumns = [
+    {
+      title: '科目编码',
+      dataIndex: 'code',
+      width: 120,
+      render: (code: string, item: GeneralRow) => (item.bold ? '' : code),
+    },
+    {
+      title: '一级科目',
+      render: (_: unknown, item: GeneralRow) => (item.bold ? <Text bold>{item.name}</Text> : item.name),
+    },
+    { title: '本期借方发生额', width: 170, align: 'right' as const, render: (_: unknown, item: GeneralRow) => moneyText(item.debit, item.bold) },
+    { title: '本期贷方发生额', width: 170, align: 'right' as const, render: (_: unknown, item: GeneralRow) => moneyText(item.credit, item.bold) },
+    {
+      title: '期末余额',
+      width: 160,
+      align: 'right' as const,
+      render: (_: unknown, item: GeneralRow) => moneyText(Math.abs(item.balance), item.bold),
+    },
+    {
+      title: '方向',
+      width: 80,
+      render: (_: unknown, item: GeneralRow) =>
+        item.bold ? '' : item.balance > 0 ? '借' : item.balance < 0 ? '贷' : '平',
+    },
+  ];
+
+  // ---------- 明细账：从凭证分录中选择科目 ----------
+  const accountOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    data.vouchers.forEach((voucher) => {
+      voucher.entries.forEach((item) => {
+        if (!map.has(item.accountCode)) map.set(item.accountCode, item.accountName);
+      });
+    });
+    return Array.from(map.entries())
+      .map(([code, name]) => ({ code, name, label: `${code} ${name}` }))
+      .sort((left, right) => left.code.localeCompare(right.code));
+  }, [data.vouchers]);
+
+  const activeDetail = accountOptions.find((item) => item.code === detailCode) || accountOptions[0];
+
+  const detailRows = useMemo(() => {
+    if (!activeDetail) return [];
+    const openingItem = trialBalance.find((item) => item.code === activeDetail.code);
+    const opening = openingItem ? openingItem.openingDebit - openingItem.openingCredit : 0;
+    const lines = data.vouchers
+      .slice()
+      .sort((left, right) => left.date.localeCompare(right.date))
+      .flatMap((voucher) =>
+        voucher.entries
+          .filter((item) => item.accountCode === activeDetail.code)
+          .map((item) => ({
+            id: item.id,
+            date: voucher.date,
+            number: voucher.number,
+            summary: item.summary,
+            debit: item.debit,
+            credit: item.credit,
+          })),
+      );
+    let balance = opening;
+    const runningLines: DetailLine[] = lines.map((line) => {
+      balance = round2(balance + line.debit - line.credit);
+      return { ...line, balance };
+    });
+    const debitTotal = round2(sum(lines.map((line) => line.debit)));
+    const creditTotal = round2(sum(lines.map((line) => line.credit)));
+    return [
+      { id: 'opening', date: '', number: '—', summary: '期初余额', debit: 0, credit: 0, balance: round2(opening) },
+      ...runningLines,
+      { id: 'total', date: '', number: '—', summary: '本期合计', debit: debitTotal, credit: creditTotal, balance: round2(balance), bold: true },
+    ];
+  }, [data.vouchers, activeDetail]);
+
+  const detailColumns = [
+    {
+      title: '日期',
+      width: 110,
+      render: (_: unknown, item: DetailLine) =>
+        item.bold || !item.date ? '' : formatDate(item.date),
+    },
+    { title: '凭证号', dataIndex: 'number', width: 150 },
+    {
+      title: '摘要',
+      dataIndex: 'summary',
+      render: (summary: string, item: DetailLine) => (item.bold ? <Text bold>{summary}</Text> : summary),
+    },
+    { title: '借方', width: 140, align: 'right' as const, render: (_: unknown, item: DetailLine) => moneyText(item.debit, item.bold) },
+    { title: '贷方', width: 140, align: 'right' as const, render: (_: unknown, item: DetailLine) => moneyText(item.credit, item.bold) },
+    {
+      title: '余额',
+      width: 150,
+      align: 'right' as const,
+      render: (_: unknown, item: DetailLine) => moneyText(Math.abs(item.balance), item.bold),
+    },
+    {
+      title: '方向',
+      width: 70,
+      render: (_: unknown, item: DetailLine) =>
+        item.balance > 0 ? '借' : item.balance < 0 ? '贷' : '平',
+    },
+  ];
+
+  const reportCard = (reportTitle: string, content: React.ReactNode) => (
+    <Card
+      title={
+        <div>
+          <div>{enterprise.name} · {enterprise.period}</div>
+          <Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>{reportTitle}</Text>
+        </div>
+      }
+      extra={<Text type="secondary" style={{ fontSize: 12 }}>单位：元</Text>}
+    >
+      {content}
+    </Card>
+  );
 
   return (
-    <Card>
-      <div style={{ marginBottom: 16 }}>
-        <Title heading={5} style={{ margin: 0 }}>账簿报表</Title>
-        <Text type="secondary">{enterprise.name} · {enterprise.period} · 单位：元</Text>
-      </div>
-      <Tabs activeTab={tab} onChange={setTab}>
-        <Tabs.TabPane key="balance" title="资产负债表">
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
-            <div>
-              <Text bold>资产</Text>
-              <Table rowKey="code" pagination={false} size="small" style={{ marginTop: 8 }} data={balanceSheet.assets} columns={[
-                { title: '科目', render: (_: unknown, item) => `${item.code} ${item.name}` },
-                moneyColumn('期末余额', 'ending'),
-              ]} />
-              <div style={{ marginTop: 10, textAlign: 'right' }}><Text bold>资产总计：{formatMoney(sum(balanceSheet.assets.map((item) => item.ending)))}</Text></div>
+    <Tabs activeTab={tab} onChange={setTab}>
+      <Tabs.TabPane key="balance" title="资产负债表">
+        {reportCard(
+          '资产负债表',
+          <>
+            <Row gutter={16}>
+              <Col span={12}>
+                <div style={{ marginBottom: 8 }}>
+                  <Text bold>资产</Text>
+                </div>
+                <Table
+                  rowKey={(row: BalanceRow) => (row.code ? row.code : row.name)}
+                  columns={balanceColumns}
+                  data={assetRows}
+                  pagination={false}
+                  size="small"
+                />
+              </Col>
+              <Col span={12}>
+                <div style={{ marginBottom: 8 }}>
+                  <Text bold>负债和所有者权益</Text>
+                </div>
+                <Table
+                  rowKey={(row: BalanceRow) => (row.code ? row.code : row.name)}
+                  columns={balanceColumns}
+                  data={liabilityEquityRows}
+                  pagination={false}
+                  size="small"
+                />
+              </Col>
+            </Row>
+            <div
+              style={{
+                marginTop: 12,
+                padding: '10px 14px',
+                borderRadius: 4,
+                background: 'var(--color-fill-1)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 16,
+              }}
+            >
+              <Text type="secondary">
+                资产合计 {formatMoney(assetTotal)} ＝ 负债和所有者权益合计 {formatMoney(liabilityEquityTotal)}
+              </Text>
+              <Tag color={balanceChecked ? 'green' : 'red'}>
+                {balanceChecked ? '勾稽通过' : '勾稽不平'}
+              </Tag>
             </div>
-            <div>
-              <Text bold>负债和所有者权益</Text>
-              <Table rowKey="code" pagination={false} size="small" style={{ marginTop: 8 }} data={[...balanceSheet.liabilities, ...balanceSheet.equity]} columns={[
-                { title: '科目', render: (_: unknown, item) => `${item.code} ${item.name}` },
-                moneyColumn('期末余额', 'ending'),
-              ]} />
-              <div style={{ marginTop: 10, textAlign: 'right' }}><Text bold>总计：{formatMoney(sum(balanceSheet.liabilities.map((item) => item.ending)) + sum(balanceSheet.equity.map((item) => item.ending)))}</Text></div>
+          </>
+        )}
+      </Tabs.TabPane>
+
+      <Tabs.TabPane key="income" title="利润表">
+        {reportCard(
+          '利润表',
+          <>
+            <Table rowKey="name" columns={incomeColumns} data={incomeRows} pagination={false} size="small" />
+            <div style={{ marginTop: 10 }}>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                营业利润与利润总额按「营业收入 − 营业成本 − 税金及附加 − 销售费用 − 管理费用 − 财务费用」计算，本期无营业外收支。
+              </Text>
             </div>
-          </div>
-        </Tabs.TabPane>
-        <Tabs.TabPane key="income" title="利润表">
-          <Table rowKey="code" pagination={false} size="small" data={income} columns={[
-            { title: '项目', render: (_: unknown, item) => `${item.code} ${item.name}` },
-            moneyColumn('本月金额', 'current'),
-            moneyColumn('本年累计', 'ytd'),
-          ]} />
-        </Tabs.TabPane>
-        <Tabs.TabPane key="cash" title="现金流量表">
-          <Table rowKey="name" pagination={false} size="small" data={cashFlow} columns={[
-            { title: '项目', dataIndex: 'name', render: (value: string, item) => <span style={{ paddingLeft: item.indent * 16 }}>{value}</span> },
-            { title: '本月金额', dataIndex: 'current', align: 'right' as const, render: (value: number) => value < 0 ? `(${formatMoney(Math.abs(value))})` : formatMoney(value) },
-            { title: '本年累计', dataIndex: 'ytd', align: 'right' as const, render: (value: number) => value < 0 ? `(${formatMoney(Math.abs(value))})` : formatMoney(value) },
-          ]} />
-        </Tabs.TabPane>
-        <Tabs.TabPane key="trial" title="科目余额表">
-          <Table rowKey="code" pagination={false} size="small" scroll={{ x: 760 }} data={trialBalance} columns={[
-            { title: '会计科目', render: (_: unknown, item) => `${item.code} ${item.name}` },
-            moneyColumn('期初借方', 'openingDebit'), moneyColumn('期初贷方', 'openingCredit'),
-            moneyColumn('本期借方', 'debit'), moneyColumn('本期贷方', 'credit'),
-            moneyColumn('期末借方', 'endingDebit'), moneyColumn('期末贷方', 'endingCredit'),
-          ]} />
-        </Tabs.TabPane>
-        <Tabs.TabPane key="general" title="总账">
-          <Text type="secondary">会计科目：1002 银行存款</Text>
-          <Table rowKey={(row) => `${row.date}-${row.voucher}`} pagination={false} size="small" style={{ marginTop: 10 }} data={bankLedger} columns={[
-            { title: '日期', dataIndex: 'date' }, { title: '凭证号', dataIndex: 'voucher' }, { title: '摘要', dataIndex: 'summary' },
-            moneyColumn('借方', 'debit'), moneyColumn('贷方', 'credit'), moneyColumn('余额', 'balance'),
-          ]} />
-        </Tabs.TabPane>
-        <Tabs.TabPane key="detail" title="明细账">
-          <Text type="secondary">会计科目：660203 管理费用—云服务费</Text>
-          <Table rowKey={(row) => `${row.date}-${row.voucher}`} pagination={false} size="small" style={{ marginTop: 10 }} data={expenseLedger} columns={[
-            { title: '日期', dataIndex: 'date' }, { title: '凭证号', dataIndex: 'voucher' }, { title: '摘要', dataIndex: 'summary' },
-            moneyColumn('借方', 'debit'), moneyColumn('贷方', 'credit'), moneyColumn('余额', 'balance'),
-          ]} />
-        </Tabs.TabPane>
-      </Tabs>
-    </Card>
+          </>
+        )}
+      </Tabs.TabPane>
+
+      <Tabs.TabPane key="cash" title="现金流量表">
+        {reportCard(
+          '现金流量表',
+          <>
+            <Table rowKey="name" columns={cashColumns} data={cashRows} pagination={false} size="small" />
+            <div style={{ marginTop: 10 }}>
+              <Text type="secondary" style={{ fontSize: 12 }}>负数以「-」表示，净额类项目加粗显示。</Text>
+            </div>
+          </>
+        )}
+      </Tabs.TabPane>
+
+      <Tabs.TabPane key="trial" title="科目余额表">
+        {reportCard(
+          '科目余额表',
+          <>
+            <Table
+              rowKey="code"
+              columns={trialColumns}
+              data={trialRows}
+              pagination={false}
+              size="small"
+              scroll={{ x: 1020 }}
+            />
+            <div style={{ marginTop: 10 }}>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                合计行为各列加总；各科目满足「期初余额 ＋ 本期借方 − 本期贷方 ＝ 期末借方（贷方）」。
+              </Text>
+            </div>
+          </>
+        )}
+      </Tabs.TabPane>
+
+      <Tabs.TabPane key="general" title="总账">
+        {reportCard(
+          '总账',
+          <>
+            <div style={{ marginBottom: 10 }}>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                按一级科目（科目编码前四位）汇总本期凭证的借贷发生额，余额＝借方发生额 − 贷方发生额。
+              </Text>
+            </div>
+            <Table rowKey="code" columns={generalColumns} data={generalRows} pagination={false} size="small" />
+          </>
+        )}
+      </Tabs.TabPane>
+
+      <Tabs.TabPane key="detail" title="明细账">
+        {reportCard(
+          '明细账',
+          <>
+            <Space style={{ marginBottom: 12 }}>
+              <Text type="secondary">会计科目</Text>
+              <Select
+                value={activeDetail ? activeDetail.code : undefined}
+                onChange={(value: string) => setDetailCode(value)}
+                style={{ width: 320 }}
+                placeholder="选择科目"
+              >
+                {accountOptions.map((item) => (
+                  <Select.Option key={item.code} value={item.code}>{item.label}</Select.Option>
+                ))}
+              </Select>
+              <Text type="secondary" style={{ fontSize: 12 }}>科目取自本期凭证分录，逐笔显示并计算余额</Text>
+            </Space>
+            <Table
+              rowKey="id"
+              columns={detailColumns}
+              data={detailRows}
+              pagination={false}
+              size="small"
+            />
+          </>
+        )}
+      </Tabs.TabPane>
+    </Tabs>
   );
 }
