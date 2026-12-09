@@ -3,7 +3,7 @@ import { Button, Card, Grid, Message, Select, Space, Table, Tabs, Tag, Typograph
 import { IconDownload } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { downloadCsv } from '@/bookkeeping/export';
-import { reportData } from '@/bookkeeping/mockData';
+import { buildCashFlow } from '@/bookkeeping/cashflow';
 import {
   computeBalanceSheet,
   computeIncome,
@@ -67,7 +67,9 @@ interface DetailLine {
 
 export default function ReportsPage() {
   const { enterprise, data, opening } = useEnterprise();
-  const [tab, setTab] = useState('balance');
+  const [tab, setTab] = useState(
+    () => new URLSearchParams(window.location.search).get('tab') || 'balance'
+  );
   const [detailCode, setDetailCode] = useState('');
 
   const { vouchers } = data;
@@ -155,8 +157,8 @@ export default function ReportsPage() {
     },
   ];
 
-  // ---------- 现金流量表（保持示例数据） ----------
-  const cashRows: CashRow[] = reportData.cashFlow;
+  // ---------- 现金流量表：按凭证里现金科目与对方科目的对应关系推定 ----------
+  const cashRows: CashRow[] = buildCashFlow(vouchers, opening);
 
   const cashColumns = [
     {
@@ -518,7 +520,8 @@ export default function ReportsPage() {
             <Table rowKey="name" columns={cashColumns} data={cashRows} pagination={false} size="small" />
             <div style={{ marginTop: 10 }}>
               <Text type="secondary" style={{ fontSize: 12 }}>
-                现金流量项目尚未在凭证分录上打标，当前为示例数据。
+                按直接法推定：扫描每张凭证的现金/银行存款分录，按对方科目归类到现金流量项目；
+                无法归类的进「其他与经营活动有关的现金」。本年累计暂与本期相同（历史期间数据未录入）。
               </Text>
             </div>
           </>
