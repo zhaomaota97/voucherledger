@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Button, Card, Input, Message, Select, Space, Switch, Table, Tag, Typography } from '@arco-design/web-react';
 import { IconDelete, IconPlus, IconRefresh } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
@@ -38,9 +38,24 @@ const directionOptions = (Object.keys(DIRECTION_LABEL) as AccountDirection[]).ma
 export default function AccountsPage() {
   const { enterprise, accounts, setAccounts } = useEnterprise();
   const [rows, setRows] = useState<EditableAccount[]>(() => toEditable(accounts));
+  const [keyword, setKeyword] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [levelFilter, setLevelFilter] = useState<number>(0);
 
-  const patch = (index: number, next: Partial<AccountRow>) => {
-    setRows((current) => current.map((row, i) => (i === index ? { ...row, ...next } : row)));
+  /** 显示用的过滤视图（不改变底层数据） */
+  const visibleRows = useMemo(() => {
+    const text = keyword.trim();
+    return rows.filter((row) => {
+      if (categoryFilter !== 'all' && row.category !== categoryFilter) return false;
+      const level = row.level || (row.code.length === 4 ? 1 : row.code.length === 7 ? 2 : 3);
+      if (levelFilter && level !== levelFilter) return false;
+      if (!text) return true;
+      return row.code.includes(text) || row.name.includes(text);
+    });
+  }, [rows, keyword, categoryFilter, levelFilter]);
+
+  const patch = (key: string, next: Partial<AccountRow>) => {
+    setRows((current) => current.map((row) => (row._key === key ? { ...row, ...next } : row)));
   };
 
   const addRow = () => {
@@ -50,8 +65,8 @@ export default function AccountsPage() {
     ]);
   };
 
-  const removeRow = (index: number) => {
-    setRows((current) => current.filter((_, i) => i !== index));
+  const removeRow = (key: string) => {
+    setRows((current) => current.filter((row) => row._key !== key));
   };
 
   const save = () => {
@@ -103,78 +118,125 @@ export default function AccountsPage() {
       </Card>
 
       <Card style={{ marginTop: 16 }}>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
+          <Input
+            style={{ width: 240 }}
+            value={keyword}
+            onChange={setKeyword}
+            placeholder="搜索科目编码或名称"
+            allowClear
+          />
+          <Select
+            style={{ width: 140 }}
+            value={categoryFilter}
+            onChange={setCategoryFilter}
+            options={[{ label: '全部类别', value: 'all' }, ...categoryOptions]}
+          />
+          <Select
+            style={{ width: 140 }}
+            value={levelFilter}
+            onChange={(value) => setLevelFilter(Number(value))}
+            options={[
+              { label: '全部级次', value: 0 },
+              { label: '一级科目', value: 1 },
+              { label: '二级科目', value: 2 },
+              { label: '三级科目', value: 3 },
+            ]}
+          />
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            显示 {visibleRows.length} / {rows.length} 个
+          </Text>
+        </div>
+
         <Table
           rowKey="_key"
-          pagination={false}
-          scroll={{ y: 560 }}
-          data={rows}
+          pagination={{ pageSize: 50, sizeCanChange: false, showTotal: true }}
+          scroll={{ x: 1040 }}
+          data={visibleRows}
           columns={[
             {
-              title: '科目编码',
-              width: 160,
-              render: (_: unknown, __: EditableAccount, index: number) => (
+              title: '编码',
+              width: 150,
+              render: (_: unknown, row: EditableAccount) => (
                 <Input
-                  value={rows[index].code}
+                  value={row.code}
                   placeholder="如 1002"
                   onChange={(value) => {
-                    patch(index, { code: value });
-                    const inferred = inferCategory(value);
-                    if (value.length >= 4) {
-                      patch(index, { code: value, ...inferred });
-                    }
+                    const next: Partial<AccountRow> = { code: value };
+                    if (value.length >= 4) Object.assign(next, inferCategory(value));
+                    patch(row._key, next);
                   }}
                 />
               ),
             },
             {
               title: '科目名称',
-              width: 240,
-              render: (_: unknown, __: EditableAccount, index: number) => (
+              width: 300,
+              render: (_: unknown, row: EditableAccount) => (
                 <Input
-                  value={rows[index].name}
+                  value={row.name}
                   placeholder="如 银行存款"
-                  onChange={(value) => patch(index, { name: value })}
+                  onChange={(value) => patch(row._key, { name: value })}
                 />
               ),
+            },
+            {
+              title: '级次',
+              width: 80,
+              render: (_: unknown, row: EditableAccount) => {
+                const level = row.level || (row.code.length === 4 ? 1 : row.code.length === 7 ? 2 : 3);
+                return <Tag color={level === 1 ? 'arcoblue' : 'gray'}>{level} 级</Tag>;
+              },
             },
             {
               title: '类别',
-              width: 150,
-              render: (_: unknown, __: EditableAccount, index: number) => (
+              width: 130,
+              render: (_: unknown, row: EditableAccount) => (
                 <Select
-                  value={rows[index].category}
+                  value={row.category}
                   options={categoryOptions}
-                  onChange={(value) => patch(index, { category: value as AccountCategory })}
+                  onChange={(value) => patch(row._key, { category: value as AccountCategory })}
                 />
               ),
             },
             {
-              title: '余额方向',
-              width: 110,
-              render: (_: unknown, __: EditableAccount, index: number) => (
+              title: '方向',
+              width: 90,
+              render: (_: unknown, row: EditableAccount) => (
                 <Select
-                  value={rows[index].direction}
+                  value={row.direction}
                   options={directionOptions}
-                  onChange={(value) => patch(index, { direction: value as AccountDirection })}
+                  onChange={(value) => patch(row._key, { direction: value as AccountDirection })}
+                />
+              ),
+            },
+            {
+              title: '现金科目',
+              width: 100,
+              render: (_: unknown, row: EditableAccount) => (
+                <Switch
+                  size="small"
+                  checked={Boolean(row.isCash)}
+                  onChange={(checked) => patch(row._key, { isCash: checked })}
                 />
               ),
             },
             {
               title: '启用',
-              width: 90,
-              render: (_: unknown, __: EditableAccount, index: number) => (
+              width: 80,
+              render: (_: unknown, row: EditableAccount) => (
                 <Switch
                   size="small"
-                  checked={rows[index].enabled !== false}
-                  onChange={(checked) => patch(index, { enabled: checked })}
+                  checked={row.enabled !== false}
+                  onChange={(checked) => patch(row._key, { enabled: checked })}
                 />
               ),
             },
             {
               title: '',
               width: 60,
-              render: (_: unknown, __: EditableAccount, index: number) => (
-                <Button type="text" status="danger" icon={<IconDelete />} onClick={() => removeRow(index)} />
+              render: (_: unknown, row: EditableAccount) => (
+                <Button type="text" status="danger" icon={<IconDelete />} onClick={() => removeRow(row._key)} />
               ),
             },
           ]}
@@ -182,7 +244,7 @@ export default function AccountsPage() {
         <div style={{ marginTop: 12 }}>
           <Tag color="arcoblue">提示</Tag>
           <Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>
-            停用的科目不会出现在期初余额里；已有凭证引用的科目即使停用也不影响历史数据。
+            停用的科目不会出现在期初余额里；已有凭证引用的科目即使停用也不影响历史数据。现金科目用于现金流量表判定货币资金。
           </Text>
         </div>
       </Card>

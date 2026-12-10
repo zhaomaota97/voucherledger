@@ -7,6 +7,7 @@ import {
   InputNumber,
   Message,
   Space,
+  Switch,
   Table,
   Tag,
   Typography,
@@ -40,9 +41,21 @@ export default function OpeningPage() {
   const { enterprise, opening, setOpening, accounts } = useEnterprise();
   const [rows, setRows] = useState<EditableRow[]>(() => toEditable(opening));
   const [importing, setImporting] = useState(false);
+  const [keyword, setKeyword] = useState('');
+  const [onlyWithBalance, setOnlyWithBalance] = useState(true);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const totals = useMemo(() => openingTotals(rows), [rows]);
+
+  /** 显示视图：404 个科目时默认只看有余额的，避免翻页找数 */
+  const visibleRows = useMemo(() => {
+    const text = keyword.trim();
+    return rows.filter((row) => {
+      if (onlyWithBalance && !row.debit && !row.credit) return false;
+      if (!text) return true;
+      return row.code.includes(text) || row.name.includes(text);
+    });
+  }, [rows, keyword, onlyWithBalance]);
 
   const downloadTemplate = () => {
     const sample = rows
@@ -281,13 +294,30 @@ export default function OpeningPage() {
           />
         )}
 
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
+          <Input
+            style={{ width: 240 }}
+            value={keyword}
+            onChange={setKeyword}
+            placeholder="搜索科目编码或名称"
+            allowClear
+          />
+          <Space>
+            <Switch size="small" checked={onlyWithBalance} onChange={setOnlyWithBalance} />
+            <Text type="secondary" style={{ fontSize: 12 }}>只看有余额的科目</Text>
+          </Space>
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            显示 {visibleRows.length} / {rows.length} 个
+          </Text>
+        </div>
+
         <Table
-          data={rows}
+          data={visibleRows}
           columns={columns}
           rowKey="_key"
-          pagination={false}
+          pagination={{ pageSize: 50, sizeCanChange: false, showTotal: true }}
           border={false}
-          scroll={{ y: 520 }}
+          scroll={{ x: 900 }}
         />
       </Card>
     </>
