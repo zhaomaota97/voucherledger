@@ -1,0 +1,1619 @@
+[
+ {
+  "name": "费用票据-现金-业务招待费",
+  "billTypeId": 2855,
+  "newBillTypeName": "费用票据",
+  "settlementName": "现金",
+  "businessName": "业务招待费",
+  "fabstract": "业务招待费",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269818,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "5602004",
+    "accountName": "业务招待费",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "业务招待费",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1001",
+    "accountName": "库存现金",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "业务招待费",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "费用票据-现金-交通费",
+  "billTypeId": 2855,
+  "newBillTypeName": "费用票据",
+  "settlementName": "现金",
+  "businessName": "交通费",
+  "fabstract": "交通费/【发票号码】/【单据日期】",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 61233,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "5602005",
+    "accountName": "交通费",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "交通费",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "2241006",
+    "accountName": "于爱美",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "交通费",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "费用票据-现金-修理费",
+  "billTypeId": 2855,
+  "newBillTypeName": "费用票据",
+  "settlementName": "现金",
+  "businessName": "修理费",
+  "fabstract": "修理费",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269823,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "5602009",
+    "accountName": "修理费",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "修理费",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1001",
+    "accountName": "库存现金",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "修理费",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "费用票据-现金-办公用品",
+  "billTypeId": 2855,
+  "newBillTypeName": "费用票据",
+  "settlementName": "现金",
+  "businessName": "办公用品",
+  "fabstract": "办公用品/【发票商品】【发票号码】/【单据日期】",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269817,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "5602003",
+    "accountName": "办公用品费",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "办公用品",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "2241006",
+    "accountName": "于爱美",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "办公用品",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "费用票据-现金-劳务费",
+  "billTypeId": 2855,
+  "newBillTypeName": "费用票据",
+  "settlementName": "现金",
+  "businessName": "劳务费",
+  "fabstract": "劳务费/【往来单位】【发票号码】",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269827,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "5401",
+    "accountName": "主营业务成本",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "服务费",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "2202",
+    "accountName": "应付账款",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "服务费",
+    "detail": false
+   }
+  ]
+ },
+ {
+  "name": "费用票据-现金-差旅费",
+  "billTypeId": 2855,
+  "newBillTypeName": "费用票据",
+  "settlementName": "现金",
+  "businessName": "差旅费",
+  "fabstract": "差旅费【发票号码】/【单据日期】",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 61235,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "5602007",
+    "accountName": "差旅费",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "差旅费",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "2241006",
+    "accountName": "于爱美",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "差旅费",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "费用票据-现金-服务费",
+  "billTypeId": 2855,
+  "newBillTypeName": "费用票据",
+  "settlementName": "现金",
+  "businessName": "服务费",
+  "fabstract": "服务费【发票号码】/【单据日期】",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 301900,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "5602017",
+    "accountName": "服务费",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": " ",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "2241006",
+    "accountName": "于爱美",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": " ",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "费用票据-现金-汽车费用",
+  "billTypeId": 2855,
+  "newBillTypeName": "费用票据",
+  "settlementName": "现金",
+  "businessName": "汽车费用",
+  "fabstract": "汽车费用",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269826,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "5602016",
+    "accountName": "汽车费用",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "汽车费用",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1001",
+    "accountName": "库存现金",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "汽车费用",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "费用票据-现金-物业水电费",
+  "billTypeId": 2855,
+  "newBillTypeName": "费用票据",
+  "settlementName": "现金",
+  "businessName": "物业水电费",
+  "fabstract": "物业水电费",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269825,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "5602011",
+    "accountName": "水电管理费",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "物业水电费",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1001",
+    "accountName": "库存现金",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "物业水电费",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "费用票据-现金-福利费",
+  "billTypeId": 2855,
+  "newBillTypeName": "费用票据",
+  "settlementName": "现金",
+  "businessName": "福利费",
+  "fabstract": "福利费",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269816,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "5602002",
+    "accountName": "福利费",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "福利费",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1001",
+    "accountName": "库存现金",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "福利费",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "费用票据-现金-租赁费",
+  "billTypeId": 2855,
+  "newBillTypeName": "费用票据",
+  "settlementName": "现金",
+  "businessName": "租赁费",
+  "fabstract": "租赁费",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269824,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "5602010",
+    "accountName": "租赁费",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "租赁费",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1001",
+    "accountName": "库存现金",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "租赁费",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "费用票据-现金-运杂费",
+  "billTypeId": 2855,
+  "newBillTypeName": "费用票据",
+  "settlementName": "现金",
+  "businessName": "运杂费",
+  "fabstract": "运杂费",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269820,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "5602006",
+    "accountName": "运杂费",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "运杂费",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1001",
+    "accountName": "库存现金",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "运杂费",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "费用票据-现金-通讯费",
+  "billTypeId": 2855,
+  "newBillTypeName": "费用票据",
+  "settlementName": "现金",
+  "businessName": "通讯费",
+  "fabstract": "通讯费",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269822,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "5602008",
+    "accountName": "通讯费",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "通讯费",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1001",
+    "accountName": "库存现金",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "通讯费",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "采购增值税专用发票-往来结算-采购原材料",
+  "billTypeId": 2853,
+  "newBillTypeName": "采购增值税专用发票",
+  "settlementName": "往来结算",
+  "businessName": "采购原材料",
+  "fabstract": "采购原材料",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269793,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "1403",
+    "accountName": "原材料",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购原材料",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "2202",
+    "accountName": "应付账款",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购原材料",
+    "detail": false
+   }
+  ]
+ },
+ {
+  "name": "采购增值税专用发票-往来结算-采购商品",
+  "billTypeId": 2853,
+  "newBillTypeName": "采购增值税专用发票",
+  "settlementName": "往来结算",
+  "businessName": "采购商品",
+  "fabstract": "采购商品/【往来单位】【发票号码】",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269794,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "1405",
+    "accountName": "库存商品",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "采购商品",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "222100101",
+    "accountName": "进项税额",
+    "amountSource": 2,
+    "amountSourceName": "税额",
+    "fabstract": "采购商品",
+    "detail": true
+   },
+   {
+    "seq": 3,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "2202",
+    "accountName": "应付账款",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "",
+    "detail": false
+   }
+  ]
+ },
+ {
+  "name": "采购增值税专用发票-往来结算-采购固定资产",
+  "billTypeId": 2853,
+  "newBillTypeName": "采购增值税专用发票",
+  "settlementName": "往来结算",
+  "businessName": "采购固定资产",
+  "fabstract": "采购固定资产",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269795,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "1601",
+    "accountName": "固定资产",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购固定资产",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "2202",
+    "accountName": "应付账款",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购固定资产",
+    "detail": false
+   }
+  ]
+ },
+ {
+  "name": "采购增值税专用发票-现金-采购原材料",
+  "billTypeId": 2853,
+  "newBillTypeName": "采购增值税专用发票",
+  "settlementName": "现金",
+  "businessName": "采购原材料",
+  "fabstract": "采购原材料",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269796,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "1403",
+    "accountName": "原材料",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购原材料",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1001",
+    "accountName": "库存现金",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购原材料",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "采购增值税专用发票-现金-采购商品",
+  "billTypeId": 2853,
+  "newBillTypeName": "采购增值税专用发票",
+  "settlementName": "现金",
+  "businessName": "采购商品",
+  "fabstract": "采购商品",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269797,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "1405",
+    "accountName": "库存商品",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购商品",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1001",
+    "accountName": "库存现金",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购商品",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "采购增值税专用发票-现金-采购固定资产",
+  "billTypeId": 2853,
+  "newBillTypeName": "采购增值税专用发票",
+  "settlementName": "现金",
+  "businessName": "采购固定资产",
+  "fabstract": "采购固定资产",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269798,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "1601",
+    "accountName": "固定资产",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购固定资产",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1001",
+    "accountName": "库存现金",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购固定资产",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "采购增值税普通发票-往来结算-采购原材料",
+  "billTypeId": 2852,
+  "newBillTypeName": "采购增值税普通发票",
+  "settlementName": "往来结算",
+  "businessName": "采购原材料",
+  "fabstract": "采购原材料",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269787,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "1403",
+    "accountName": "原材料",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购原材料",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "2202",
+    "accountName": "应付账款",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购原材料",
+    "detail": false
+   }
+  ]
+ },
+ {
+  "name": "采购增值税普通发票-往来结算-采购商品",
+  "billTypeId": 2852,
+  "newBillTypeName": "采购增值税普通发票",
+  "settlementName": "往来结算",
+  "businessName": "采购商品",
+  "fabstract": "采购商品",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269788,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "1405",
+    "accountName": "库存商品",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购商品",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "2202",
+    "accountName": "应付账款",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购商品",
+    "detail": false
+   }
+  ]
+ },
+ {
+  "name": "采购增值税普通发票-往来结算-采购固定资产",
+  "billTypeId": 2852,
+  "newBillTypeName": "采购增值税普通发票",
+  "settlementName": "往来结算",
+  "businessName": "采购固定资产",
+  "fabstract": "采购固定资产",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269789,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "1601",
+    "accountName": "固定资产",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购固定资产",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "2202",
+    "accountName": "应付账款",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购固定资产",
+    "detail": false
+   }
+  ]
+ },
+ {
+  "name": "采购增值税普通发票-现金-采购原材料",
+  "billTypeId": 2852,
+  "newBillTypeName": "采购增值税普通发票",
+  "settlementName": "现金",
+  "businessName": "采购原材料",
+  "fabstract": "采购原材料",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269790,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "1403",
+    "accountName": "原材料",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购原材料",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1001",
+    "accountName": "库存现金",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购原材料",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "采购增值税普通发票-现金-采购商品",
+  "billTypeId": 2852,
+  "newBillTypeName": "采购增值税普通发票",
+  "settlementName": "现金",
+  "businessName": "采购商品",
+  "fabstract": "采购商品",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269791,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "1405",
+    "accountName": "库存商品",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购商品",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1001",
+    "accountName": "库存现金",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购商品",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "采购增值税普通发票-现金-采购固定资产",
+  "billTypeId": 2852,
+  "newBillTypeName": "采购增值税普通发票",
+  "settlementName": "现金",
+  "businessName": "采购固定资产",
+  "fabstract": "采购固定资产",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269792,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "1601",
+    "accountName": "固定资产",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购固定资产",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1001",
+    "accountName": "库存现金",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "采购固定资产",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "银行票据-银行存款-付供应商款",
+  "billTypeId": 2854,
+  "newBillTypeName": "银行票据",
+  "settlementName": "银行存款",
+  "businessName": "付供应商款",
+  "fabstract": "付供应商款/【往来单位】【单据日期】",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269803,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "2202",
+    "accountName": "应付账款",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "付供应商款",
+    "detail": false
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1002001",
+    "accountName": "基本户",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "付供应商款",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "银行票据-银行存款-付其他往来款",
+  "billTypeId": 2854,
+  "newBillTypeName": "银行票据",
+  "settlementName": "银行存款",
+  "businessName": "付其他往来款",
+  "fabstract": "付其他往来款/【往来单位】【单据日期】",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269804,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "2241",
+    "accountName": "其他应付款",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "付其他往来款",
+    "detail": false
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1002001",
+    "accountName": "基本户",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "付其他往来款",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "银行票据-银行存款-发放工资",
+  "billTypeId": 2854,
+  "newBillTypeName": "银行票据",
+  "settlementName": "银行存款",
+  "businessName": "发放工资",
+  "fabstract": "发放工资/【往来单位】【单据日期】",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269811,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "2211001",
+    "accountName": "工资",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "发放工资",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1002001",
+    "accountName": "基本户",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "发放工资",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "银行票据-银行存款-取现",
+  "billTypeId": 2854,
+  "newBillTypeName": "银行票据",
+  "settlementName": "银行存款",
+  "businessName": "取现",
+  "fabstract": "取现/【往来单位】【单据日期】",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269814,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "2241",
+    "accountName": "其他应付款",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "取现",
+    "detail": false
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1002001",
+    "accountName": "基本户",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "取现",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "银行票据-银行存款-存现",
+  "billTypeId": 2854,
+  "newBillTypeName": "银行票据",
+  "settlementName": "银行存款",
+  "businessName": "存现",
+  "fabstract": "存现/【往来单位】【单据日期】",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269802,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "1002001",
+    "accountName": "基本户",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "存现",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "2241",
+    "accountName": "其他应付款",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "存现",
+    "detail": false
+   }
+  ]
+ },
+ {
+  "name": "银行票据-银行存款-收其他往来款",
+  "billTypeId": 2854,
+  "newBillTypeName": "银行票据",
+  "settlementName": "银行存款",
+  "businessName": "收其他往来款",
+  "fabstract": "收款/【往来单位】【单据日期】",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269800,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "1002001",
+    "accountName": "基本户",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "收款",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1221",
+    "accountName": "其他应收款",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "收款",
+    "detail": false
+   }
+  ]
+ },
+ {
+  "name": "银行票据-银行存款-收客户款",
+  "billTypeId": 2854,
+  "newBillTypeName": "银行票据",
+  "settlementName": "银行存款",
+  "businessName": "收客户款",
+  "fabstract": "收客户款/【往来单位】【单据日期】",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269799,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "1002001",
+    "accountName": "基本户",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "收客户款",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1122",
+    "accountName": "应收账款",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "收客户款",
+    "detail": false
+   }
+  ]
+ },
+ {
+  "name": "银行票据-银行存款-缴个人所得税",
+  "billTypeId": 2854,
+  "newBillTypeName": "银行票据",
+  "settlementName": "银行存款",
+  "businessName": "缴个人所得税",
+  "fabstract": "缴个人所得税",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269807,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "2221012",
+    "accountName": "应交个人所得税",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "缴个人所得税",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1002001",
+    "accountName": "基本户",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "缴个人所得税",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "银行票据-银行存款-缴企业所得税",
+  "billTypeId": 2854,
+  "newBillTypeName": "银行票据",
+  "settlementName": "银行存款",
+  "businessName": "缴企业所得税",
+  "fabstract": "缴企业所得税",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269815,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "2221006",
+    "accountName": "应交所得税",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "缴企业所得税",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1002001",
+    "accountName": "基本户",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "缴企业所得税",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "银行票据-银行存款-缴公积金",
+  "billTypeId": 2854,
+  "newBillTypeName": "银行票据",
+  "settlementName": "银行存款",
+  "businessName": "缴公积金",
+  "fabstract": "缴公积金",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269809,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "5602014",
+    "accountName": "公积金",
+    "amountSource": 9,
+    "amountSourceName": "公司部分",
+    "fabstract": "缴公积金",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "1221",
+    "accountName": "其他应收款",
+    "amountSource": 10,
+    "amountSourceName": "个人部分",
+    "fabstract": "缴公积金",
+    "detail": false
+   },
+   {
+    "seq": 3,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1002001",
+    "accountName": "基本户",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "缴公积金",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "银行票据-银行存款-缴增值税",
+  "billTypeId": 2854,
+  "newBillTypeName": "银行票据",
+  "settlementName": "银行存款",
+  "businessName": "缴增值税",
+  "fabstract": "缴增值税",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269805,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "2221002",
+    "accountName": "未交增值税",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "缴增值税",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1002001",
+    "accountName": "基本户",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "缴增值税",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "银行票据-银行存款-缴欠薪保障金",
+  "billTypeId": 2854,
+  "newBillTypeName": "银行票据",
+  "settlementName": "银行存款",
+  "businessName": "缴欠薪保障金",
+  "fabstract": "缴欠薪保障金",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269810,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "5602015",
+    "accountName": "社保",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "缴欠薪保障金",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1002001",
+    "accountName": "基本户",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "缴欠薪保障金",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "银行票据-银行存款-缴社保",
+  "billTypeId": 2854,
+  "newBillTypeName": "银行票据",
+  "settlementName": "银行存款",
+  "businessName": "缴社保",
+  "fabstract": "缴养老保险【单据日期】",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269808,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "5602019",
+    "accountName": "养老保险",
+    "amountSource": 9,
+    "amountSourceName": "公司部分",
+    "fabstract": "缴社保",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "1221002",
+    "accountName": "养老保险",
+    "amountSource": 10,
+    "amountSourceName": "个人部分",
+    "fabstract": "缴社保",
+    "detail": true
+   },
+   {
+    "seq": 3,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1002001",
+    "accountName": "基本户",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "缴社保",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "银行票据-银行存款-缴附加税",
+  "billTypeId": 2854,
+  "newBillTypeName": "银行票据",
+  "settlementName": "银行存款",
+  "businessName": "缴附加税",
+  "fabstract": "计提并缴纳印花税/【单据日期】",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269806,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "5403",
+    "accountName": "税金及附加",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "缴附加税",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "2221015",
+    "accountName": "印花税",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "缴附加税",
+    "detail": true
+   },
+   {
+    "seq": 3,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "2221015",
+    "accountName": "印花税",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "缴附加税",
+    "detail": true
+   },
+   {
+    "seq": 4,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1002001",
+    "accountName": "基本户",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "缴附加税",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "银行票据-银行存款-银行手续费",
+  "billTypeId": 2854,
+  "newBillTypeName": "银行票据",
+  "settlementName": "银行存款",
+  "businessName": "银行手续费",
+  "fabstract": "银行手续费/【单据日期】",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269812,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "5603003",
+    "accountName": "手续费",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "银行手续费",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1002001",
+    "accountName": "基本户",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "银行手续费",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "银行票据-银行存款-银行结息",
+  "billTypeId": 2854,
+  "newBillTypeName": "银行票据",
+  "settlementName": "银行存款",
+  "businessName": "银行结息",
+  "fabstract": "银行结息/【单据日期】",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269801,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "1002001",
+    "accountName": "基本户",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "银行结息",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "5603002",
+    "accountName": "利息",
+    "amountSource": 69,
+    "amountSourceName": "-金额",
+    "fabstract": "银行结息",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "银行票据-银行存款-银行账户管理费",
+  "billTypeId": 2854,
+  "newBillTypeName": "银行票据",
+  "settlementName": "银行存款",
+  "businessName": "银行账户管理费",
+  "fabstract": "银行账户管理费",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269813,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "5603004",
+    "accountName": "账户管理费",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "银行账户管理费",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "1002001",
+    "accountName": "基本户",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "银行账户管理费",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "销售增值税发票-往来结算",
+  "billTypeId": 2851,
+  "newBillTypeName": "销售增值税发票",
+  "settlementName": "往来结算",
+  "businessName": " ",
+  "fabstract": "销售收入/【往来单位】【发票号码】/【单据日期】",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269785,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "1122",
+    "accountName": "应收账款",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "销售收入",
+    "detail": false
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "5001",
+    "accountName": "主营业务收入",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "销售收入",
+    "detail": true
+   },
+   {
+    "seq": 3,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "222100106",
+    "accountName": "销项税额",
+    "amountSource": 2,
+    "amountSourceName": "税额",
+    "fabstract": "销售收入",
+    "detail": true
+   }
+  ]
+ },
+ {
+  "name": "销售增值税发票-现金",
+  "billTypeId": 2851,
+  "newBillTypeName": "销售增值税发票",
+  "settlementName": "现金",
+  "businessName": " ",
+  "fabstract": "销售收入/【往来单位】【发票号码】",
+  "voucherWord": "记",
+  "taxTypeItemId": 10,
+  "accountRuleId": 269786,
+  "entries": [
+   {
+    "seq": 1,
+    "dc": 1,
+    "side": "debit",
+    "accountNumber": "1001",
+    "accountName": "库存现金",
+    "amountSource": 3,
+    "amountSourceName": "合计金额",
+    "fabstract": "销售收入",
+    "detail": true
+   },
+   {
+    "seq": 2,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "5001",
+    "accountName": "主营业务收入",
+    "amountSource": 1,
+    "amountSourceName": "金额",
+    "fabstract": "销售收入",
+    "detail": true
+   },
+   {
+    "seq": 3,
+    "dc": -1,
+    "side": "credit",
+    "accountNumber": "222100106",
+    "accountName": "销项税额",
+    "amountSource": 2,
+    "amountSourceName": "税额",
+    "fabstract": "销售收入",
+    "detail": true
+   }
+  ]
+ }
+]
