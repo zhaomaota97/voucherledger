@@ -1692,6 +1692,85 @@ function runAll(buildDir) {
   const perVoucher = Math.round((hundredVoucherBytes - oneVoucherBytes) / 99);
   check('单张凭证体积在合理范围（300~800 字节）', perVoucher >= 300 && perVoucher <= 800, String(perVoucher));
 
+  // ---------------- 自定义分录（自由录入） ----------------
+  section('自定义分录');
+  const customAccounts = [
+    { code: '1002', name: '银行存款', category: 'asset', direction: 'debit', enabled: true },
+    { code: '2241', name: '其他应付款', category: 'liability', direction: 'credit', enabled: true },
+    { code: '5602', name: '管理费用', category: 'profit', direction: 'debit', enabled: true },
+  ];
+  const customExisting = [{ number: '记-202611-001', entries: [] }, { number: '记-202611-005', entries: [] }];
+
+  const rentVoucher = utils.createCustomVoucher(
+    {
+      date: '2026-11-30',
+      summary: '付房租',
+      lines: [
+        { accountCode: '5602', debit: 5000, credit: 0 },
+        { accountCode: '1002', debit: 0, credit: 5000 },
+      ],
+      periodKey: '2026-11',
+    },
+    customExisting,
+    customAccounts
+  );
+  check('自定义凭证编号按月份接续', rentVoucher.number === '记-202611-006', rentVoucher.number);
+  check('自定义凭证摘要保留', rentVoucher.summary === '付房租');
+  check('科目名称取自科目表',
+    rentVoucher.entries[0].accountName === '管理费用' && rentVoucher.entries[1].accountName === '银行存款',
+    rentVoucher.entries.map((line) => line.accountName).join(','));
+  check('自定义凭证借贷平衡', (() => {
+    const debit = rentVoucher.entries.reduce((sum, line) => sum + line.debit, 0);
+    const credit = rentVoucher.entries.reduce((sum, line) => sum + line.credit, 0);
+    return Math.abs(debit - credit) < 0.005;
+  })());
+
+  const multiVoucher = utils.createCustomVoucher(
+    {
+      date: '2026-11-30',
+      summary: '老板垫付',
+      lines: [
+        { accountCode: '5602', debit: 1000, credit: 0 },
+        { accountCode: '1002', debit: 500, credit: 0 },
+        { accountCode: '2241', debit: 0, credit: 1500 },
+      ],
+      periodKey: '2026-11',
+    },
+    customExisting,
+    customAccounts
+  );
+  check('支持多借多贷（3 条分录）', multiVoucher.entries.length === 3, String(multiVoucher.entries.length));
+  check('多借多贷也平衡',
+    Math.abs(multiVoucher.entries.reduce((sum, line) => sum + line.debit - line.credit, 0)) < 0.005);
+
+  check('借贷不平被拒绝',
+    utils.validateCustomLines([
+      { accountCode: '5602', debit: 100, credit: 0 },
+      { accountCode: '1002', debit: 0, credit: 90 },
+    ])[0].includes('借贷不平'));
+  check('只有一行被拒绝',
+    utils.validateCustomLines([{ accountCode: '5602', debit: 100, credit: 0 }]).length > 0);
+  check('同一行借贷都填被拒绝',
+    utils.validateCustomLines([{ accountCode: '5602', debit: 100, credit: 100 }]).length > 0);
+  check('全空被拒绝', utils.validateCustomLines([]).length > 0);
+  check('合法分录无错误',
+    utils.validateCustomLines([
+      { accountCode: '5602', debit: 5000, credit: 0 },
+      { accountCode: '1002', debit: 0, credit: 5000 },
+    ]).length === 0);
+
+  let thrown = '';
+  try {
+    utils.createCustomVoucher(
+      { date: '2026-11-30', summary: '', lines: [{ accountCode: '5602', debit: 100, credit: 0 }], periodKey: '2026-11' },
+      customExisting,
+      customAccounts
+    );
+  } catch (error) {
+    thrown = error.message;
+  }
+  check('不平的分录直接抛错不生成凭证', thrown.length > 0, thrown);
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

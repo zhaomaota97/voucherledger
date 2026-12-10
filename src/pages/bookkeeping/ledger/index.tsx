@@ -9,6 +9,7 @@ import {
   Grid,
   Input,
   InputNumber,
+  Radio,
   Message,
   Modal,
   Select,
@@ -46,7 +47,9 @@ import { parseInvoiceFile } from '@/bookkeeping/importInvoices';
 import type { Invoice, Voucher, VoucherAttachment, VoucherEntry } from '@/bookkeeping/types';
 import type { Cell } from '@/bookkeeping/invoiceRows';
 import {
+  createCustomVoucher,
   createManualVoucher,
+  validateCustomLines,
   formatDate,
   formatMoney,
   quickEntryLabels,
@@ -133,7 +136,20 @@ export default function LedgerPage() {
   const [manualType, setManualType] = useState<QuickEntryType>('salary');
   const [manualAmount, setManualAmount] = useState<number | undefined>();
   const [manualSummary, setManualSummary] = useState('');
-  const [manualDate, setManualDate] = useState('2026-11-30');
+  /** 当前期间月末，作为口头记账的默认日期 */
+  const periodEndOfDate = () => {
+    const [year, month] = period.key.split('-').map(Number);
+    const lastDay = new Date(year, month, 0).getDate();
+    return `${period.key}-${String(lastDay).padStart(2, '0')}`;
+  };
+  const [manualDate, setManualDate] = useState(periodEndOfDate());
+  /** 记账模式：快速业务 or 自定义分录 */
+  const [manualMode, setManualMode] = useState<'quick' | 'custom'>('quick');
+  /** 自定义分录行 */
+  const [customLines, setCustomLines] = useState<Array<{ accountCode: string; debit?: number; credit?: number; summary?: string }>>([
+    { accountCode: '', debit: undefined, credit: undefined, summary: '' },
+    { accountCode: '', debit: undefined, credit: undefined, summary: '' },
+  ]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const sortedVouchers = useMemo(
@@ -269,12 +285,6 @@ export default function LedgerPage() {
   };
 
   /** 当前期间月末，作为口头记账的默认日期 */
-  const periodEndOfDate = () => {
-    const [year, month] = period.key.split('-').map(Number);
-    const lastDay = new Date(year, month, 0).getDate();
-    return `${period.key}-${String(lastDay).padStart(2, '0')}`;
-  };
-
   const openManual = () => {
     setManualType('salary');
     setManualAmount(undefined);
@@ -287,6 +297,48 @@ export default function LedgerPage() {
   const allVouchersForManual = data.vouchers;
 
   const submitManual = () => {
+    if (manualMode === 'custom') {
+      const errors = validateCustomLines(
+        customLines.map((line) => ({
+          accountCode: line.accountCode,
+          debit: line.debit || 0,
+          credit: line.credit || 0,
+          summary: line.summary,
+        }))
+      );
+      if (errors.length) {
+        Message.error(errors[0]);
+        return;
+      }
+      try {
+        const voucher = createCustomVoucher(
+          {
+            date: manualDate || periodEndOfDate(),
+            summary: manualSummary.trim(),
+            lines: customLines.map((line) => ({
+              accountCode: line.accountCode,
+              debit: line.debit || 0,
+              credit: line.credit || 0,
+              summary: line.summary,
+            })),
+            periodKey: period.key,
+          },
+          data.vouchers,
+          accounts
+        );
+        updateData((current) => ({ ...current, vouchers: [voucher, ...current.vouchers] }));
+        setManualOpen(false);
+        setCustomLines([
+          { accountCode: '', debit: undefined, credit: undefined, summary: '' },
+          { accountCode: '', debit: undefined, credit: undefined, summary: '' },
+        ]);
+        Message.success('已生成凭证 ' + voucher.number + '（' + voucher.entries.length + ' 条分录）');
+      } catch (error) {
+        Message.error(error instanceof Error ? error.message : '生成失败');
+      }
+      return;
+    }
+
     if (!manualAmount || manualAmount <= 0) {
       Message.error('请输入大于 0 的金额');
       return;
@@ -631,28 +683,142 @@ export default function LedgerPage() {
         style={{ width: 480 }}
       >
         <Form layout="vertical">
-          <Form.Item label="业务类型">
-            <Select
-              value={manualType}
-              onChange={(value) => setManualType(value as QuickEntryType)}
+          <Form.Item label="记账方式">
+            <Radio.Group
+              type="button"
+              value={manualMode}
+              onChange={(value) => setManualMode(value as 'quick' | 'custom')}
             >
-              {(Object.keys(quickEntryLabels) as QuickEntryType[]).map((key) => (
-                <Select.Option key={key} value={key}>
-                  {quickEntryLabels[key]}
-                </Select.Option>
+              <Radio value="quick">快捷业务</Radio>
+              <Radio value="custom">自定义分录</Radio>
+            </Radio.Group>
+          </Form.Item>
+
+          {manualMode === 'custom' && (
+            <>
+              <div style={{ marginBottom: 8 }}>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  一行一个科目，借方或贷方只填一边；借贷必须相等。科目可以输入编码或名称搜索。
+                </Text>
+              </div>
+              {customLines.map((line, index) => (
+                <div key={index} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
+                  <Select
+                    showSearch
+                    style={{ flex: 1 }}
+                    placeholder="选择科目"
+                    value={line.accountCode || undefined}
+                    onChange={(value) => {
+                      const next = [...customLines];
+                      next[index] = { ...next[index], accountCode: String(value ?? '') };
+                      setCustomLines(next);
+                    }}
+                    filterOption={(input, option) =>
+                      String(option?.props?.children ?? '').toLowerCase().includes(input.toLowerCase())
+                    }
+                  >
+                    {accounts.map((account) => (
+                      <Select.Option key={account.code} value={account.code}>
+                        {account.code} {account.name}
+                      </Select.Option>
+                    ))}
+                  </Select>
+                  <InputNumber
+                    style={{ width: 130 }}
+                    placeholder="借方"
+                    precision={2}
+                    min={0}
+                    value={line.debit}
+                    onChange={(value) => {
+                      const next = [...customLines];
+                      next[index] = { ...next[index], debit: value, credit: undefined };
+                      setCustomLines(next);
+                    }}
+                  />
+                  <InputNumber
+                    style={{ width: 130 }}
+                    placeholder="贷方"
+                    precision={2}
+                    min={0}
+                    value={line.credit}
+                    onChange={(value) => {
+                      const next = [...customLines];
+                      next[index] = { ...next[index], credit: value, debit: undefined };
+                      setCustomLines(next);
+                    }}
+                  />
+                  <Button
+                    size="mini"
+                    status="danger"
+                    onClick={() => setCustomLines(customLines.filter((_, i) => i !== index))}
+                    disabled={customLines.length <= 2}
+                  >
+                    删
+                  </Button>
+                </div>
               ))}
-            </Select>
-          </Form.Item>
-          <Form.Item label="金额（元）" required>
-            <InputNumber
-              value={manualAmount}
-              onChange={setManualAmount}
-              placeholder="0.00"
-              precision={2}
-              min={0}
-              style={{ width: '100%' }}
-            />
-          </Form.Item>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                <Button
+                  size="mini"
+                  icon={<IconPlus />}
+                  onClick={() =>
+                    setCustomLines([
+                      ...customLines,
+                      { accountCode: '', debit: undefined, credit: undefined, summary: '' },
+                    ])
+                  }
+                >
+                  加一行
+                </Button>
+                {(() => {
+                  const debit = Math.round(
+                    customLines.reduce((sum, line) => sum + (line.debit || 0), 0) * 100
+                  ) / 100;
+                  const credit = Math.round(
+                    customLines.reduce((sum, line) => sum + (line.credit || 0), 0) * 100
+                  ) / 100;
+                  const diff = Math.round((debit - credit) * 100) / 100;
+                  return (
+                    <Text style={{ fontSize: 12 }}>
+                      借方 {formatMoney(debit)} / 贷方 {formatMoney(credit)}
+                      {Math.abs(diff) < 0.005 ? (
+                        <Tag color="green" style={{ marginLeft: 8 }}>平</Tag>
+                      ) : (
+                        <Tag color="red" style={{ marginLeft: 8 }}>差 {formatMoney(diff)}</Tag>
+                      )}
+                    </Text>
+                  );
+                })()}
+              </div>
+            </>
+          )}
+
+          {manualMode === 'quick' && (
+            <>
+              <Form.Item label="业务类型">
+                <Select
+                  value={manualType}
+                  onChange={(value) => setManualType(value as QuickEntryType)}
+                >
+                  {(Object.keys(quickEntryLabels) as QuickEntryType[]).map((key) => (
+                    <Select.Option key={key} value={key}>
+                      {quickEntryLabels[key]}
+                    </Select.Option>
+                  ))}
+                </Select>
+              </Form.Item>
+              <Form.Item label="金额（元）" required>
+                <InputNumber
+                  value={manualAmount}
+                  onChange={setManualAmount}
+                  placeholder="0.00"
+                  precision={2}
+                  min={0}
+                  style={{ width: '100%' }}
+                />
+              </Form.Item>
+            </>
+          )}
           <Form.Item label="摘要">
             <Input
               value={manualSummary}

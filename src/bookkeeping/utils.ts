@@ -301,3 +301,106 @@ export const createManualVoucher = (
   };
 };
 
+
+
+// ---------------------------------------------------------------------------
+// 自定义分录（口头记账的自由录入）
+// ---------------------------------------------------------------------------
+
+export interface CustomLine {
+  /** 科目编码 */
+  accountCode: string;
+  /** 借方金额，0 表示没有 */
+  debit: number;
+  /** 贷方金额，0 表示没有 */
+  credit: number;
+  /** 行摘要，留空用整张凭证的摘要 */
+  summary?: string;
+}
+
+export interface CustomVoucherInput {
+  date: string;
+  summary: string;
+  lines: CustomLine[];
+  periodKey?: string;
+}
+
+/**
+ * 校验自定义分录。
+ * 返回错误信息数组，空数组表示可以生成凭证。
+ */
+export function validateCustomLines(lines: CustomLine[]): string[] {
+  const errors: string[] = [];
+  const usable = lines.filter(
+    (line) => line.accountCode && (Math.abs(line.debit) > 0.0001 || Math.abs(line.credit) > 0.0001)
+  );
+
+  if (usable.length < 2) errors.push('至少要有两条有金额的分录');
+  const duplicateSide = usable.filter((line) => Math.abs(line.debit) > 0.0001 && Math.abs(line.credit) > 0.0001);
+  if (duplicateSide.length) errors.push('同一行不能同时填借方和贷方');
+
+  const debit = Math.round(usable.reduce((sum, line) => sum + Math.abs(line.debit), 0) * 100) / 100;
+  const credit = Math.round(usable.reduce((sum, line) => sum + Math.abs(line.credit), 0) * 100) / 100;
+  if (debit === 0 && credit === 0) errors.push('金额不能全为 0');
+  else if (Math.abs(debit - credit) > 0.005) {
+    errors.push('借贷不平：借方 ' + debit.toFixed(2) + '，贷方 ' + credit.toFixed(2));
+  }
+  return errors;
+}
+
+/**
+ * 生成自定义分录凭证。
+ *
+ * 与快捷记账一样：凭证号按月份生成、序号取该月最大 +1，
+ * 科目名称从传入的科目表里取，保证和账套科目一致。
+ */
+export function createCustomVoucher(
+  input: CustomVoucherInput,
+  existingVouchers: Voucher[],
+  accounts?: AccountRow[]
+): Voucher {
+  const errors = validateCustomLines(input.lines);
+  if (errors.length) throw new Error(errors[0]);
+
+  const monthTag = (input.periodKey || input.date.slice(0, 7)).replace('-', '');
+  const prefix = '记-' + monthTag + '-';
+  const maxSequence = existingVouchers
+    .filter((voucher) => voucher.number.startsWith(prefix))
+    .reduce((max, voucher) => {
+      const tail = Number(voucher.number.slice(prefix.length));
+      return Number.isFinite(tail) && tail > max ? tail : max;
+    }, 0);
+  const sequence = maxSequence + 1;
+  const id = 'v-custom-' + Date.now();
+
+  const nameOf = (code: string) => {
+    const hit = (accounts || []).find((account) => account.code === code);
+    return hit ? hit.name : code;
+  };
+
+  const entries: VoucherEntry[] = input.lines
+    .filter((line) => line.accountCode && (Math.abs(line.debit) > 0.0001 || Math.abs(line.credit) > 0.0001))
+    .map((line, index) =>
+      entry(
+        id + '-' + (index + 1),
+        line.summary || input.summary || '手工录入',
+        line.accountCode,
+        nameOf(line.accountCode),
+        Math.round(Math.abs(line.debit) * 100) / 100,
+        Math.round(Math.abs(line.credit) * 100) / 100
+      )
+    );
+
+  return {
+    id,
+    number: prefix + String(sequence).padStart(3, '0'),
+    date: input.date,
+    summary: input.summary || '手工录入',
+    status: 'posted',
+    source: 'manual',
+    templateName: '手工分录',
+    invoiceIds: [],
+    entries,
+    createdAt: new Date().toISOString(),
+  };
+}
