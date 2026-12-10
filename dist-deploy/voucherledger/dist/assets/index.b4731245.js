@@ -1,1 +1,0 @@
-import{r as o}from"./vendor.b0d9e4b1.js";import{u as i}from"./index.129f7240.js";function f(t){var e=i(),n=t.type,r=t.config;return o.exports.useLayoutEffect(function(){return e.interaction(n,r),function(){e.removeInteraction(n)}}),null}export{f as I};

@@ -54,3 +54,6 @@ yarn-error.log*
 
 # 测试编译产物
 tests/.build/
+
+dist-deploy/
+
