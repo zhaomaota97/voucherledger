@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Switch, Route, Redirect, useHistory } from 'react-router-dom';
-import { Layout, Menu, Breadcrumb, Spin } from '@arco-design/web-react';
+import { Layout, Menu, Breadcrumb, Spin, Result, Button } from '@arco-design/web-react';
 import cs from 'classnames';
 import {
   IconDashboard,
@@ -287,10 +287,20 @@ function PageLayout() {
                   <Route exact path="/">
                     <Redirect to={`/${defaultRoute}`} />
                   </Route>
-                  <Route
-                    path="*"
-                    component={lazyload(() => import('./pages/exception/403'))}
-                  />
+                  <Route path="*">
+                    <div style={{ padding: '80px 24px', textAlign: 'center' }}>
+                      <Result
+                        status="404"
+                        title="页面不存在"
+                        subTitle="这个地址没有对应的页面，可能是链接过期或账套已删除。"
+                        extra={
+                          <Button type="primary" onClick={() => history.push(`/${defaultRoute}`)}>
+                            回到首页
+                          </Button>
+                        }
+                      />
+                    </div>
+                  </Route>
                 </Switch>
               </Content>
             </div>

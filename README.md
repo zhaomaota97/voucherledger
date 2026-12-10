@@ -94,13 +94,18 @@ src/
     mockData.ts        样例账套与期初数据    importInvoices.ts  Excel/CSV 解析：列名别名、脏数据清洗、按票号合并
     utils.ts           凭证生成、口头记账模板、格式化
     closing.ts         五步结转引擎（幂等重算、负债计提）
-    statements.ts      报表引擎：科目余额表 / 利润表 / 资产负债表
+    statements.ts      报表引擎：科目余额表 / 利润表 / 资产负债表（按科目类别驱动，兼容 5xxx/6xxx）
     opening.ts         期初余额、试算平衡
     storage.ts         localStorage 存档 + 导入导出
     remote.ts          SQLite 服务端同步
     export.ts          CSV 导出
+    kingdeeImport.ts   外部账套导入：解析凭证/科目表/期初
     enterprise.tsx     账套上下文（切换客户、建账、期初）
-  pages/bookkeeping/   业务页面
+  pages/
+    bookkeeping/       代账业务页面（全部功能页）
+    login/             登录页
   routes.ts            菜单与路由
 ```
+
+> 系统只保留代账业务页面，Arco Design Pro 自带的演示页（仪表盘、列表页、表单页等）与样例数据已全部移除。
 

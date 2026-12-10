@@ -31,7 +31,7 @@ export const enterpriseRoutes: IRoute[] = [
   },
 ];
 
-/** 机构级菜单：与具体客户无关，模板与系统自带页面都收在这里 */
+/** 机构级菜单：与具体客户无关的全局配置页 */
 export const globalRoutes: IRoute[] = [
   {
     name: '全局配置',
@@ -43,106 +43,6 @@ export const globalRoutes: IRoute[] = [
       { name: '导入外部账套', key: 'bookkeeping/migrate' },
       { name: '数据管理', key: 'bookkeeping/data' },
       { name: '操作日志', key: 'bookkeeping/audit' },
-      {
-        name: 'menu.dashboard',
-        key: 'dashboard',
-        children: [
-          { name: 'menu.dashboard.workplace', key: 'dashboard/workplace' },
-          {
-            name: 'menu.dashboard.monitor',
-            key: 'dashboard/monitor',
-            requiredPermissions: [
-              { resource: 'menu.dashboard.monitor', actions: ['write'] },
-            ],
-          },
-        ],
-      },
-      {
-        name: 'menu.visualization',
-        key: 'visualization',
-        children: [
-          {
-            name: 'menu.visualization.dataAnalysis',
-            key: 'visualization/data-analysis',
-            requiredPermissions: [
-              { resource: 'menu.visualization.dataAnalysis', actions: ['read'] },
-            ],
-          },
-          {
-            name: 'menu.visualization.multiDimensionDataAnalysis',
-            key: 'visualization/multi-dimension-data-analysis',
-            requiredPermissions: [
-              {
-                resource: 'menu.visualization.dataAnalysis',
-                actions: ['read', 'write'],
-              },
-              {
-                resource: 'menu.visualization.multiDimensionDataAnalysis',
-                actions: ['write'],
-              },
-            ],
-            oneOfPerm: true,
-          },
-        ],
-      },
-      {
-        name: 'menu.list',
-        key: 'list',
-        children: [
-          { name: 'menu.list.searchTable', key: 'list/search-table' },
-          { name: 'menu.list.cardList', key: 'list/card' },
-        ],
-      },
-      {
-        name: 'menu.form',
-        key: 'form',
-        children: [
-          {
-            name: 'menu.form.group',
-            key: 'form/group',
-            requiredPermissions: [
-              { resource: 'menu.form.group', actions: ['read', 'write'] },
-            ],
-          },
-          {
-            name: 'menu.form.step',
-            key: 'form/step',
-            requiredPermissions: [
-              { resource: 'menu.form.step', actions: ['read'] },
-            ],
-          },
-        ],
-      },
-      {
-        name: 'menu.profile',
-        key: 'profile',
-        children: [{ name: 'menu.profile.basic', key: 'profile/basic' }],
-      },
-      {
-        name: 'menu.result',
-        key: 'result',
-        children: [
-          { name: 'menu.result.success', key: 'result/success', breadcrumb: false },
-          { name: 'menu.result.error', key: 'result/error', breadcrumb: false },
-        ],
-      },
-      {
-        name: 'menu.exception',
-        key: 'exception',
-        children: [
-          { name: 'menu.exception.403', key: 'exception/403' },
-          { name: 'menu.exception.404', key: 'exception/404' },
-          { name: 'menu.exception.500', key: 'exception/500' },
-        ],
-      },
-      {
-        name: 'menu.user',
-        key: 'user',
-        children: [
-          { name: 'menu.user.info', key: 'user/info' },
-          { name: 'menu.user.setting', key: 'user/setting' },
-        ],
-      },
     ],
   },
 ];
