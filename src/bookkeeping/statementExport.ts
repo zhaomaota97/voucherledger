@@ -59,7 +59,7 @@ export function buildAllStatementExports(
     incomeRows.push([name, '', '净利润', money(income.netProfit), money(income.netProfit)]);
 
     // 现金流量表
-    buildCashFlow(view.vouchers, opening).forEach((row) => {
+    buildCashFlow(view.vouchers, opening, raw.accounts).forEach((row) => {
       cashRows.push([name, row.name, money(row.current), money(row.ytd)]);
     });
 

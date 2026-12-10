@@ -1018,6 +1018,67 @@ function runAll(buildDir) {
     legacyInvoiceVouchers[0].entries.some((line) => line.accountCode === '6001'),
     legacyInvoiceVouchers[0].entries.map((l) => l.accountCode).join(','));
 
+  // ---------------- 现金流量表分类（科目体系无关） ----------------
+  section('现金流量表分类');
+  const cf = load('cashflow.js');
+  const cfChart = [
+    { code: '1002', name: '银行存款', category: 'asset', direction: 'debit', enabled: true },
+    { code: '1122', name: '应收账款', category: 'asset', direction: 'debit', enabled: true },
+    { code: '2211', name: '应付职工薪酬', category: 'liability', direction: 'credit', enabled: true },
+    { code: '2221', name: '应交税费', category: 'liability', direction: 'credit', enabled: true },
+    { code: '5001', name: '主营业务收入', category: 'profit', direction: 'credit', enabled: true },
+    { code: '5401', name: '主营业务成本', category: 'profit', direction: 'debit', enabled: true },
+    { code: '5602', name: '管理费用', category: 'profit', direction: 'debit', enabled: true },
+    { code: '1601', name: '固定资产', category: 'asset', direction: 'debit', enabled: true },
+    { code: '2001', name: '短期借款', category: 'liability', direction: 'credit', enabled: true },
+    { code: '3001', name: '实收资本', category: 'equity', direction: 'credit', enabled: true },
+    { code: '3104', name: '利润分配', category: 'equity', direction: 'credit', enabled: true },
+  ];
+
+  check('5xxx 收款（收入）归入销售收到现金',
+    cf.classifyCashFlow('5001', 'in', cfChart) === '销售商品、提供劳务收到的现金',
+    cf.classifyCashFlow('5001', 'in', cfChart));
+  check('5xxx 成本付款归入购买商品支付现金',
+    cf.classifyCashFlow('5401', 'out', cfChart) === '购买商品、接受劳务支付的现金',
+    cf.classifyCashFlow('5401', 'out', cfChart));
+  check('工资归入支付职工薪酬',
+    cf.classifyCashFlow('2211', 'out', cfChart) === '支付给职工以及为职工支付的现金');
+  check('税费归入支付各项税费',
+    cf.classifyCashFlow('2221', 'out', cfChart) === '支付的各项税费');
+  check('购建固定资产归入投资活动',
+    cf.classifyCashFlow('1601', 'out', cfChart) === '购建固定资产、无形资产和其他长期资产支付的现金');
+  check('借款归入筹资活动（流入）',
+    cf.classifyCashFlow('2001', 'in', cfChart) === '取得借款收到的现金');
+  check('实收资本归入吸收投资',
+    cf.classifyCashFlow('3001', 'in', cfChart) === '吸收投资收到的现金');
+  check('利润分配归入分配股利',
+    cf.classifyCashFlow('3104', 'out', cfChart) === '分配股利、利润或偿付利息支付的现金');
+  check('费用类归入支付其他经营现金',
+    cf.classifyCashFlow('5602', 'out', cfChart) === '支付其他与经营活动有关的现金');
+
+  // 无科目表时退回编码前缀判断
+  check('无科目表时 6001 仍识别为销售收款',
+    cf.classifyCashFlow('6001', 'in') === '销售商品、提供劳务收到的现金');
+  check('无科目表时 6602 识别为支付其他',
+    cf.classifyCashFlow('6602', 'out') === '支付其他与经营活动有关的现金');
+
+  // 完整报表：期末现金 = 期初 + 三段净额
+  const cfVouchers = [
+    voucher('记-CF-001', 'manual', [entry('1002', '银行存款', 10000, 0), entry('5001', '主营业务收入', 0, 10000)]),
+    voucher('记-CF-002', 'manual', [entry('5602', '管理费用', 2000, 0), entry('1002', '银行存款', 0, 2000)]),
+  ];
+  const cfRows = cf.buildCashFlow(cfVouchers, [{ code: '1002', name: '银行存款', debit: 5000, credit: 0 }], cfChart);
+  const cfNames = cfRows.map((row) => row.name);
+  check('现金流量表含经营/投资/筹资三段',
+    cfNames.some((n) => n.includes('经营活动')) && cfNames.some((n) => n.includes('投资活动')) &&
+      cfNames.some((n) => n.includes('筹资活动')));
+  check('经营净额 = 10,000 − 2,000 = 8,000',
+    cfRows.find((row) => row.name === '经营活动产生的现金流量净额').current === 8000,
+    String(cfRows.find((row) => row.name === '经营活动产生的现金流量净额').current));
+  check('期末现金 = 期初 5,000 + 净增加 8,000 = 13,000',
+    cfRows.find((row) => row.name.includes('期末现金')).current === 13000,
+    String(cfRows.find((row) => row.name.includes('期末现金')).current));
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

@@ -180,7 +180,7 @@ export default function ReportsPage() {
   ];
 
   // ---------- 现金流量表：按凭证里现金科目与对方科目的对应关系推定 ----------
-  const cashRows: CashRow[] = buildCashFlow(vouchers, opening);
+  const cashRows: CashRow[] = buildCashFlow(vouchers, opening, accounts);
 
   const cashColumns = [
     {

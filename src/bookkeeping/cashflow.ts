@@ -1,5 +1,6 @@
 import type { Voucher } from './types';
 import type { OpeningRow } from './opening';
+import type { AccountRow } from './accounts';
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
@@ -18,61 +19,94 @@ const CASH_PREFIXES = ['1001', '1002', '1012'];
 const isCash = (code: string) => CASH_PREFIXES.some((prefix) => code.startsWith(prefix));
 const hit = (code: string, prefixes: string[]) => prefixes.some((prefix) => code.startsWith(prefix));
 
-/** 按「对方科目 + 现金方向」推定现金流量项目 */
-export function classifyCashFlow(contraCode: string, direction: Direction): string {
-  const code = contraCode || '';
-  if (direction === 'in') {
-    if (hit(code, ['1122', '6001', '6051', '2203', '2202'])) return '销售商品、提供劳务收到的现金';
-    if (hit(code, ['2221'])) return '收到的税费返还';
-    if (hit(code, ['2001', '2501'])) return '取得借款收到的现金';
-    if (hit(code, ['4001', '4002'])) return '吸收投资收到的现金';
-    if (hit(code, ['1221', '1123', '6601', '6602', '6711', '6301'])) return '收到其他与经营活动有关的现金';
-    return '收到其他与经营活动有关的现金';
+/** 科目信息索引：编码 → 名称 / 类别 */
+const buildIndex = (accounts?: AccountRow[]) => {
+  const map = new Map<string, AccountRow>();
+  (accounts || []).forEach((account) => map.set(account.code, account));
+  return map;
+};
+
+type Index = ReturnType<typeof buildIndex>;
+
+/** 按名称与类别判断某科目属于哪类业务，兼容 5xxx / 6xxx 两套体系 */
+const shapeOf = (code: string, index: Index): string => {
+  const info = index.get(code);
+  const name = info ? info.name : '';
+  const category = info ? info.category : '';
+
+  if (/职工薪酬|工资|薪酬|社保|福利/.test(name)) return 'payroll';
+  if (/税费|增值税|附加|所得税/.test(name) && category === 'liability') return 'tax';
+  if (/固定资产|无形资产|在建工程|长期待摊|累计折旧|累计摊销/.test(name)) return 'fixedAsset';
+  if (/借款/.test(name)) return 'loan';
+  if (/利润分配|股利|应付利息/.test(name)) return 'distribution';
+  if (/资本|实收资本|资本公积/.test(name)) return 'capital';
+  if (/成本|存货|原材料|库存商品|生产成本|劳务成本/.test(name)) return 'cost';
+  if (/应付账款|预付/.test(name)) return 'payable';
+  if (/应收|预收|收入/.test(name)) return 'receivable';
+  if (category === 'profit') return 'expense';
+
+  // 没有科目表时退回按编码前缀判断（标准 6xxx 体系）
+  if (!index.size) {
+    if (hit(code, ['2211'])) return 'payroll';
+    if (hit(code, ['2221'])) return 'tax';
+    if (hit(code, ['1601', '1602', '1701', '1801'])) return 'fixedAsset';
+    if (hit(code, ['2001', '2501'])) return 'loan';
+    if (hit(code, ['4104'])) return 'distribution';
+    if (hit(code, ['4001', '4002'])) return 'capital';
+    if (hit(code, ['2202', '1405', '1403', '1401', '6401', '6402'])) return 'cost';
+    if (hit(code, ['1122', '6001', '6051', '2203'])) return 'receivable';
+    return 'expense';
   }
-  if (hit(code, ['2202', '1405', '1403', '1401', '6401', '6402'])) return '购买商品、接受劳务支付的现金';
-  if (hit(code, ['2211'])) return '支付给职工以及为职工支付的现金';
-  if (hit(code, ['2221'])) return '支付的各项税费';
-  if (hit(code, ['1601', '1602', '1701', '1801'])) return '购建固定资产、无形资产和其他长期资产支付的现金';
-  if (hit(code, ['2001', '2501'])) return '偿还债务支付的现金';
-  if (hit(code, ['4104'])) return '分配股利、利润或偿付利息支付的现金';
-  if (hit(code, ['1123', '1221', '2241', '6601', '6602', '6603', '6711'])) return '支付其他与经营活动有关的现金';
-  return '支付其他与经营活动有关的现金';
+  return 'expense';
+};
+
+/** 按「对方科目 + 现金方向」推定现金流量项目 */
+export function classifyCashFlow(
+  contraCode: string,
+  direction: Direction,
+  accounts?: AccountRow[]
+): string {
+  const shape = shapeOf(contraCode || '', buildIndex(accounts));
+
+  if (direction === 'in') {
+    switch (shape) {
+      case 'receivable':
+        return '销售商品、提供劳务收到的现金';
+      case 'tax':
+        return '收到的税费返还';
+      case 'loan':
+        return '取得借款收到的现金';
+      case 'capital':
+        return '吸收投资收到的现金';
+      case 'fixedAsset':
+        return '处置固定资产、无形资产和其他长期资产收回的现金净额';
+      default:
+        return '收到其他与经营活动有关的现金';
+    }
+  }
+
+  switch (shape) {
+    case 'cost':
+    case 'payable':
+      return '购买商品、接受劳务支付的现金';
+    case 'payroll':
+      return '支付给职工以及为职工支付的现金';
+    case 'tax':
+      return '支付的各项税费';
+    case 'fixedAsset':
+      return '购建固定资产、无形资产和其他长期资产支付的现金';
+    case 'loan':
+      return '偿还债务支付的现金';
+    case 'distribution':
+      return '分配股利、利润或偿付利息支付的现金';
+    default:
+      return '支付其他与经营活动有关的现金';
+  }
 }
 
 interface CashMovement {
   item: string;
   amount: number;
-}
-
-/** 从凭证里识别涉及现金/银行存款的分录，并按对方科目归类 */
-export function collectCashMovements(vouchers: Voucher[]): CashMovement[] {
-  const movements: CashMovement[] = [];
-
-  vouchers
-    .filter((voucher) => voucher.source !== 'closing')
-    .forEach((voucher) => {
-      const cashEntries = voucher.entries.filter((entry) => isCash(entry.accountCode));
-      if (!cashEntries.length) return;
-
-      const nonCash = voucher.entries.filter((entry) => !isCash(entry.accountCode));
-      cashEntries.forEach((cashEntry) => {
-        const net = round2(cashEntry.debit - cashEntry.credit);
-        if (Math.abs(net) < 0.005) return;
-
-        // 直接取金额最大的对方科目作为归类依据；一借一贷时就是唯一对方
-        const contra = [...nonCash].sort(
-          (left, right) =>
-            Math.abs(right.debit - right.credit) - Math.abs(left.debit - left.credit)
-        )[0];
-
-        movements.push({
-          item: classifyCashFlow(contra?.accountCode || '', net > 0 ? 'in' : 'out'),
-          amount: net,
-        });
-      });
-    });
-
-  return movements;
 }
 
 const INFLOW_ITEMS = [
@@ -86,15 +120,43 @@ const INFLOW_ITEMS = [
   '取得借款收到的现金',
 ];
 
+/** 从凭证里提取资金科目与非资金科目的配对，推算现金流量项目（金额带符号：流入正、流出负） */
+export function collectCashMovements(vouchers: Voucher[], accounts?: AccountRow[]): CashMovement[] {
+  const movements: CashMovement[] = [];
+  vouchers
+    .filter((voucher) => voucher.source !== 'closing')
+    .forEach((voucher) => {
+      const cashEntries = voucher.entries.filter((entry) => isCash(entry.accountCode));
+      const contraEntries = voucher.entries.filter((entry) => !isCash(entry.accountCode));
+      if (!cashEntries.length || !contraEntries.length) return;
+
+      const cashNet = round2(cashEntries.reduce((sum, entry) => sum + entry.debit - entry.credit, 0));
+      if (Math.abs(cashNet) < 0.005) return;
+
+      // 取金额最大的对方科目作为归类依据；一借一贷时就是唯一对方
+      const contra = [...contraEntries].sort(
+        (left, right) => Math.abs(right.debit - right.credit) - Math.abs(left.debit - left.credit)
+      )[0];
+
+      movements.push({
+        item: classifyCashFlow(contra ? contra.accountCode : '', cashNet > 0 ? 'in' : 'out', accounts),
+        // 流出记负数，与旧的净额口径保持一致
+        amount: cashNet,
+      });
+    });
+  return movements;
+}
+
 /**
  * 直接法现金流量表：按凭证里现金科目与对方科目的对应关系推定。
- * 未在分录上打标的项目，一律归入「其他与经营活动有关的现金」。
+ * 未识别到具体项目的，归入「其他与经营活动有关的现金」。
  */
 export function buildCashFlow(
   vouchers: Voucher[],
-  opening: OpeningRow[] = []
+  opening: OpeningRow[] = [],
+  accounts?: AccountRow[]
 ): CashFlowRow[] {
-  const movements = collectCashMovements(vouchers);
+  const movements = collectCashMovements(vouchers, accounts);
   const bucket = new Map<string, number>();
   movements.forEach((movement) => {
     bucket.set(movement.item, round2((bucket.get(movement.item) || 0) + movement.amount));
@@ -103,22 +165,25 @@ export function buildCashFlow(
   const pick = (...names: string[]) =>
     round2(names.reduce((total, name) => total + (bucket.get(name) || 0), 0));
 
-  const operatingIn =
-    pick('销售商品、提供劳务收到的现金') +
-    pick('收到的税费返还') +
-    pick('收到其他与经营活动有关的现金');
-  const operatingOut =
-    pick('购买商品、接受劳务支付的现金') +
-    pick('支付给职工以及为职工支付的现金') +
-    pick('支付的各项税费') +
-    pick('支付其他与经营活动有关的现金');
-  const investingIn =
-    pick('收回投资收到的现金') +
-    pick('取得投资收益收到的现金') +
-    pick('处置固定资产、无形资产和其他长期资产收回的现金净额');
+  const operatingIn = pick(
+    '销售商品、提供劳务收到的现金',
+    '收到的税费返还',
+    '收到其他与经营活动有关的现金'
+  );
+  const operatingOut = pick(
+    '购买商品、接受劳务支付的现金',
+    '支付给职工以及为职工支付的现金',
+    '支付的各项税费',
+    '支付其他与经营活动有关的现金'
+  );
+  const investingIn = pick(
+    '收回投资收到的现金',
+    '取得投资收益收到的现金',
+    '处置固定资产、无形资产和其他长期资产收回的现金净额'
+  );
   const investingOut = pick('购建固定资产、无形资产和其他长期资产支付的现金');
-  const financingIn = pick('吸收投资收到的现金') + pick('取得借款收到的现金');
-  const financingOut = pick('偿还债务支付的现金') + pick('分配股利、利润或偿付利息支付的现金');
+  const financingIn = pick('吸收投资收到的现金', '取得借款收到的现金');
+  const financingOut = pick('偿还债务支付的现金', '分配股利、利润或偿付利息支付的现金');
 
   const operatingNet = round2(operatingIn + operatingOut);
   const investingNet = round2(investingIn + investingOut);
@@ -155,8 +220,16 @@ export function buildCashFlow(
   if (investingIn || investingOut) {
     push('收回投资收到的现金', bucket.get('收回投资收到的现金') || 0, 1);
     push('取得投资收益收到的现金', bucket.get('取得投资收益收到的现金') || 0, 1);
-    push('处置固定资产、无形资产和其他长期资产收回的现金净额', bucket.get('处置固定资产、无形资产和其他长期资产收回的现金净额') || 0, 1);
-    push('购建固定资产、无形资产和其他长期资产支付的现金', bucket.get('购建固定资产、无形资产和其他长期资产支付的现金') || 0, 1);
+    push(
+      '处置固定资产、无形资产和其他长期资产收回的现金净额',
+      bucket.get('处置固定资产、无形资产和其他长期资产收回的现金净额') || 0,
+      1
+    );
+    push(
+      '购建固定资产、无形资产和其他长期资产支付的现金',
+      bucket.get('购建固定资产、无形资产和其他长期资产支付的现金') || 0,
+      1
+    );
   }
   rows.push({ name: '投资活动产生的现金流量净额', current: investingNet, ytd: investingNet, indent: 0, bold: true });
 
@@ -177,8 +250,8 @@ export function buildCashFlow(
 }
 
 /** 现金流量表的勾稽：期末现金应等于资产负债表货币资金 */
-export function cashFlowClosing(vouchers: Voucher[], opening: OpeningRow[] = []): number {
-  const rows = buildCashFlow(vouchers, opening);
+export function cashFlowClosing(vouchers: Voucher[], opening: OpeningRow[] = [], accounts?: AccountRow[]): number {
+  const rows = buildCashFlow(vouchers, opening, accounts);
   const last = rows[rows.length - 1];
   return last ? last.current : 0;
 }
