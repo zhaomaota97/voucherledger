@@ -69,6 +69,23 @@ export function resolveOpening(
   return raw.opening ?? defaultOpeningRows();
 }
 
+/**
+ * 把「旧版单份期初」迁到按期存储。
+ *
+ * 早期新建客户时只存了一份 opening，翻月后写入 openings[下月]，
+ * 于是 openings 一旦非空，当月就取不到期初了（resolveOpening 会返回空）。
+ * 凡是准备写 openings 之前，都先用这个函数把旧字段搬进当期。
+ */
+export function seedOpeningByPeriod<T extends { opening?: OpeningRow[]; openings?: Record<string, OpeningRow[]> }>(
+  raw: T,
+  key: string
+): T {
+  if (raw.openings && Object.keys(raw.openings).length) return raw;
+  const legacy = raw.opening;
+  if (!legacy || !legacy.length) return raw;
+  return { ...raw, openings: { [key]: legacy } };
+}
+
 /** 把期末余额转成下期期初（借方余额进借方，贷方余额进贷方） */
 export function openingFromEnding(
   rows: { code: string; name: string; endingDebit: number; endingCredit: number }[]

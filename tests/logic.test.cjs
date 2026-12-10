@@ -1254,6 +1254,49 @@ function runAll(buildDir) {
     !withoutPeriod.some((item) => item.templateName.includes('年结')),
     withoutPeriod.map((item) => item.templateName).join(' | '));
 
+  // ---------------- 期初按期间存储（新建客户路径） ----------------
+  section('期初按期间存储');
+  const openingModule2 = load('opening.js');
+
+  // 旧数据：只有 opening，没有 openings
+  const legacyData = {
+    opening: [
+      { code: '1002', name: '银行存款', debit: 50000, credit: 0 },
+      { code: '3001', name: '实收资本', debit: 0, credit: 50000 },
+    ],
+  };
+  check('旧数据当期期初可读出', openingModule2.resolveOpening(legacyData, '2026-11').length === 2,
+    String(openingModule2.resolveOpening(legacyData, '2026-11').length));
+
+  // 翻月时若直接写 openings，旧期初会丢失 —— 这正是要修的 bug
+  const totalOf = (rows) => Math.round(rows.reduce((sum, row) => sum + row.debit + row.credit, 0) * 100) / 100;
+  const naiveAfterAdvance = { ...legacyData, openings: { '2026-12': [] } };
+  check('（复现）未迁移旧期初时当月期初变成全零',
+    totalOf(openingModule2.resolveOpening(naiveAfterAdvance, '2026-11')) === 0,
+    String(totalOf(openingModule2.resolveOpening(naiveAfterAdvance, '2026-11'))));
+
+  // 用 seedOpeningByPeriod 迁移后，当期期初保留
+  const seeded = openingModule2.seedOpeningByPeriod(legacyData, '2026-11');
+  check('迁移后旧期初进入当期', seeded.openings && seeded.openings['2026-11'].length === 2,
+    JSON.stringify(Object.keys(seeded.openings || {})));
+  const seededAfterAdvance = {
+    ...seeded,
+    openings: { ...seeded.openings, '2026-12': [{ code: '1002', name: '银行存款', debit: 52000, credit: 0 }] },
+  };
+  check('迁移并翻月后当期期初仍在',
+    totalOf(openingModule2.resolveOpening(seededAfterAdvance, '2026-11')) === 100000,
+    String(totalOf(openingModule2.resolveOpening(seededAfterAdvance, '2026-11'))));
+  check('下期期初取新值',
+    openingModule2.resolveOpening(seededAfterAdvance, '2026-12')[0].debit === 52000);
+
+  // 已有 openings 时不应被旧字段覆盖
+  const alreadyMigrated = {
+    opening: [{ code: '1002', name: '银行存款', debit: 1, credit: 0 }],
+    openings: { '2026-11': [{ code: '1002', name: '银行存款', debit: 999, credit: 0 }] },
+  };
+  check('已有 openings 时不被旧字段覆盖',
+    openingModule2.seedOpeningByPeriod(alreadyMigrated, '2026-11').openings['2026-11'][0].debit === 999);
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

@@ -2,7 +2,14 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import type { Enterprise, TaxpayerType, Voucher } from './types';
 import { generateVouchers } from './utils';
 import { loadState, saveState, clearState, type DataSet } from './storage';
-import { defaultOpeningRows, emptyOpeningRows, resolveOpening, openingFromEnding, type OpeningRow } from './opening';
+import {
+  defaultOpeningRows,
+  emptyOpeningRows,
+  resolveOpening,
+  openingFromEnding,
+  seedOpeningByPeriod,
+  type OpeningRow,
+} from './opening';
 import { defaultAccounts, type AccountRow } from './accounts';
 import { computeTrialBalance } from './statements';
 import { appendAudit, makeAuditEntry, type AuditEntry } from './audit';
@@ -308,7 +315,11 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
         setEnterpriseList((current) => [...current, created]);
         setDataByEnterprise((current) => ({
           ...current,
-          [id]: { ...emptyData(), opening: input.opening ?? emptyOpeningRows() },
+          // 期初按期间存储，与迁移建账保持一致；否则翻月后当月期初会丢失
+          [id]: {
+            ...emptyData(),
+            openings: { [parsePeriod(input.period).key]: input.opening ?? emptyOpeningRows() },
+          },
         }));
         setEnterpriseIdState(id);
         setScope('enterprise');
@@ -331,12 +342,13 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
       opening: resolveOpening(rawData, period.key),
       setOpening: (rows: OpeningRow[]) => {
         setDataByEnterprise((current) => {
-          const raw = current[enterprise.id] ?? emptyData();
+          // 先把旧版单份期初搬进当期，避免写 openings 后当月期初丢失
+          const seeded = seedOpeningByPeriod(current[enterprise.id] ?? emptyData(), period.key);
           return {
             ...current,
             [enterprise.id]: {
-              ...raw,
-              openings: { ...(raw.openings ?? {}), [period.key]: rows },
+              ...seeded,
+              openings: { ...(seeded.openings ?? {}), [period.key]: rows },
             },
           };
         });
@@ -345,7 +357,7 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
       setOpeningFor: (label: string, rows: OpeningRow[]) => {
         const key = parsePeriod(label).key;
         setDataByEnterprise((current) => {
-          const raw = current[enterprise.id] ?? emptyData();
+          const raw = seedOpeningByPeriod(current[enterprise.id] ?? emptyData(), period.key);
           return {
             ...current,
             [enterprise.id]: {
@@ -446,12 +458,13 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
             skipped.push(item.name);
             return;
           }
-          const trial = computeTrialBalance(view.vouchers, resolveOpening(raw, key));
+          const seeded = seedOpeningByPeriod(raw, key);
+          const trial = computeTrialBalance(view.vouchers, resolveOpening(seeded, key));
           const nextOpening = openingFromEnding(trial);
           const target = nextPeriod(item.period);
           nextMap[item.id] = {
-            ...raw,
-            openings: { ...(raw.openings ?? {}), [target.key]: nextOpening },
+            ...seeded,
+            openings: { ...(seeded.openings ?? {}), [target.key]: nextOpening },
           };
           nextList[index] = { ...item, period: target.label };
           advanced.push(item.name);
