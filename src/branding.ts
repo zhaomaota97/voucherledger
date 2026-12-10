@@ -9,7 +9,7 @@ export const BRAND = {
   /** 主标语：准 */
   tagline: '专于代账，准于毫厘',
   /** 副标语：和「大而全」的传统软件拉开差距 */
-  subTagline: '为代账而生的新一代账务系统',
+  subTagline: '为代账而生的新一代账务系统，不为多余功能买单',
   /** 登录页标题 */
   loginTitle: '登录账无差',
   loginSubTitle: '为代账而生的新一代账务系统',

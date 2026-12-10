@@ -12,7 +12,7 @@ const i18n = {
     'login.form.login': '登录',
     'login.form.register': '注册账号',
     'login.banner.slogan1': '专于代账，准于毫厘',
-    'login.banner.subSlogan1': '为代账而生的新一代账务系统，不做大而全',
+    'login.banner.subSlogan1': '为代账而生的新一代账务系统，不为多余功能买单',
     'login.banner.slogan2': '发票一到，凭证就有了',
     'login.banner.subSlogan2': '一个发票号一张票，多行明细自动合并，导入前先给你看清楚',
     'login.banner.slogan3': '每一笔都对得上',
