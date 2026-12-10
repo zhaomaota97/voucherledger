@@ -1079,6 +1079,87 @@ function runAll(buildDir) {
     cfRows.find((row) => row.name.includes('期末现金')).current === 13000,
     String(cfRows.find((row) => row.name.includes('期末现金')).current));
 
+  // ---------------- 迁移文件自动识别 ----------------
+  section('迁移文件自动识别');
+  const detect = load('fileDetect.js');
+
+  const detectCases = [
+    {
+      label: '凭证明细',
+      rows: [
+        ['期间', '凭证号', '日期', '摘要', '科目代码', '科目名称', '借方金额', '贷方金额'],
+        ['2026-10', '记-1', '2026-10-31', '收入', '5001', '主营业务收入', '', '1000'],
+      ],
+      expected: 'voucher',
+    },
+    {
+      label: '科目表',
+      rows: [
+        ['科目编码', '科目名称', '科目类别', '余额方向'],
+        ['5001', '主营业务收入', '损益', '贷'],
+      ],
+      expected: 'account',
+    },
+    {
+      label: '期初余额',
+      rows: [
+        ['科目编码', '科目名称', '期初余额', '期初方向'],
+        ['1002', '银行存款', '1000', '借'],
+      ],
+      expected: 'opening',
+    },
+    {
+      label: '科目余额表',
+      rows: [
+        ['科目编码', '科目名称', '期初借方', '本期借方', '本期贷方', '期末借方'],
+        ['1002', '银行存款', '100', '200', '50', '250'],
+      ],
+      expected: 'trialBalance',
+    },
+    {
+      label: '发票明细',
+      rows: [
+        ['发票号码', '开票日期', '销方名称', '购方名称', '价税合计'],
+        ['26212000001', '2026-10-01', 'A公司', 'B公司', '100'],
+      ],
+      expected: 'invoice',
+    },
+  ];
+
+  detectCases.forEach((item) => {
+    const result = detect.detectTableKind(item.rows);
+    check(`识别 ${item.label}`, result.kind === item.expected, `${result.kind} (${result.reason})`);
+  });
+
+  check('无法识别的表格返回 unknown',
+    detect.detectTableKind([['姓名', '年龄'], ['张三', '20']]).kind === 'unknown');
+  check('空表格不抛错', detect.detectTableKind([]).kind === 'unknown');
+
+  // 表头前有标题行也能识别
+  check('表头前有标题行仍能识别', (() => {
+    const result = detect.detectTableKind([
+      ['某某公司凭证列表'],
+      ['制表人：张三'],
+      ['期间', '凭证号', '日期', '摘要', '科目代码', '科目名称', '借方金额', '贷方金额'],
+      ['2026-10', '记-1', '2026-10-31', '收入', '5001', '主营业务收入', '', '1000'],
+    ]);
+    return result.kind === 'voucher' && result.headerRow === 2;
+  })(), JSON.stringify(detect.detectTableKind([
+    ['某某公司凭证列表'],
+    ['制表人：张三'],
+    ['期间', '凭证号', '日期', '摘要', '科目代码', '科目名称', '借方金额', '贷方金额'],
+  ])));
+
+  check('科目余额表不会被误判为期初余额', (() => {
+    const result = detect.detectTableKind([
+      ['科目编码', '科目名称', '期初借方', '本期借方', '本期贷方', '期末借方'],
+      ['1002', '银行存款', '100', '200', '50', '250'],
+    ]);
+    return result.kind === 'trialBalance';
+  })());
+
+  check('识别结果带中文标签', detect.kindLabel('voucher') === '凭证明细' && detect.kindLabel('unknown') === '无法识别');
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

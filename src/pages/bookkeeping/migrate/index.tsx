@@ -20,6 +20,7 @@ import { buildMigrationPlan, type MigrationPlan } from '@/bookkeeping/kingdeeImp
 import { readTableFile } from '@/bookkeeping/readTable';
 import type { Cell } from '@/bookkeeping/invoiceRows';
 import { formatMoney } from '@/bookkeeping/utils';
+import { detectTableKind, kindLabel } from '@/bookkeeping/fileDetect';
 import type { TaxpayerType } from '@/bookkeeping/types';
 
 const { Title, Text } = Typography;
@@ -62,6 +63,14 @@ export default function MigratePage() {
     account: [],
     opening: [],
   });
+  const [fileNameList, setFileNameList] = useState<Record<FileKind, string[]>>({
+    voucher: [],
+    account: [],
+    opening: [],
+  });
+  const [dropReport, setDropReport] = useState<Array<{ name: string; kind: string; reason: string }>>([]);
+  const [dragging, setDragging] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState('');
   const [shortName, setShortName] = useState('');
   const [taxNo, setTaxNo] = useState('');
@@ -73,6 +82,71 @@ export default function MigratePage() {
   };
 
   const pick = (kind: FileKind) => refs[kind].current?.click();
+  /** 拖入一批文件：逐个识别类型后自动放进对应槽位 */
+  const handleDrop = async (dropped: FileList | File[]) => {
+    const list = Array.from(dropped);
+    if (!list.length) return;
+    setParsing(true);
+    const report: Array<{ name: string; kind: string; reason: string }> = [];
+    try {
+      const next: Record<FileKind, Cell[][]> = { ...tables };
+      const nextNames: Record<FileKind, string[]> = {
+        voucher: fileNameList.voucher.slice(),
+        account: fileNameList.account.slice(),
+        opening: fileNameList.opening.slice(),
+      };
+
+      for (const file of list) {
+        const table = await readTableFile(file);
+        const detection = detectTableKind(table);
+        report.push({ name: file.name, kind: kindLabel(detection.kind), reason: detection.reason });
+
+        // 科目余额表既可用于期初，也可用于对账；这里按「期初」导入，并提示可去对账
+        const kind: FileKind | null =
+          detection.kind === 'voucher'
+            ? 'voucher'
+            : detection.kind === 'account'
+              ? 'account'
+              : detection.kind === 'opening' || detection.kind === 'trialBalance'
+                ? 'opening'
+                : null;
+
+        if (!kind) continue;
+        // 凭证明细可能多文件，合并时只保留一份表头
+        if (kind === 'voucher' && next.voucher.length) next.voucher.push(...table.slice(1));
+        else next.voucher = kind === 'voucher' ? table : next.voucher;
+
+        if (kind === 'account') next.account = table;
+        if (kind === 'opening') next.opening = table;
+        nextNames[kind].push(file.name);
+      }
+
+      setTables(next);
+      setFileNames({
+        voucher: nextNames.voucher.join('、'),
+        account: nextNames.account.join('、'),
+        opening: nextNames.opening.join('、'),
+      });
+      setFileNameList(nextNames);
+      setDropReport(report);
+
+      const built = buildMigrationPlan({
+        voucherRows: next.voucher,
+        accountRows: next.account,
+        openingRows: next.opening,
+      });
+      setPlan(built);
+
+      const recognized = report.filter((item) => item.kind !== '无法识别').length;
+      if (recognized) Message.success(`已识别并放入 ${recognized} 个文件`);
+      else Message.warning('这批文件都没识别出来，请手动选择对应槽位');
+    } catch (error) {
+      console.error('[迁移] 拖入文件解析失败', error);
+      Message.error(error instanceof Error ? error.message : '解析失败');
+    } finally {
+      setParsing(false);
+    }
+  };
 
   const handleFiles = async (kind: FileKind, files: FileList | null) => {
     if (!files || !files.length) return;
@@ -158,6 +232,66 @@ export default function MigratePage() {
         <Text type="secondary">
           从其他财务软件（金蝶、用友等）迁移账套：上传凭证、科目表、期初余额，系统自动识别并建账。
         </Text>
+      </Card>
+
+      <Card style={{ marginTop: 16 }}>
+        <div
+          onDragOver={(event) => {
+            event.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragging(false);
+            void handleDrop(event.dataTransfer.files);
+          }}
+          onClick={() => fileRef.current?.click()}
+          style={{
+            border: `1px dashed ${dragging ? 'var(--primary-6, #165dff)' : 'var(--color-border-2, #c9cdd4)'}`,
+            background: dragging ? 'var(--color-primary-light-1, #e8f3ff)' : 'transparent',
+            borderRadius: 6,
+            padding: '22px 16px',
+            textAlign: 'center',
+            cursor: 'pointer',
+            transition: 'all .2s',
+          }}
+        >
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".xlsx,.csv"
+            multiple
+            style={{ display: 'none' }}
+            onChange={(event) => {
+              if (event.target.files?.length) void handleDrop(event.target.files);
+              event.target.value = '';
+            }}
+          />
+          <div style={{ fontSize: 15, fontWeight: 600 }}>把旧系统导出的文件一起拖到这里</div>
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            支持凭证、科目表、期初余额、科目余额表，可一次拖多个；系统会按表头自动识别，放进下面的对应位置
+          </Text>
+        </div>
+
+        {dropReport.length > 0 && (
+          <div style={{ marginTop: 14 }}>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              识别结果
+            </Text>
+            <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {dropReport.map((item) => (
+                <div key={item.name} style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 13 }}>
+                  <Tag color={item.kind === '无法识别' ? 'red' : 'green'}>{item.kind}</Tag>
+                  <span style={{ flex: 1, wordBreak: 'break-all' }}>{item.name}</span>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    {item.reason}
+                  </Text>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </Card>
 
       <Card style={{ marginTop: 16 }}>
