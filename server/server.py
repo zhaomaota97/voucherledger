@@ -26,6 +26,10 @@ DB_PATH = os.path.join(DATA_DIR, 'voucherledger.db')
 BACKUP_DIR = os.path.join(DATA_DIR, 'backups')
 DIST_DIR = os.path.join(PROJECT, 'dist')
 PORT = int(os.environ.get('VL_PORT', '8787'))
+# 默认只监听本机；部署到云服务器时设 VL_HOST=0.0.0.0
+HOST = os.environ.get('VL_HOST', '127.0.0.1')
+# 部署到公网时建议设置 VL_AUTH=用户名:密码，所有请求需 HTTP 基本认证
+AUTH = os.environ.get('VL_AUTH', '').strip()
 MAX_BODY = 32 * 1024 * 1024  # 单次写入上限 32MB
 BACKUP_INTERVAL = int(os.environ.get('VL_BACKUP_INTERVAL', '300'))  # 秒
 BACKUP_KEEP = int(os.environ.get('VL_BACKUP_KEEP', '30'))  # 保留份数
@@ -158,6 +162,31 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _authorized(self):
+        """未配置 VL_AUTH 时不做校验；配置后除健康检查外都要求基本认证。"""
+        if not AUTH:
+            return True
+        if self.path.startswith('/api/health'):
+            return True
+        header = self.headers.get('Authorization') or ''
+        if not header.startswith('Basic '):
+            return False
+        import base64
+        try:
+            decoded = base64.b64decode(header[6:]).decode('utf-8')
+        except Exception:  # noqa: BLE001
+            return False
+        return decoded == AUTH
+
+    def _require_auth(self):
+        if self._authorized():
+            return True
+        self.send_response(401)
+        self.send_header('WWW-Authenticate', 'Basic realm="voucherledger"')
+        self.send_header('Content-Length', '0')
+        self.end_headers()
+        return False
+
     def _read_json(self):
         length = int(self.headers.get('Content-Length') or 0)
         if length <= 0:
@@ -176,6 +205,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
+        if not self._require_auth():
+            return
         if self.path.startswith('/api/health'):
             self._send_json(200, {'ok': True, 'db': DB_PATH})
             return
@@ -210,6 +241,8 @@ class Handler(BaseHTTPRequestHandler):
         self._serve_static()
 
     def do_PUT(self):
+        if not self._require_auth():
+            return
         if not self.path.startswith('/api/state'):
             self._send_json(404, {'ok': False, 'error': 'not found'})
             return
@@ -227,6 +260,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         """手动立即备份：POST /api/backups（不节流，返回新备份信息）"""
+        if not self._require_auth():
+            return
         if not self.path.startswith('/api/backups'):
             self._send_json(404, {'ok': False, 'error': 'not found'})
             return
@@ -273,8 +308,9 @@ def main():
         path = backup_state(existing['payload'], force=True)
         if path:
             print(f'startup backup: {path}')
-    server = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
-    print(f'Voucher Ledger server: http://127.0.0.1:{PORT}')
+    server = ThreadingHTTPServer((HOST, PORT), Handler)
+    print(f'Voucher Ledger server: http://{HOST}:{PORT}')
+    print(f'  auth    : {"已启用基本认证" if AUTH else "未启用（仅建议在可信网络内使用）"}')
     print(f'  database: {DB_PATH}')
     print(f'  backups : {BACKUP_DIR} (每 {BACKUP_INTERVAL}s 最多一份，保留 {BACKUP_KEEP} 份)')
     print(f'  static  : {DIST_DIR if os.path.isdir(DIST_DIR) else "(未构建)"}')
