@@ -3,6 +3,7 @@ import { Button, Card, Grid, Message, Select, Space, Table, Tabs, Tag, Typograph
 import { IconDownload } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { downloadCsv } from '@/bookkeeping/export';
+import { checkArticulation } from '@/bookkeeping/articulation';
 import { buildCashFlow } from '@/bookkeeping/cashflow';
 import {
   aggregateTrialByLevel,
@@ -444,6 +445,49 @@ export default function ReportsPage() {
     Message.success(`已导出 ${reportTitle}（${rows.length} 行）`);
   };
 
+  // 三表勾稽自检：试算是否平、资产是否等于负债加权益、现金流是否对上货币资金
+  const articulation = useMemo(
+    () => checkArticulation(vouchers, opening, accounts),
+    [vouchers, opening, accounts]
+  );
+
+  const articulationCard = (
+    <Card style={{ marginBottom: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+        <div>
+          <Text bold>报表勾稽自检</Text>
+          <Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>
+            每次出表自动跑一遍，四张表之间要对得上
+          </Text>
+        </div>
+        <Tag color={articulation.failed ? 'red' : articulation.warned ? 'orange' : 'green'}>
+          {articulation.failed
+            ? `${articulation.checks.filter((c) => c.level === 'fail').length} 项不平`
+            : articulation.warned
+              ? '有提醒项'
+              : '全部通过'}
+        </Tag>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {articulation.checks.map((check) => (
+          <div key={check.key} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 13 }}>
+            <Tag
+              size="small"
+              color={check.level === 'pass' ? 'green' : check.level === 'warn' ? 'orange' : 'red'}
+            >
+              {check.level === 'pass' ? '通过' : check.level === 'warn' ? '留意' : '不平'}
+            </Tag>
+            <div style={{ flex: 1 }}>
+              <div>{check.title}</div>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                {check.detail}
+              </Text>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
   const reportCard = (reportTitle: string, content: React.ReactNode) => (
     <Card
       title={
@@ -466,7 +510,9 @@ export default function ReportsPage() {
   );
 
   return (
-    <Tabs activeTab={tab} onChange={setTab}>
+    <div>
+      {articulationCard}
+      <Tabs activeTab={tab} onChange={setTab}>
       <Tabs.TabPane key="balance" title="资产负债表">
         {reportCard(
           '资产负债表',
@@ -641,5 +687,6 @@ export default function ReportsPage() {
         )}
       </Tabs.TabPane>
     </Tabs>
+    </div>
   );
 }

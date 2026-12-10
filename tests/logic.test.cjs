@@ -1424,6 +1424,58 @@ function runAll(buildDir) {
   check('不传累计凭证时累计等于本期', noYtd.ytd.revenue === noYtd.revenue,
     `${noYtd.ytd.revenue} vs ${noYtd.revenue}`);
 
+  // ---------------- 三表勾稽自检 ----------------
+  section('三表勾稽自检');
+  const art = load('articulation.js');
+  const artChart = [
+    { code: '1001', name: '库存现金', category: 'asset', direction: 'debit', enabled: true },
+    { code: '1002', name: '银行存款', category: 'asset', direction: 'debit', enabled: true },
+    { code: '3001', name: '实收资本', category: 'equity', direction: 'credit', enabled: true },
+    { code: '3103', name: '本年利润', category: 'equity', direction: 'credit', enabled: true },
+    { code: '5001', name: '主营业务收入', category: 'profit', direction: 'credit', enabled: true },
+    { code: '5602', name: '管理费用', category: 'profit', direction: 'debit', enabled: true },
+  ];
+  const artOpening = [{ code: '1002', name: '银行存款', debit: 10000, credit: 0 }, { code: '3001', name: '实收资本', debit: 0, credit: 10000 }];
+  const artVouchers = [
+    voucher('记-AR-001', 'manual', [entry('1002', '银行存款', 500, 0), entry('5001', '主营业务收入', 0, 500)]),
+  ];
+  const artClean = art.checkArticulation(artVouchers, artOpening, artChart);
+  check('勾稽自检返回 4 项', artClean.checks.length === 4, String(artClean.checks.length));
+  check('干净账套试算平衡通过',
+    artClean.checks.find((c) => c.key === 'trial-balance').level === 'pass');
+  check('未结转损益时给提醒而非失败',
+    artClean.checks.find((c) => c.key === 'sheet-balanced').level === 'warn',
+    artClean.checks.find((c) => c.key === 'sheet-balanced').level);
+  check('提醒文案含差额金额',
+    artClean.checks.find((c) => c.key === 'sheet-balanced').detail.includes('差 500.00'),
+    artClean.checks.find((c) => c.key === 'sheet-balanced').detail);
+  check('现金流与货币资金勾稽通过',
+    artClean.checks.find((c) => c.key === 'cashflow-cash').level === 'pass');
+  check('凭证借贷平衡通过',
+    artClean.checks.find((c) => c.key === 'ledger-voucher').level === 'pass');
+  check('整体无失败项但有提醒', !artClean.failed && artClean.warned);
+
+  // 借贷不平衡的凭证应判失败
+  const brokenVouchers = [
+    voucher('记-AR-002', 'manual', [entry('1002', '银行存款', 100, 0), entry('5001', '主营业务收入', 0, 90)]),
+  ];
+  const artBroken = art.checkArticulation(brokenVouchers, artOpening, artChart);
+  check('借贷不平的凭证被判定失败', artBroken.failed,
+    artBroken.checks.filter((c) => c.level === 'fail').map((c) => c.title).join(','));
+
+  // 结转后（无未结转损益）资产负债表应完全平衡
+  const closedVouchers = [
+    ...artVouchers,
+    { ...voucher('记-AR-003', 'closing', [
+      entry('5001', '主营业务收入', 500, 0),
+      entry('3103', '本年利润', 0, 500),
+    ]), summary: '结转本期损益', templateName: '结转损益' },
+  ];
+  const artClosed = art.checkArticulation(closedVouchers, artOpening, artChart);
+  check('结转后资产负债表平衡通过',
+    artClosed.checks.find((c) => c.key === 'sheet-balanced').level === 'pass',
+    artClosed.checks.find((c) => c.key === 'sheet-balanced').detail);
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');
