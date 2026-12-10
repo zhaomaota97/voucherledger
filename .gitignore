@@ -67,3 +67,5 @@ api/.env
 api/dev.db
 api/*.db
 api/storage/
+deploy.tar.gz
+*.tgz
