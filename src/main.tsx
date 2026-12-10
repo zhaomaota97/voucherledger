@@ -11,6 +11,7 @@ import rootReducer from './store';
 import PageLayout from './layout';
 import { GlobalContext } from './context';
 import Login from './pages/login';
+import Portal from './pages/portal';
 import checkLogin from './utils/checkLogin';
 import changeTheme from './utils/changeTheme';
 import useStorage from './utils/useStorage';
@@ -38,7 +39,7 @@ function Index() {
   useEffect(() => {
     if (checkLogin()) {
       fetchUserInfo();
-    } else if (window.location.pathname.replace(/\//g, '') !== 'login') {
+    } else if (!['login', 'portal'].includes(window.location.pathname.replace(/\//g, ''))) {
       window.location.pathname = '/login';
     }
   }, []);
@@ -74,6 +75,7 @@ function Index() {
             <EnterpriseProvider>
             <Switch>
               <Route path="/login" component={Login} />
+              <Route path="/portal" component={Portal} />
               <Route path="/" component={PageLayout} />
             </Switch>
             </EnterpriseProvider>

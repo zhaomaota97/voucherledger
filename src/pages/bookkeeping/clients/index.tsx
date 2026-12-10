@@ -228,9 +228,18 @@ export default function ClientsPage() {
               title: '',
               width: 90,
               render: (_: unknown, row: ClientRow) => (
-                <Button size="mini" icon={<IconRight />} onClick={() => openClient(row.id)}>
-                  进入
-                </Button>
+                <Space size={4}>
+                  <Button size="mini" icon={<IconRight />} onClick={() => openClient(row.id)}>
+                    进入
+                  </Button>
+                  <Button
+                    size="mini"
+                    type="text"
+                    onClick={() => window.open(`/portal?e=${row.id}`, '_blank')}
+                  >
+                    看账
+                  </Button>
+                </Space>
               ),
             },
           ]}

@@ -1,0 +1,215 @@
+import React, { useMemo } from 'react';
+import { Spin, Typography } from '@arco-design/web-react';
+import { useEnterprise } from '@/bookkeeping/enterprise';
+import {
+  aggregateTrialByLevel,
+  computeBalanceSheetByAccounts,
+  computeIncomeByAccounts,
+  computeTrialBalance,
+} from '@/bookkeeping/statements';
+import { formatMoney } from '@/bookkeeping/utils';
+import { parsePeriod, slicePeriod } from '@/bookkeeping/period';
+import BRAND from '@/branding';
+
+const { Title, Text } = Typography;
+
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
+/**
+ * 客户看账（只读门户）。
+ *
+ * 用 /portal?e=<账套 id> 打开，不显示菜单、不能编辑，
+ * 只呈现客户关心的几件事：本期收入利润、资产负债概况、应收应付、最近凭证摘要。
+ */
+export default function PortalPage() {
+  const params = new URLSearchParams(window.location.search);
+  const enterpriseId = params.get('e') || '';
+  const { enterprises, allData, accounts, opening, enterprise } = useEnterprise();
+
+  const target = enterprises.find((item) => item.id === enterpriseId) || enterprise;
+  const raw = allData[target.id];
+  // 只呈现客户当前期间的数据，跨期混算会失真
+  const data = raw ? slicePeriod(raw, parsePeriod(target.period).key) : undefined;
+  const vouchers = data?.vouchers || [];
+
+  const view = useMemo(() => {
+    if (!data) return null;
+    const sheet = computeBalanceSheetByAccounts(vouchers, opening, accounts);
+    const income = computeIncomeByAccounts(vouchers, accounts);
+    const trial = aggregateTrialByLevel(computeTrialBalance(vouchers, opening), 1);
+    const pick = (prefix: string) =>
+      round2(
+        trial
+          .filter((row) => row.code.startsWith(prefix))
+          .reduce((sum, row) => sum + row.endingDebit - row.endingCredit, 0)
+      );
+    return {
+      sheet,
+      income,
+      cash: pick('1001') + pick('1002') + pick('1012'),
+      receivable: pick('1122'),
+      payable: pick('2202'),
+      recent: [...vouchers]
+        .sort((left, right) => right.date.localeCompare(left.date) || right.number.localeCompare(left.number))
+        .slice(0, 8),
+    };
+  }, [data, vouchers, opening, accounts]);
+
+  // 链接里没带账套、且本机有多个客户时，给一个简单选择
+  if (!enterprises.length) {
+    return (
+      <div style={pageStyle}>
+        <Spin />
+      </div>
+    );
+  }
+
+  if (!enterpriseId || !target) {
+    return (
+      <div style={pageStyle}>
+        <div style={cardStyle}>
+          <Title heading={5}>链接无效</Title>
+          <Text type="secondary">请向您的会计索取正确的看账链接（形如 /portal?e=账套编号）。</Text>
+        </div>
+      </div>
+    );
+  }
+
+  const money = (value: number) => (
+    <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatMoney(value)}</span>
+  );
+
+  return (
+    <div style={pageStyle}>
+      <div style={{ maxWidth: 960, width: '100%', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={cardStyle}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
+            <div>
+              <div style={{ fontSize: 13, color: '#4e5969', letterSpacing: 2 }}>{BRAND.name} · 客户看账</div>
+              <Title heading={4} style={{ margin: '6px 0 2px' }}>
+                {target.name}
+              </Title>
+              <Text type="secondary">
+                {target.period} · {target.standard} · 数据由您的会计维护，此页面只读
+              </Text>
+            </div>
+            {view && (
+              <div style={{ textAlign: 'right' }}>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  本期净利润
+                </Text>
+                <div
+                  style={{
+                    fontSize: 26,
+                    fontWeight: 700,
+                    color: view.income.netProfit >= 0 ? '#00b42a' : '#f53f3f',
+                  }}
+                >
+                  {money(view.income.netProfit)}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {!view ? (
+          <div style={cardStyle}>
+            <Text type="secondary">这个账套还没有数据。</Text>
+          </div>
+        ) : (
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
+              {[
+                { label: '本期收入', value: view.income.revenue },
+                { label: '本期费用', value: round2(view.income.admin + view.income.selling + view.income.finance + view.income.tax) },
+                { label: '货币资金', value: view.cash },
+                { label: '资产总计', value: view.sheet.assetTotal },
+              ].map((item) => (
+                <div key={item.label} style={cardStyle}>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    {item.label}
+                  </Text>
+                  <div style={{ fontSize: 20, fontWeight: 600, marginTop: 6 }}>{money(item.value)}</div>
+                </div>
+              ))}
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+              <div style={cardStyle}>
+                <Title heading={6} style={{ marginTop: 0 }}>
+                  资产与负债
+                </Title>
+                {[
+                  { label: '资产总计', value: view.sheet.assetTotal },
+                  { label: '负债合计', value: view.sheet.liabilityTotal },
+                  { label: '所有者权益', value: view.sheet.equityTotal },
+                  { label: '应收账款', value: view.receivable },
+                  { label: '应付账款', value: view.payable },
+                ].map((item) => (
+                  <div key={item.label} style={rowStyle}>
+                    <span style={{ color: '#4e5969' }}>{item.label}</span>
+                    <span style={{ fontWeight: 600 }}>{money(item.value)}</span>
+                  </div>
+                ))}
+                {!view.sheet.balanced && (
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    说明：本期尚未结转损益，资产与负债权益存在差额 {money(view.sheet.unbalancedBy)}，结转后自动平。
+                  </Text>
+                )}
+              </div>
+
+              <div style={cardStyle}>
+                <Title heading={6} style={{ marginTop: 0 }}>
+                  最近凭证
+                </Title>
+                {view.recent.length === 0 ? (
+                  <Text type="secondary">本期暂无凭证</Text>
+                ) : (
+                  view.recent.map((voucher) => (
+                    <div key={voucher.id} style={rowStyle}>
+                      <span style={{ color: '#4e5969' }}>
+                        {voucher.date.slice(5)} · {voucher.summary || voucher.number}
+                      </span>
+                      <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+                        {money(round2(voucher.entries.reduce((sum, entry) => sum + entry.debit, 0)))}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </>
+        )}
+
+        <div style={{ textAlign: 'center', color: '#86909c', fontSize: 12, paddingBottom: 24 }}>
+          {BRAND.footer} · {BRAND.tagline}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const pageStyle: React.CSSProperties = {
+  minHeight: '100vh',
+  background: '#f2f3f5',
+  padding: '32px 16px',
+  display: 'flex',
+  justifyContent: 'center',
+  alignItems: 'flex-start',
+};
+
+const cardStyle: React.CSSProperties = {
+  background: '#fff',
+  borderRadius: 8,
+  padding: '18px 20px',
+  boxShadow: '0 2px 10px rgba(0,0,0,0.04)',
+};
+
+const rowStyle: React.CSSProperties = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  gap: 12,
+  padding: '7px 0',
+  borderBottom: '1px solid #f2f3f5',
+  fontSize: 13,
+};
