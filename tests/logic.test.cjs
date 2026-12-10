@@ -669,6 +669,43 @@ function runAll(buildDir) {
   );
   check('追加：重复凭证被跳过', dupPlan.empty && dupPlan.duplicates === 1, `${dupPlan.duplicates}`);
 
+  // ---------------- 凭证装订封面 ----------------
+  section('凭证装订封面');
+  const cover = load('bindingCover.js');
+  const coverEnterprise = {
+    id: 'e1',
+    name: '沈阳市于洪区靠谱信息咨询中心（个体工商户）',
+    shortName: '靠谱信息',
+    taxNo: '',
+    period: '2026年10月',
+    standard: '小企业会计准则',
+  };
+  const coverVouchers = [
+    voucher('记-202610-002', 'manual', [entry('1002', '银行存款', 300, 0), entry('1122', '应收账款', 0, 300)]),
+    voucher('记-202610-001', 'manual', [entry('1001', '库存现金', 200, 0), entry('1122', '应收账款', 0, 200)]),
+  ];
+  coverVouchers[1].date = '2026-10-05';
+  coverVouchers[0].date = '2026-10-28';
+
+  const coverInfo = cover.buildBindingCover(coverEnterprise, coverVouchers);
+  check('封面单位名称', coverInfo.unitName === coverEnterprise.name);
+  check('封面期间取账套期间', coverInfo.period === '2026年10月', coverInfo.period);
+  check('封面日期范围', coverInfo.dateRange === '2026-10-05 至 2026-10-28', coverInfo.dateRange);
+  check('封面凭证号范围', coverInfo.numberRange === '记-202610-001 至 记-202610-002', coverInfo.numberRange);
+  check('封面张数', coverInfo.count === 2, String(coverInfo.count));
+  check('封面金额合计 = 500', Math.abs(coverInfo.totalDebit - 500) < 0.005, String(coverInfo.totalDebit));
+  check('封面大写金额', coverInfo.totalDebitChinese === '伍佰元整', coverInfo.totalDebitChinese);
+  check('默认第一册共一册', coverInfo.volumeText === '第 1 册，共 1 册', coverInfo.volumeText);
+  check('指定册号', cover.buildBindingCover(coverEnterprise, coverVouchers, { volumeNo: 2, volumeTotal: 3 }).volumeText === '第 2 册，共 3 册');
+  check('附件张数统计', (() => {
+    const withAttachment = { ...coverVouchers[0], attachments: [{ id: 'a1' }, { id: 'a2' }] };
+    return cover.buildBindingCover(coverEnterprise, [withAttachment, coverVouchers[1]]).attachmentCount === 2;
+  })());
+
+  const emptyCover = cover.buildBindingCover(coverEnterprise, []);
+  check('空凭证不抛错', emptyCover.count === 0 && emptyCover.dateRange === '—' && emptyCover.totalDebitChinese === '零元整',
+    `${emptyCover.count}/${emptyCover.totalDebitChinese}`);
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

@@ -3,6 +3,7 @@ import { Button } from '@arco-design/web-react';
 import { IconPrinter } from '@arco-design/web-react/icon';
 import type { Enterprise, Voucher } from '@/bookkeeping/types';
 import { toChineseAmount } from '@/bookkeeping/amount';
+import { buildBindingCover } from '@/bookkeeping/bindingCover';
 import { formatMoney } from '@/bookkeeping/utils';
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
@@ -190,16 +191,7 @@ export function VoucherCover({
   vouchers: Voucher[];
   periodLabel?: string;
 }) {
-  const round2 = (value: number) => Math.round(value * 100) / 100;
-  const totalDebit = round2(
-    vouchers.reduce((sum, voucher) => sum + voucher.entries.reduce((inner, entry) => inner + entry.debit, 0), 0)
-  );
-  const numbers = vouchers.map((voucher) => voucher.number).sort();
-  const first = numbers[0] || '—';
-  const last = numbers[numbers.length - 1] || '—';
-  const dates = vouchers.map((voucher) => voucher.date).sort();
-  const dateRange = dates.length ? `${dates[0]} 至 ${dates[dates.length - 1]}` : '—';
-  const period = periodLabel || enterprise.period;
+  const cover = buildBindingCover(enterprise, vouchers, { periodLabel });
 
   const line: React.CSSProperties = {
     display: 'flex',
@@ -237,41 +229,37 @@ export function VoucherCover({
       <div style={{ fontSize: 15, marginBottom: 18 }}>
         <div style={line}>
           <span style={label}>单　位　名　称</span>
-          <span style={value}>{enterprise.name}</span>
+          <span style={value}>{cover.unitName}</span>
         </div>
         <div style={line}>
           <span style={label}>会　计　期　间</span>
-          <span style={value}>{period}</span>
+          <span style={value}>{cover.period}</span>
         </div>
         <div style={line}>
           <span style={label}>凭　证　起　止</span>
-          <span style={value}>{dateRange}</span>
+          <span style={value}>{cover.dateRange}</span>
         </div>
         <div style={line}>
           <span style={label}>凭　证　号　码</span>
-          <span style={value}>
-            {first} 至 {last}
-          </span>
+          <span style={value}>{cover.numberRange}</span>
         </div>
         <div style={line}>
           <span style={label}>本　册　张　数</span>
-          <span style={value}>{vouchers.length} 张</span>
+          <span style={value}>{cover.count} 张</span>
         </div>
         <div style={line}>
           <span style={label}>本　册　册　数</span>
-          <span style={value}>第 1 册，共 1 册</span>
+          <span style={value}>{cover.volumeText}</span>
         </div>
         <div style={line}>
           <span style={label}>金　额　合　计</span>
           <span style={value}>
-            {formatMoney(totalDebit)} 元（大写：{toChineseAmount(totalDebit)}）
+            {formatMoney(cover.totalDebit)} 元（大写：{cover.totalDebitChinese}）
           </span>
         </div>
         <div style={line}>
           <span style={label}>附　件　张　数</span>
-          <span style={value}>
-            {vouchers.reduce((sum, voucher) => sum + (voucher.attachments?.length || 0), 0)} 张（影像）
-          </span>
+          <span style={value}>{cover.attachmentCount} 张（影像）</span>
         </div>
       </div>
 
