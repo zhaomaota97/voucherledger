@@ -64,3 +64,6 @@ __pycache__/
 api/.venv/
 api/storage/
 api/.env
+api/dev.db
+api/*.db
+api/storage/
