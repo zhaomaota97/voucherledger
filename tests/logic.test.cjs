@@ -887,6 +887,74 @@ function runAll(buildDir) {
   const defaultPlan = closing.buildClosingPlan(legacyClosingVouchers);
   check('不传科目表时回落标准编码', defaultPlan[2].lines.some((line) => line.accountCode === '4103'));
 
+  // ---------------- 12 月年结 ----------------
+  section('12 月年结');
+  const yearChart = [
+    { code: '1002', name: '银行存款', category: 'asset', direction: 'debit', enabled: true },
+    { code: '5001', name: '主营业务收入', category: 'profit', direction: 'credit', enabled: true },
+    { code: '5602', name: '管理费用', category: 'profit', direction: 'debit', enabled: true },
+    { code: '5701', name: '所得税费用', category: 'profit', direction: 'debit', enabled: true },
+    { code: '3103', name: '本年利润', category: 'equity', direction: 'credit', enabled: true },
+    { code: '3104', name: '利润分配—未分配利润', category: 'equity', direction: 'credit', enabled: true },
+    { code: '2221009', name: '应交税费—应交企业所得税', category: 'liability', direction: 'credit', enabled: true },
+  ];
+  // 期初本年利润贷方 80,000；12 月收入 10,000、费用 2,000、所得税 2,000 → 年末本年利润 86,000
+  const yearOpening = [{ code: '3103', name: '本年利润', debit: 0, credit: 80000 }];
+  const yearVouchers = [
+    { ...voucher('记-Y-001', 'manual', [
+      entry('1002', '银行存款', 10000, 0),
+      entry('5001', '主营业务收入', 0, 10000),
+    ]), date: '2026-12-31' },
+    { ...voucher('记-Y-002', 'manual', [
+      entry('5602', '管理费用', 2000, 0),
+      entry('1002', '银行存款', 0, 2000),
+    ]), date: '2026-12-31' },
+  ];
+
+  const decPlan = closing.buildClosingPlan(yearVouchers, yearChart, { opening: yearOpening, periodKey: '2026-12' });
+  const yearEndStep = decPlan.find((step) => step.key === 'year-end');
+  check('12 月多出年结步骤', Boolean(yearEndStep), `${decPlan.length} 步`);
+  check('年结金额 = 期初 + 本年净利 86,000', yearEndStep && Math.abs(yearEndStep.amount - 86000) < 0.005,
+    yearEndStep ? String(yearEndStep.amount) : 'missing');
+  check('年结分录：借本年利润 / 贷利润分配', (() => {
+    if (!yearEndStep) return false;
+    const debitLine = yearEndStep.lines.find((line) => line.debit > 0);
+    const creditLine = yearEndStep.lines.find((line) => line.credit > 0);
+    return debitLine.accountCode === '3103' && creditLine.accountCode === '3104';
+  })(), yearEndStep ? JSON.stringify(yearEndStep.lines.map((l) => `${l.accountCode}${l.debit}/${l.credit}`)) : '');
+
+  const novPlan = closing.buildClosingPlan(yearVouchers, yearChart, { opening: yearOpening, periodKey: '2026-11' });
+  check('非 12 月不生成年结', !novPlan.some((step) => step.key === 'year-end'), `${novPlan.length} 步`);
+
+  // 亏损年份：本年利润为借方余额 → 反向结转到利润分配
+  const lossPlan = closing.buildClosingPlan(
+    [{ ...voucher('记-Y-003', 'manual', [
+      entry('5602', '管理费用', 5000, 0),
+      entry('1002', '银行存款', 0, 5000),
+    ]), date: '2026-12-31' }],
+    yearChart,
+    { opening: [], periodKey: '2026-12' }
+  );
+  const lossStep = lossPlan.find((step) => step.key === 'year-end');
+  check('亏损也生成年结', Boolean(lossStep));
+  check('亏损方向：借利润分配 / 贷本年利润', (() => {
+    if (!lossStep) return false;
+    const debitLine = lossStep.lines.find((line) => line.debit > 0);
+    const creditLine = lossStep.lines.find((line) => line.credit > 0);
+    return debitLine.accountCode === '3104' && creditLine.accountCode === '3103';
+  })());
+
+  const decVouchersOut = closing.buildClosingVouchers(yearVouchers, decPlan);
+  // 无增值税时第 1、2 步金额为 0 不会生成凭证，实际是：结转损益 / 计提所得税 / 再结转 / 年结
+  check('12 月生成 4 张结转凭证（含年结）', decVouchersOut.length === 4, String(decVouchersOut.length));
+  check('其中包含年结凭证', decVouchersOut.some((item) => item.templateName.includes('年结')), 
+    decVouchersOut.map((item) => item.templateName).join(' | '));
+  check('年结凭证借贷平衡', decVouchersOut.every((item) => {
+    const debit = item.entries.reduce((sum, line) => sum + line.debit, 0);
+    const credit = item.entries.reduce((sum, line) => sum + line.credit, 0);
+    return Math.abs(debit - credit) < 0.005;
+  }));
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

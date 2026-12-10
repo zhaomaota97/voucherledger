@@ -53,7 +53,7 @@ interface CheckRow {
 }
 
 export default function ClosingPage() {
-  const { enterprise, data, updateData, locked, unlockPeriod, opening, setOpeningFor, setPeriodLabel, log, accounts } = useEnterprise();
+  const { enterprise, data, updateData, locked, unlockPeriod, opening, setOpeningFor, setPeriodLabel, log, accounts, period } = useEnterprise();
   const vouchersOfEnterprise = data.vouchers;
   // 本月是否已结账：存在结转凭证即视为已结账并锁定期间
   const completed = locked;
@@ -164,7 +164,7 @@ export default function ClosingPage() {
   ];
 
   const runClosing = () => {
-    const plan = buildClosingPlan(vouchers, accounts);
+    const plan = buildClosingPlan(vouchers, accounts, { opening, periodKey: period.key });
     const created = buildClosingVouchers(vouchers, plan);
     if (!created.length) {
       Message.info('本期没有可结转的金额');

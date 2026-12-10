@@ -88,6 +88,7 @@ interface ClosingRoles {
   isRevenue: (row: { code: string; name: string }) => boolean;
   isExpense: (row: { code: string; name: string }) => boolean;
   profitThisYear: { code: string; name: string };
+  profitDistribution: { code: string; name: string };
   incomeTax: { code: string; name: string };
   surchargeTax: { code: string; name: string };
   vatOutput: { code: string; name: string };
@@ -125,6 +126,10 @@ const resolveClosingRoles = (accounts?: AccountRow[]): ClosingRoles => {
       ? byCategory('profit', 'debit')
       : (row) => /^(64|66|67)/.test(row.code),
     profitThisYear: pickBy(accounts, /本年利润/, { code: '4103', name: '本年利润' }, 'equity'),
+    // 年结时本年利润结转到利润分配（优先取未分配利润明细）
+    profitDistribution:
+      pickBy(accounts, /未分配利润/, { code: '4104', name: '利润分配—未分配利润' }, 'equity') ||
+      pickBy(accounts, /利润分配/, { code: '4104', name: '利润分配—未分配利润' }, 'equity'),
     incomeTax: pickBy(accounts, /所得税/, { code: '6801', name: '所得税费用' }, 'profit'),
     surchargeTax: pickBy(accounts, /税金及附加/, { code: '6403', name: '税金及附加' }, 'profit'),
     vatOutput: pickBy(accounts, /销项税额/, { code: '22210105', name: '应交税费—应交增值税（销项税额）' }, 'liability'),
@@ -146,7 +151,11 @@ const isExpense = (code: string) => /^(64|66|67)/.test(code);
  * 口径：先转出未交增值税（销项 − 进项），再按应交增值税计提附加税，
  * 然后结转损益（收入与费用分别结平），计提所得税，最后把所得税费用再结转一次。
  */
-export function buildClosingPlan(vouchers: Voucher[], accounts?: AccountRow[]): ClosingStep[] {
+export function buildClosingPlan(
+  vouchers: Voucher[],
+  accounts?: AccountRow[],
+  options: { opening?: import('./opening').OpeningRow[]; periodKey?: string } = {}
+): ClosingStep[] {
   const entries = collectEntries(vouchers);
   const roles = resolveClosingRoles(accounts);
 
@@ -347,7 +356,7 @@ export function buildClosingPlan(vouchers: Voucher[], accounts?: AccountRow[]): 
     return role && role.code !== code ? role : { code, name };
   };
 
-  return steps.map((step) => ({
+  const mapped = steps.map((step) => ({
     ...step,
     ...(() => {
       const debit = remap(step.debitCode, step.debitName);
@@ -359,6 +368,57 @@ export function buildClosingPlan(vouchers: Voucher[], accounts?: AccountRow[]): 
       return { ...line, accountCode: target.code, accountName: target.name };
     }),
   }));
+
+  /**
+   * 12 月年结：把「本年利润」全年余额转入「利润分配—未分配利润」。
+   * 余额 = 期初本年利润 + 本期凭证上的变动 + 本次结转计划对该科目的影响。
+   */
+  if (options.periodKey && options.periodKey.endsWith('-12')) {
+    const profitRole = roles.profitThisYear;
+    const distributionRole = roles.profitDistribution;
+
+    const openingRow = (options.opening || []).find((row) => row.code === profitRole.code);
+    let net = openingRow ? round2(openingRow.debit - openingRow.credit) : 0;
+    entries.forEach((entry) => {
+      if (entry.accountCode === profitRole.code) net += entry.debit - entry.credit;
+    });
+    mapped.forEach((step) => {
+      step.lines.forEach((line) => {
+        if (line.accountCode === profitRole.code) net += line.debit - line.credit;
+      });
+    });
+    net = round2(net);
+
+    if (Math.abs(net) > 0.005) {
+      const amount = Math.abs(net);
+      // net < 0 表示贷方余额（盈利）：借本年利润 / 贷利润分配；反之亏损反向
+      const lines =
+        net < 0
+          ? [
+              { accountCode: profitRole.code, accountName: profitRole.name, debit: amount, credit: 0, summary: '年结：结转本年利润' },
+              { accountCode: distributionRole.code, accountName: distributionRole.name, debit: 0, credit: amount, summary: '年结：转入未分配利润' },
+            ]
+          : [
+              { accountCode: distributionRole.code, accountName: distributionRole.name, debit: amount, credit: 0, summary: '年结：亏损转入未分配利润' },
+              { accountCode: profitRole.code, accountName: profitRole.name, debit: 0, credit: amount, summary: '年结：结转本年亏损' },
+            ];
+
+      mapped.push({
+        step: mapped.length + 1,
+        key: 'year-end',
+        title: '年结—结转本年利润',
+        debitCode: lines[0].accountCode,
+        debitName: lines[0].accountName,
+        creditCode: lines[1].accountCode,
+        creditName: lines[1].accountName,
+        amount,
+        summary: '年度终了，将本年利润结转至利润分配—未分配利润',
+        lines,
+      });
+    }
+  }
+
+  return mapped;
 }
 
 /** 期间是否已结账锁定：只要存在结转凭证就算已结账 */
