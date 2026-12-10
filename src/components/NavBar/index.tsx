@@ -30,6 +30,7 @@ import { GlobalState } from '@/store';
 import { GlobalContext } from '@/context';
 import useLocale from '@/utils/useLocale';
 import Logo from '@/assets/logo.svg';
+import defaultAvatar from '@/assets/avatar-default.png';
 import IconButton from './IconButton';
 import MessageBox from '@/components/MessageBox';
 import Settings from '../Settings';
@@ -68,7 +69,7 @@ function Navbar({ show }: { show: boolean }) {
     } else if (key === 'admin-space') {
       history.push('/admin/overview');
     } else if (key === 'setting') {
-      history.push('/bookkeeping/enterprise');
+      history.push('/user/setting');
     } else {
       Message.info(`You clicked ${key}`);
     }
@@ -117,25 +118,6 @@ function Navbar({ show }: { show: boolean }) {
         <IconSettings className={styles['dropdown-icon']} />
         {t['menu.user.setting']}
       </Menu.Item>
-      <Menu.SubMenu
-        key="more"
-        title={
-          <div style={{ width: 80 }}>
-            <IconExperiment className={styles['dropdown-icon']} />
-            {t['message.seeMore']}
-          </div>
-        }
-      >
-        <Menu.Item key="workplace">
-          <IconDashboard className={styles['dropdown-icon']} />
-          {t['menu.dashboard.workplace']}
-        </Menu.Item>
-        <Menu.Item key="card list">
-          <IconInteraction className={styles['dropdown-icon']} />
-          {t['menu.list.cardList']}
-        </Menu.Item>
-      </Menu.SubMenu>
-
       <Divider style={{ margin: '4px 0' }} />
       <Menu.Item key="logout">
         <IconPoweroff className={styles['dropdown-icon']} />
@@ -152,6 +134,7 @@ function Navbar({ show }: { show: boolean }) {
           <div className={styles['logo-name']}>{BRAND.name}</div>
         </div>
         <Select
+          id="tour-account"
           className={styles['enterprise-select']}
           value={scope === 'global' ? GLOBAL_KEY : enterprise.id}
           options={[
@@ -176,6 +159,7 @@ function Navbar({ show }: { show: boolean }) {
           triggerProps={{ autoAlignPopupMinWidth: true }}
         />
         <Select
+          id="tour-period"
           className={styles['enterprise-select']}
           style={{ width: 160 }}
           value={period.key}
@@ -188,6 +172,18 @@ function Navbar({ show }: { show: boolean }) {
         />
       </div>
       <ul className={styles.right}>
+        <li>
+          <Tooltip content="重看新手引导">
+            <Button
+              id="tour-btn"
+              size="small"
+              type="text"
+              onClick={() => window.dispatchEvent(new CustomEvent('vl-start-tour'))}
+            >
+              新手引导
+            </Button>
+          </Tooltip>
+        </li>
         <li>
           <Input.Search
             className={styles.round}
@@ -216,7 +212,7 @@ function Navbar({ show }: { show: boolean }) {
                 {userLoading ? (
                   <IconLoading />
                 ) : (
-                  <img alt="avatar" src={userInfo.avatar} />
+                  <img alt="avatar" src={defaultAvatar} />
                 )}
               </Avatar>
             </Dropdown>

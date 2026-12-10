@@ -89,3 +89,41 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dic
 def logout(_: User = Depends(current_user)) -> dict:
     # JWT 无状态，前端丢弃 token 即可
     return {"ok": True}
+
+
+class ProfileIn(BaseModel):
+    display_name: str = Field(default="", max_length=64)
+
+
+class PasswordIn(BaseModel):
+    old_password: str
+    new_password: str = Field(min_length=6, max_length=128)
+
+
+@router.put("/profile")
+def update_profile(data: ProfileIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    user.display_name = data.display_name.strip()
+    db.add(AuditLog(user_id=user.id, action="user.profile", target=user.account))
+    db.commit()
+    return {
+        "ok": True,
+        "user": {
+            "id": user.id,
+            "account": user.account,
+            "display_name": user.display_name,
+            "role": user.role,
+            "status": user.status,
+        },
+    }
+
+
+@router.post("/change-password")
+def change_password(data: PasswordIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    if not verify_password(data.old_password, user.password_hash):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "原密码不正确")
+    if data.old_password == data.new_password:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "新密码不能与原密码相同")
+    user.password_hash = hash_password(data.new_password)
+    db.add(AuditLog(user_id=user.id, action="user.password", target=user.account))
+    db.commit()
+    return {"ok": True}

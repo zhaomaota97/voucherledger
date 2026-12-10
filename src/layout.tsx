@@ -19,6 +19,8 @@ import { useSelector } from 'react-redux';
 import qs from 'query-string';
 import NProgress from 'nprogress';
 import Navbar from './components/NavBar';
+import Tour, { TourStep } from './components/Tour';
+import { getUser } from '@/utils/auth';
 import Footer from './components/Footer';
 import useRoute, { IRoute } from '@/routes';
 import { useEnterprise } from '@/bookkeeping/enterprise';
@@ -89,6 +91,34 @@ function getFlattenRoutes(routes) {
   return res;
 }
 
+const TOUR_STEPS: TourStep[] = [
+  {
+    selector: '#tour-menu',
+    title: '左侧功能导航',
+    desc: '这里按「代账工作台 / 工作台」分组。切到单家客户看账时用上面的分组，切到工作台可以管所有客户。',
+  },
+  {
+    selector: '#tour-account',
+    title: '客户与账套切换',
+    desc: '在这里选择当前要处理的客户账套；选「工作台（全部客户）」则是机构视角。',
+  },
+  {
+    selector: '#tour-period',
+    title: '会计期间',
+    desc: '切换要处理的月份。凭证、报表都按当前期间呈现；右侧期间列表只显示有数据的月份。',
+  },
+  {
+    selector: '#tour-content',
+    title: '主工作区',
+    desc: '财务台账在这里录入凭证、导入发票；凭证 + 发票为一组。月末到这里做结转，然后出资产负债表、利润表、现金流量表和科目余额表。',
+  },
+  {
+    selector: '#tour-btn',
+    title: '随时重看',
+    desc: '忘了怎么用就点这里重看引导。管理空间属于高级功能，不参与新手引导。',
+  },
+];
+
 function PageLayout() {
   const urlParams = getUrlParams();
   const history = useHistory();
@@ -112,9 +142,31 @@ function PageLayout() {
   const [selectedKeys, setSelectedKeys] =
     useState<string[]>(defaultSelectedKeys);
   const [openKeys, setOpenKeys] = useState<string[]>(defaultOpenKeys);
+  const [tourVisible, setTourVisible] = useState(false);
 
-  const routeMap = useRef<Map<string, React.ReactNode[]>>(new Map());
-  const menuMap = useRef<
+  // 新手引导：首次进入自动播放一次，顶栏按钮可随时重看（按账号记住）
+  useEffect(() => {
+    const account = getUser()?.account || 'guest';
+    const doneKey = `vl_tour_v1_${account}`;
+    const start = () => setTourVisible(true);
+    window.addEventListener('vl-start-tour', start);
+    let timer = 0;
+    if (!userLoading && !localStorage.getItem(doneKey)) {
+      timer = window.setTimeout(() => setTourVisible(true), 1800);
+    }
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('vl-start-tour', start);
+    };
+  }, [userLoading]);
+
+  const closeTour = () => {
+    const account = getUser()?.account || 'guest';
+    localStorage.setItem(`vl_tour_v1_${account}`, '1');
+    setTourVisible(false);
+  };
+
+  const routeMap = useRef<Map<string, React.ReactNode[]>>(new Map());  const menuMap = useRef<
     Map<string, { menuItem?: boolean; subMenu?: boolean }>
   >(new Map());
 
@@ -242,7 +294,7 @@ function PageLayout() {
               breakpoint="xl"
               style={paddingTop}
             >
-              <div className={styles['menu-wrapper']}>
+              <div className={styles['menu-wrapper']} id="tour-menu">
                 <Menu
                   collapse={collapsed}
                   onClickMenuItem={onClickMenuItem}
@@ -260,7 +312,7 @@ function PageLayout() {
               </div>
             </Sider>
           )}
-          <Layout className={styles['layout-content']} style={paddingStyle}>
+          <Layout className={styles['layout-content']} style={paddingStyle} id="tour-content">
             <div className={styles['layout-content-wrapper']}>
               {!!breadcrumb.length && (
                 <div className={styles['layout-breadcrumb']}>
@@ -308,6 +360,7 @@ function PageLayout() {
           </Layout>
         </Layout>
       )}
+      <Tour visible={tourVisible} steps={TOUR_STEPS} onClose={closeTour} />
     </Layout>
   );
 }

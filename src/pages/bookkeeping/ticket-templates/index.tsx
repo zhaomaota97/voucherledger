@@ -33,8 +33,9 @@ export default function TicketTemplatesPage() {
       render: (entries: any[]) => (
         <Space size={4} wrap>
           {(entries || []).map((e, i) => (
-            <Tag key={i} color={e.side === 'debit' ? 'arcoblue' : 'green'}>
-              {e.side === 'debit' ? '借' : '贷'} {e.raw}
+            <Tag key={i} color={e.side === 'debit' || e.dc === 1 ? 'arcoblue' : 'green'}>
+              {e.side === 'debit' || e.dc === 1 ? '借' : '贷'} {e.accountNumber} {e.accountName}
+              {e.amountSourceName ? ` · ${e.amountSourceName}` : ''}
             </Tag>
           ))}
         </Space>
@@ -46,8 +47,8 @@ export default function TicketTemplatesPage() {
     <div style={{ padding: 20 }}>
       <Typography.Title heading={5}>票据凭证模板</Typography.Title>
       <Typography.Text type="secondary">
-        票据 → 凭证的分录规则。销售发票与银行票据已完整取得；采购、费用票据的规则在账无忧
-        当前账套的下拉里不可选，暂缺。
+        账无忧「设置 → 票据凭证模版」导出：销售发票 2 条、采购普票 6 条、采购专票 6 条、
+        费用票据 13 条、银行票据 17 条，共 44 条，均含完整借贷分录与取数来源。
       </Typography.Text>
       {error && <Alert type="error" content={error} style={{ marginTop: 12 }} />}
       <Card style={{ marginTop: 12 }}>

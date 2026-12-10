@@ -1,4 +1,5 @@
 import auth, { AuthParams } from '@/utils/authentication';
+import { getUser } from '@/utils/auth';
 import { useEffect, useMemo, useState } from 'react';
 
 export type IRoute = AuthParams & {
@@ -31,6 +32,12 @@ export const enterpriseRoutes: IRoute[] = [
       { name: '凭证回收站', key: 'bookkeeping/recycle' },
       { name: '结转结账', key: 'bookkeeping/closing' },
       { name: '账簿报表', key: 'bookkeeping/reports' },
+      {
+        name: 'menu.user',
+        key: 'user',
+        ignore: true,
+        children: [{ name: 'menu.user.setting', key: 'user/setting' }],
+      },
       {
         // 仅管理员可见：用叶子名做资源名，普通用户（只有 read）会被过滤掉
         name: '管理空间',
@@ -235,6 +242,10 @@ const useRoute = (
       return [];
     }
     for (const route of routes) {
+      // 管理空间只对 admin 开放，直接按登录角色拦截，不依赖权限表
+      if (route.key === 'admin' && getUser()?.role !== 'admin') {
+        continue;
+      }
       const { requiredPermissions, oneOfPerm } = route;
       let visible = true;
       if (requiredPermissions) {

@@ -250,11 +250,11 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
     if (!ready) return;
     const stamp = new Date().toISOString();
     const cache = { scope, enterpriseId, dataByEnterprise, enterprises: enterpriseList, audit };
+    // 没拿到过服务端状态时不写本地缓存，也不回写，避免本地默认账套覆盖真实数据
+    if (!remoteReady) return;
     setCacheStatus(saveState(cache));
     setCacheBytes(estimateStateBytes(cache));
     setSavedAt(stamp);
-    // 没拿到过服务端状态时不回写，避免本地默认账套覆盖服务端
-    if (!remoteReady) return;
     const payload: StoredState = {
       version: 1,
       scope,
