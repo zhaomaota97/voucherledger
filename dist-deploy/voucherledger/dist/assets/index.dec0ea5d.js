@@ -1,0 +1,1 @@
+import{b as r,j as e,X as d}from"./vendor.b0d9e4b1.js";import{s as i,M as m}from"./item.c04e6a24.js";function n(t){const{data:s=[]}=t;return r("div",{className:i["message-list"],children:[s.map(a=>e(m,{data:a},a.id)),!s.length&&e(d,{status:"404"})]})}export{n as default};
