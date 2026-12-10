@@ -99,7 +99,17 @@ type Index = ReturnType<typeof buildIndex>;
 
 /** 按名称与类别判断某科目属于哪类业务，兼容 5xxx / 6xxx 两套体系 */
 const shapeOf = (code: string, index: Index): string => {
-  const info = index.get(code);
+  // 凭证里常出现明细科目（2211001），而科目表可能只到 2211——逐级回退查找
+  const lookup = (c: string) => {
+    for (const len of [c.length, 7, 6, 4]) {
+      if (len >= 4 && len <= c.length) {
+        const found = index.get(c.slice(0, len));
+        if (found) return found;
+      }
+    }
+    return undefined;
+  };
+  const info = lookup(code);
   const name = info ? info.name : '';
   const category = info ? info.category : '';
 
@@ -114,7 +124,18 @@ const shapeOf = (code: string, index: Index): string => {
   if (/应收|预收|收入/.test(name)) return 'receivable';
   if (category === 'profit') return 'expense';
 
-  // 没有科目表时退回按编码前缀判断（标准 6xxx 体系）
+  // 没有命中的科目表条目时也能按编码前缀兜底（标准 6xxx / 5xxx 体系）
+  if (!name) {
+    if (hit(code, ['2211'])) return 'payroll';
+    if (hit(code, ['2221'])) return 'tax';
+    if (hit(code, ['1601', '1602', '1701', '1801'])) return 'fixedAsset';
+    if (hit(code, ['2001', '2501'])) return 'loan';
+    if (hit(code, ['4104'])) return 'distribution';
+    if (hit(code, ['4001', '4002'])) return 'capital';
+    if (hit(code, ['2202', '1405', '1403', '1401', '6401', '6402'])) return 'cost';
+    if (hit(code, ['1122', '6001', '6051', '2203'])) return 'receivable';
+    return 'expense';
+  }
   if (!index.size) {
     if (hit(code, ['2211'])) return 'payroll';
     if (hit(code, ['2221'])) return 'tax';
