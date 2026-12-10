@@ -1,0 +1,177 @@
+"""兼容层：保持旧的 `/api/state` 契约，内部改由 PostgreSQL 存储。
+
+前端 `src/bookkeeping/remote.ts` 直接调用这里，因此无需改动页面逻辑。
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session, selectinload
+
+from ..db import get_db
+from ..models import Account, Enterprise, Invoice, Opening, User, Voucher, VoucherEntry
+from ..security import current_user, user_enterprise_ids
+
+router = APIRouter()
+
+
+def _voucher_out(v: Voucher) -> dict:
+    return {
+        "id": v.number,
+        "number": v.number,
+        "date": v.date,
+        "summary": v.summary,
+        "status": v.status,
+        "source": v.source,
+        "templateName": v.template_name,
+        "invoiceIds": [],
+        "entries": [
+            {
+                "id": f"{v.number}-{e.seq}",
+                "summary": e.summary,
+                "accountCode": e.account_code,
+                "accountName": e.account_name,
+                "debit": float(e.debit or 0),
+                "credit": float(e.credit or 0),
+            }
+            for e in v.entries
+        ],
+    }
+
+
+@router.get("/state")
+def get_state(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    ids = user_enterprise_ids(db, user)
+    if not ids:
+        # 新账号：返回空账套状态，前端会正常降级
+        return {"ok": True, "payload": None, "updatedAt": None, "empty": True}
+
+    ents = db.scalars(select(Enterprise).where(Enterprise.id.in_(ids))).all()
+    data_by_ent: dict[str, dict] = {}
+
+    for ent in ents:
+        vouchers = db.scalars(
+            select(Voucher)
+            .where(Voucher.enterprise_id == ent.id, Voucher.deleted_at.is_(None))
+            .options(selectinload(Voucher.entries))
+            .order_by(Voucher.date, Voucher.number)
+        ).all()
+        accounts = db.scalars(select(Account).where(Account.enterprise_id == ent.id).order_by(Account.code)).all()
+        openings = db.scalars(select(Opening).where(Opening.enterprise_id == ent.id)).all()
+        invoices = db.scalars(select(Invoice).where(Invoice.enterprise_id == ent.id)).all()
+
+        openings_map: dict[str, list] = defaultdict(list)
+        for o in openings:
+            openings_map[o.period].append(
+                {"code": o.account_code, "name": o.account_name, "debit": float(o.debit or 0), "credit": float(o.credit or 0)}
+            )
+
+        data_by_ent[ent.eid] = {
+            "vouchers": [_voucher_out(v) for v in vouchers],
+            "accounts": [
+                {
+                    "code": a.code,
+                    "name": a.name,
+                    "category": a.category,
+                    "direction": a.direction,
+                    "isCash": a.is_cash,
+                    "status": a.status,
+                }
+                for a in accounts
+            ],
+            "openings": dict(openings_map),
+            "invoices": [
+                {
+                    "id": i.id,
+                    "number": i.number,
+                    "code": i.code,
+                    "direction": i.direction,
+                    "issueDate": i.issue_date,
+                    "counterparty": i.counterparty,
+                    "amount": float(i.amount or 0),
+                    "tax": float(i.tax or 0),
+                    "total": float(i.total or 0),
+                    "taxRate": float(i.tax_rate or 0),
+                    "status": i.status,
+                    "templateName": i.template_name,
+                }
+                for i in invoices
+            ],
+            "share": {},
+        }
+
+    first_eid = ents[0].eid if ents else None
+    payload = {
+        "version": 2,
+        "scope": "enterprise",
+        "enterpriseId": first_eid,
+        "dataByEnterprise": data_by_ent,
+        "enterprises": [
+            {
+                "id": e.eid,
+                "name": e.name,
+                "taxpayerType": e.taxpayer_type,
+                "period": e.period,
+            }
+            for e in ents
+        ],
+        "audit": [],
+        "savedAt": datetime.now().isoformat(timespec="seconds"),
+    }
+    return {"ok": True, "payload": payload, "updatedAt": datetime.now().isoformat(timespec="seconds")}
+
+
+@router.put("/state")
+def put_state(body: dict, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """整包写回。内部按表拆分，先清后插（保留期初与附件，避免误删上传文件）。"""
+    payload = body.get("payload") if isinstance(body, dict) and "payload" in body else body
+    if not isinstance(payload, dict) or "dataByEnterprise" not in payload:
+        raise HTTPException(400, "payload 结构错误")
+
+    ids = set(user_enterprise_ids(db, user))
+    if not ids:
+        raise HTTPException(403, "当前账号没有可写账套")
+
+    written = 0
+    for eid, data in payload["dataByEnterprise"].items():
+        ent = db.scalar(select(Enterprise).where(Enterprise.eid == eid))
+        if ent is None or ent.id not in ids:
+            continue
+
+        db.execute(delete(Voucher).where(Voucher.enterprise_id == ent.id))
+        for v in data.get("vouchers") or []:
+            number = v.get("number") or v.get("id") or ""
+            if not number:
+                continue
+            date = v.get("date") or ""
+            voucher = Voucher(
+                enterprise_id=ent.id,
+                number=number,
+                date=date,
+                period=date[:7],
+                summary=v.get("summary") or "",
+                status=v.get("status") or "posted",
+                source=v.get("source") or "manual",
+                template_name=v.get("templateName") or "",
+                attach_count=len(v.get("attachments") or []),
+            )
+            db.add(voucher)
+            db.flush()
+            for seq, e in enumerate(v.get("entries") or [], 1):
+                db.add(
+                    VoucherEntry(
+                        voucher_id=voucher.id,
+                        seq=seq,
+                        summary=e.get("summary") or "",
+                        account_code=e.get("accountCode") or "",
+                        account_name=e.get("accountName") or "",
+                        debit=e.get("debit") or 0,
+                        credit=e.get("credit") or 0,
+                    )
+                )
+            written += 1
+    db.commit()
+    return {"ok": True, "vouchers": written, "updatedAt": datetime.now().isoformat(timespec="seconds")}

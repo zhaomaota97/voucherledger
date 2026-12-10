@@ -57,3 +57,10 @@ tests/.build/
 
 dist-deploy/
 
+
+# backend
+__pycache__/
+*.pyc
+api/.venv/
+api/storage/
+api/.env
