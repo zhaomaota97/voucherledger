@@ -180,6 +180,118 @@ export function VoucherPrint({
   );
 }
 
+/** 记账凭证装订封面：一册凭证在最前面加一页，便于装订归档 */
+export function VoucherCover({
+  enterprise,
+  vouchers,
+  periodLabel,
+}: {
+  enterprise: Enterprise;
+  vouchers: Voucher[];
+  periodLabel?: string;
+}) {
+  const round2 = (value: number) => Math.round(value * 100) / 100;
+  const totalDebit = round2(
+    vouchers.reduce((sum, voucher) => sum + voucher.entries.reduce((inner, entry) => inner + entry.debit, 0), 0)
+  );
+  const numbers = vouchers.map((voucher) => voucher.number).sort();
+  const first = numbers[0] || '—';
+  const last = numbers[numbers.length - 1] || '—';
+  const dates = vouchers.map((voucher) => voucher.date).sort();
+  const dateRange = dates.length ? `${dates[0]} 至 ${dates[dates.length - 1]}` : '—';
+  const period = periodLabel || enterprise.period;
+
+  const line: React.CSSProperties = {
+    display: 'flex',
+    alignItems: 'flex-end',
+    gap: 8,
+    fontSize: 14,
+    padding: '10px 0',
+    borderBottom: '1px dashed #86909c',
+  };
+  const label: React.CSSProperties = { color: '#4e5969', whiteSpace: 'nowrap' };
+  const value: React.CSSProperties = { fontWeight: 700, flex: 1 };
+
+  return (
+    <div
+      className="voucher-print-sheet"
+      style={{
+        width: 820,
+        maxWidth: '100%',
+        background: '#fff',
+        color: '#1d2129',
+        padding: '40px 46px 30px',
+        boxShadow: '0 18px 50px rgba(0,0,0,0.25)',
+        fontFamily: '"SimSun", "Songti SC", serif',
+        marginBottom: 16,
+        minHeight: 980,
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      <div style={{ textAlign: 'center', marginBottom: 26 }}>
+        <div style={{ fontSize: 26, letterSpacing: 10, fontWeight: 700 }}>记 账 凭 证 封 面</div>
+        <div style={{ fontSize: 12, color: '#4e5969', marginTop: 8 }}>会计凭证装订归档</div>
+      </div>
+
+      <div style={{ fontSize: 15, marginBottom: 18 }}>
+        <div style={line}>
+          <span style={label}>单　位　名　称</span>
+          <span style={value}>{enterprise.name}</span>
+        </div>
+        <div style={line}>
+          <span style={label}>会　计　期　间</span>
+          <span style={value}>{period}</span>
+        </div>
+        <div style={line}>
+          <span style={label}>凭　证　起　止</span>
+          <span style={value}>{dateRange}</span>
+        </div>
+        <div style={line}>
+          <span style={label}>凭　证　号　码</span>
+          <span style={value}>
+            {first} 至 {last}
+          </span>
+        </div>
+        <div style={line}>
+          <span style={label}>本　册　张　数</span>
+          <span style={value}>{vouchers.length} 张</span>
+        </div>
+        <div style={line}>
+          <span style={label}>本　册　册　数</span>
+          <span style={value}>第 1 册，共 1 册</span>
+        </div>
+        <div style={line}>
+          <span style={label}>金　额　合　计</span>
+          <span style={value}>
+            {formatMoney(totalDebit)} 元（大写：{toChineseAmount(totalDebit)}）
+          </span>
+        </div>
+        <div style={line}>
+          <span style={label}>附　件　张　数</span>
+          <span style={value}>
+            {vouchers.reduce((sum, voucher) => sum + (voucher.attachments?.length || 0), 0)} 张（影像）
+          </span>
+        </div>
+      </div>
+
+      <div style={{ marginTop: 'auto', fontSize: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0 4px' }}>
+          <span>会计主管：＿＿＿＿＿</span>
+          <span>记　账：＿＿＿＿＿</span>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '18px 4px 0' }}>
+          <span>审　核：＿＿＿＿＿</span>
+          <span>装订人：＿＿＿＿＿</span>
+        </div>
+        <div style={{ textAlign: 'center', marginTop: 26, fontSize: 12, color: '#86909c' }}>
+          装订日期：＿＿＿＿年＿＿月＿＿日　　　保管期限：15 年
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** 批量打印：整月凭证按顺序连续打印，每张一页 */
 export function VoucherBatchPrint({
   vouchers,
@@ -194,6 +306,7 @@ export function VoucherBatchPrint({
     <div className="voucher-print-overlay" style={overlayStyle}>
       <style>{PRINT_CSS}</style>
       <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+        <VoucherCover enterprise={enterprise} vouchers={vouchers} />
         {vouchers.map((voucher) => (
           <VoucherSheet key={voucher.id} voucher={voucher} enterprise={enterprise} />
         ))}
