@@ -1,4 +1,4 @@
-import { reportData } from './mockData';
+import { defaultAccounts } from './accounts';
 
 /** 期初余额表的一行：科目级，借贷分列 */
 export interface OpeningRow {
@@ -11,18 +11,19 @@ export interface OpeningRow {
 const round2 = (value: number) => Math.round(value * 100) / 100;
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
-/** 建账初始值：沿用样例数据的期初余额 */
+/** 建账初始值：按标准科目表生成全 0 的期初，由用户自己填 */
 export const defaultOpeningRows = (): OpeningRow[] =>
-  reportData.trialBalance.map((item) => ({
-    code: item.code,
-    name: item.name,
-    debit: item.openingDebit,
-    credit: item.openingCredit,
-  }));
+  defaultAccounts()
+    .filter((account) => account.enabled !== false)
+    .map((account) => ({
+      code: account.code,
+      name: account.name,
+      debit: 0,
+      credit: 0,
+    }));
 
-/** 新建客户时用的期初：科目结构照搬样例，金额清零，等用户填 */
-export const emptyOpeningRows = (): OpeningRow[] =>
-  defaultOpeningRows().map((row) => ({ ...row, debit: 0, credit: 0 }));
+/** 新建客户时用的期初：科目结构同标准科目表，金额清零 */
+export const emptyOpeningRows = (): OpeningRow[] => defaultOpeningRows();
 
 export const openingTotals = (rows: OpeningRow[]) => {
   const debit = round2(sum(rows.map((row) => row.debit)));

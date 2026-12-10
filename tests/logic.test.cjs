@@ -188,7 +188,17 @@ function runAll(buildDir) {
   check('科目余额表本期借贷相等', Math.abs(trialDebit - trialCredit) < 0.005);
 
   const sheet = statements.computeBalanceSheet(vouchers, makeOpening());
-  check('资产负债表勾稽', sheet.balanced, `${sheet.assetTotal} = ${sheet.liabilityTotal + sheet.equityTotal}`);
+  // 未结转损益时资产会比负债+权益多出未结转的净利润（10000 − 3000 = 7000），
+  // 这里不再用「利润分配倒挤」掩盖差异，而是如实暴露。
+  check('未结转时如实报告差额 = 净利润', !sheet.balanced && Math.abs(sheet.unbalancedBy - 7000) < 0.005,
+    `差额 ${sheet.unbalancedBy}`);
+  check('结转后资产负债表勾稽', (() => {
+    const closingForTest = statements.computeBalanceSheet(
+      [...vouchers, ...closing.buildClosingVouchers(vouchers, closing.buildClosingPlan(vouchers))],
+      makeOpening()
+    );
+    return closingForTest.balanced;
+  })(), '结转后应平衡');
 
   const income = statements.computeIncome(vouchers);
   check('营业收入 10000', Math.abs(income.revenue - 10000) < 0.005, String(income.revenue));

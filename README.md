@@ -91,8 +91,7 @@ server/server.py       本地服务：SQLite 存档 + 静态托管（Python 标�
 src/
   bookkeeping/         数据层
     types.ts           Invoice / Voucher / Enterprise
-    mockData.ts        样例账套与期初数据
-    importInvoices.ts  Excel/CSV 解析：列名别名、脏数据清洗、按票号合并
+    mockData.ts        样例账套与期初数据    importInvoices.ts  Excel/CSV 解析：列名别名、脏数据清洗、按票号合并
     utils.ts           凭证生成、口头记账模板、格式化
     closing.ts         五步结转引擎（幂等重算、负债计提）
     statements.ts      报表引擎：科目余额表 / 利润表 / 资产负债表

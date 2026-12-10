@@ -1,5 +1,4 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { initialInvoices, initialVouchers } from './mockData';
 import type { Enterprise, TaxpayerType, Voucher } from './types';
 import { generateVouchers } from './utils';
 import { loadState, saveState, clearState, type DataSet } from './storage';
@@ -16,79 +15,23 @@ import type { StoredState } from './storage';
 export type BookkeepingData = DataSet;
 export type { Enterprise };
 
-const seedEnterprises: Enterprise[] = [
-  {
-    id: 'enterprise-1',
-    name: '杭州澄明设计有限公司',
-    shortName: '澄明设计',
-    taxNo: '91330106MA2B0X8L2Q',
-    period: '2026年11月',
-    standard: '小企业会计准则',
-    taxpayerType: 'general',
-  },
-  {
-    id: 'enterprise-2',
-    name: '杭州木白文化创意有限公司',
-    shortName: '木白文化',
-    taxNo: '91330106MA2K1F7N8R',
-    period: '2026年11月',
-    standard: '小企业会计准则',
-    taxpayerType: 'general',
-  },
-  {
-    id: 'enterprise-3',
-    name: '杭州未央家居有限公司',
-    shortName: '未央家居',
-    taxNo: '91330108MA2J4T6P1W',
-    period: '2026年11月',
-    standard: '小企业会计准则',
-    taxpayerType: 'small',
-  },
-];
-
-const makeBaseData = (): BookkeepingData => {
-  const missing = initialInvoices.filter((invoice) => invoice.status !== 'generated');
-  const created = generateVouchers(missing, initialVouchers);
-  const voucherByInvoice = new Map<string, string>();
-  created.forEach((voucher) => voucher.invoiceIds.forEach((id) => voucherByInvoice.set(id, voucher.id)));
-  return {
-    invoices: initialInvoices.map((invoice) => {
-      const voucherId = voucherByInvoice.get(invoice.id);
-      return voucherId ? { ...invoice, status: 'generated' as const, voucherId } : invoice;
-    }),
-    vouchers: [...created, ...initialVouchers],
-  };
-};
-
-const takeData = (base: BookkeepingData, invoiceIds: string[]): BookkeepingData => {
-  const invoices = base.invoices.filter((invoice) => invoiceIds.includes(invoice.id));
-  const ids = new Set(invoices.map((invoice) => invoice.id));
-  const vouchers = base.vouchers.filter(
-    (voucher) => !voucher.invoiceIds.length || voucher.invoiceIds.every((id) => ids.has(id))
-  );
-  return { invoices, vouchers };
-};
-
-let seedCache: Record<string, BookkeepingData> | null = null;
-/** 样例账套的数据只在首次用到时生成一次 */
-const seedData = (): Record<string, BookkeepingData> => {
-  if (!seedCache) {
-    const base = makeBaseData();
-    seedCache = {
-      'enterprise-1': base,
-      'enterprise-2': takeData(base, ['inv-001', 'inv-002', 'inv-003', 'inv-004', 'inv-006']),
-      'enterprise-3': takeData(base, ['inv-001', 'inv-003', 'inv-005', 'inv-007', 'inv-008']),
-    };
-  }
-  return seedCache;
-};
+/** 初始账套：空账套，科目取标准科目表，期初全 0 —— 由用户自己录入或从外部导入 */
+const starterEnterprise = (): Enterprise => ({
+  id: 'ent-starter',
+  name: '我的第一个客户',
+  shortName: '新客户',
+  taxNo: '',
+  period: '2026年1月',
+  standard: '小企业会计准则',
+  taxpayerType: 'small',
+});
 
 const emptyData = (): BookkeepingData => ({ invoices: [], vouchers: [] });
 
 const restored = loadState();
 
 const initialList: Enterprise[] =
-  restored?.enterprises && restored.enterprises.length ? restored.enterprises : seedEnterprises;
+  restored?.enterprises && restored.enterprises.length ? restored.enterprises : [starterEnterprise()];
 
 const initialEnterpriseId =
   restored && initialList.some((item) => item.id === restored.enterpriseId)
@@ -116,10 +59,9 @@ const scopeFromPath = (): WorkspaceScope | null => {
 const initialScope = (): WorkspaceScope => scopeFromPath() ?? restored?.scope ?? 'enterprise';
 
 const initialData = (): Record<string, BookkeepingData> => {
-  const seeded = seedData();
   const result: Record<string, BookkeepingData> = {};
   initialList.forEach((item) => {
-    result[item.id] = restored?.dataByEnterprise[item.id] ?? seeded[item.id] ?? emptyData();
+    result[item.id] = restored?.dataByEnterprise[item.id] ?? emptyData();
   });
   return result;
 };
@@ -252,7 +194,7 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
         const remoteSaved = remote.savedAt || '';
         const localSaved = restored?.savedAt || '';
         if (remoteSaved > localSaved) {
-          const list = remote.enterprises && remote.enterprises.length ? remote.enterprises : seedEnterprises;
+          const list = remote.enterprises && remote.enterprises.length ? remote.enterprises : [starterEnterprise()];
           const next: Record<string, BookkeepingData> = {};
           list.forEach((item) => {
             next[item.id] = remote.dataByEnterprise[item.id] ?? emptyData();
@@ -511,12 +453,10 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
       },
       resetToSeed: () => {
         clearState();
-        seedCache = null;
-        const seeded = seedData();
-        const list = [...seedEnterprises];
+        const list = [starterEnterprise()];
         const reset: Record<string, BookkeepingData> = {};
         list.forEach((item) => {
-          reset[item.id] = seeded[item.id] ?? emptyData();
+          reset[item.id] = emptyData();
         });
         setEnterpriseList(list);
         setDataByEnterprise(reset);

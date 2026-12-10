@@ -2,7 +2,7 @@ import readXlsxFile from 'read-excel-file/browser';
 import type { Invoice } from './types';
 import { parseInvoiceRows, splitCsv, type Row } from './invoiceRows';
 
-export { createSampleImportInvoices, parseInvoiceRows, splitCsv } from './invoiceRows';
+export { parseInvoiceRows, splitCsv } from './invoiceRows';
 
 /**
  * 读取发票文件（.xlsx / .csv）并解析成发票。

@@ -1,7 +1,6 @@
-import { reportData } from './mockData';
 import { defaultOpeningRows, openingByCode, type OpeningRow } from './opening';
 import type { Voucher, VoucherEntry } from './types';
-import type { AccountCategory, AccountRow, AccountDirection } from './accounts';
+import { defaultAccounts, type AccountCategory, type AccountDirection, type AccountRow } from './accounts';
 
 /**
  * 账簿报表计算引擎（纯函数）。
@@ -275,200 +274,48 @@ const totalsOfRows = (rows: IncomeRow[], key: 'current' | 'ytd'): IncomeTotals =
 };
 
 /**
- * 利润表：按损益类科目（60xx / 64xx / 66xx / 67xx / 68xx）当期净额计算。
- * 结转凭证必须排除，否则损益科目已被结平，利润表会变成 0。
- * 本年累计 = reportData.income 的（ytd − current，即 1-10 月累计）+ 本期。
+ * 利润表：按科目类别（profit）+ 科目名称归类计算。
+ * 结转类「结转损益」凭证必须排除，否则损益科目已被结平，利润表会变成 0。
+ *
+ * 兼容两套科目编码：6xxx（企业会计准则）与 5xxx（小企业会计准则）。
  */
-export function computeIncome(vouchers: Voucher[]): {
-  rows: IncomeRow[];
-  revenue: number;
-  cost: number;
-  tax: number;
-  selling: number;
-  admin: number;
-  finance: number;
-  profitBeforeTax: number;
-  incomeTax: number;
-  netProfit: number;
-} {
-  const groups = new Map<string, IncomeGroup>();
-  collectEntries(vouchers, false).forEach((entry) => {
-    const code = entry.accountCode.slice(0, 4);
-    if (!code.startsWith('6')) return; // 只有 6 开头的才是损益类科目
-    let group = groups.get(code);
-    if (!group) {
-      group = { name: firstSegment(entry.accountName), debit: 0, credit: 0 };
-      groups.set(code, group);
-    }
-    group.debit += entry.debit;
-    group.credit += entry.credit;
-  });
-
-  // 报表结构沿用 reportData.income 的项目与名称（营业收入、营业成本、税金及附加…）
-  const baseRows = reportData.income.map((item) => {
-    const code = item.code.slice(0, 4);
-    const { nature } = classifyIncome(code);
-    const group = groups.get(code);
-    const current = group ? round2(signedNet(nature, group.debit, group.credit)) : 0;
-    // reportData.income 的 ytd 含本期，先扣掉 current 再叠加真实本期，避免本月算两遍
-    return {
-      code: item.code,
-      name: item.name,
-      current,
-      ytd: round2(item.ytd - item.current + current),
-    };
-  });
-
-  // 凭证里出现、但报表结构里没有的损益科目（如 6051 其他业务收入）追加在后面
-  const baseCodes = new Set(reportData.income.map((item) => item.code.slice(0, 4)));
-  const extraRows = Array.from(groups.entries())
-    .filter(([code]) => !baseCodes.has(code) && classifyIncome(code).kind !== 'incomeTax')
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([code, group]) => {
-      const { nature } = classifyIncome(code);
-      const current = round2(signedNet(nature, group.debit, group.credit));
-      return { code, name: group.name, current, ytd: current };
-    });
-
-  const rows = [...baseRows, ...extraRows];
-  const totals = totalsOfRows(rows, 'current');
-
-  // 所得税费用单列（不进入行项目，由页面单独展示）
-  const incomeTax = round2(
-    sum(
-      Array.from(groups.entries())
-        .filter(([code]) => classifyIncome(code).kind === 'incomeTax')
-        .map(([code, group]) => signedNet(classifyIncome(code).nature, group.debit, group.credit))
-    )
-  );
-
-  return {
-    rows,
-    revenue: totals.revenue,
-    cost: totals.cost,
-    tax: totals.tax,
-    selling: totals.selling,
-    admin: totals.admin,
-    finance: totals.finance,
-    profitBeforeTax: totals.profitBeforeTax,
-    incomeTax,
-    netProfit: round2(totals.profitBeforeTax - incomeTax),
-  };
+export function computeIncome(vouchers: Voucher[], accounts: AccountRow[] = defaultAccounts()) {
+  return computeIncomeByAccounts(vouchers, accounts);
 }
 
-/** 利润表「本年累计」汇总（供页面计算营业利润/利润总额/净利润的累计列） */
+/** 利润表「本年累计」汇总（页面用它算营业利润/利润总额/净利润的累计列） */
 export function computeIncomeYtd(
   rows: IncomeRow[],
   incomeTax: number
 ): IncomeTotals & { incomeTax: number; netProfit: number } {
   const totals = totalsOfRows(rows, 'ytd');
-  // 历史期所得税不在 reportData.income 中，用本期口径近似
   return { ...totals, incomeTax, netProfit: round2(totals.profitBeforeTax - incomeTax) };
 }
 
+/**
+ * 资产负债表：按科目类别（asset / liability / equity）汇总一级科目余额。
+ * 未结转损益的月份会真实呈现为不平衡——这与财务软件自身的提示一致，
+ * 不使用「利润分配倒挤」来掩盖差异。
+ */
+export function computeBalanceSheet(
+  vouchers: Voucher[],
+  opening: OpeningRow[] = defaultOpeningRows(),
+  accounts: AccountRow[] = defaultAccounts()
+) {
+  return computeBalanceSheetByAccounts(vouchers, opening, accounts);
+}
+
 // ---------------------------------------------------------------------------
-// 资产负债表
+// 科目类别驱动的报表（不依赖固定科目编码，兼容 5xxx 与 6xxx 两套体系）
 // ---------------------------------------------------------------------------
 
+/** 资产负债表的一行：报表项目级 */
 export interface SheetRow {
   code: string;
   name: string;
   ending: number;
   opening: number;
 }
-
-type SheetSide = 'asset' | 'liability' | 'equity';
-
-interface SheetItem {
-  code: string;
-  name: string;
-  opening: number;
-  side: SheetSide;
-}
-
-/**
- * 资产负债表：项目沿用 reportData.balanceSheet 的项目编码。
- * 期末 = 期初 + Σ(该科目及子科目的本期发生净额)，资产类按「借 − 贷」、
- * 负债/所有者权益类按「贷 − 借」取净额；结转凭证计入（但本年利润直接取净利润，避免重复）。
- *
- * 说明：
- * - reportData 的期初资产负债表本身存在试算差额（资产合计 ≠ 负债 + 所有者权益）；
- * - 结转凭证中的「计提附加税/所得税」会按凭证口径增加负债，而利润表按口径排除结转凭证，
- *   这部分也不会进入净利润；
- * 因此「利润分配—未分配利润」的期末余额按余额法倒挤：
- *   资产合计 − 负债合计 − 其他所有者权益，
- * 使资产负债表始终勾稽（期初列仍严格取 reportData 的期初数）。
- */
-export function computeBalanceSheet(
-  vouchers: Voucher[],
-  opening: OpeningRow[] = defaultOpeningRows()
-): {
-  assets: SheetRow[];
-  liabilities: SheetRow[];
-  equity: SheetRow[];
-  assetTotal: number;
-  liabilityTotal: number;
-  equityTotal: number;
-  balanced: boolean;
-} {
-  const income = computeIncome(vouchers);
-
-  const items: SheetItem[] = [
-    ...reportData.balanceSheet.assets.map((item) => ({ ...item, side: 'asset' as SheetSide })),
-    ...reportData.balanceSheet.liabilities.map((item) => ({ ...item, side: 'liability' as SheetSide })),
-    ...reportData.balanceSheet.equity.map((item) => ({ ...item, side: 'equity' as SheetSide })),
-  ];
-
-  // 本期发生净额：按前缀把明细科目归入上级报表项目
-  const movements = new Map<string, number>();
-  collectEntries(vouchers, true).forEach((entry) => {
-    items.forEach((item) => {
-      if (!entry.accountCode.startsWith(item.code)) return;
-      const amount = item.side === 'asset' ? entry.debit - entry.credit : entry.credit - entry.debit;
-      movements.set(item.code, (movements.get(item.code) || 0) + amount);
-    });
-  });
-
-  const buildRows = (side: SheetSide): SheetRow[] =>
-    items
-      .filter((item) => item.side === side)
-      .map((item) => {
-        const openingSum = openingByCode(opening, item.code);
-        const openingValue =
-          item.side === 'asset'
-            ? round2(openingSum.debit - openingSum.credit)
-            : round2(openingSum.credit - openingSum.debit);
-        // 本年利润 = 期初 + 本期净利润（利润表口径），结转凭证不再重复计入
-        const ending =
-          item.code === '4103'
-            ? round2(openingValue + income.netProfit)
-            : round2(openingValue + (movements.get(item.code) || 0));
-        return { code: item.code, name: item.name, opening: openingValue, ending };
-      });
-
-  const assets = buildRows('asset');
-  const liabilities = buildRows('liability');
-  const equity = buildRows('equity');
-
-  const assetTotal = round2(sum(assets.map((row) => row.ending)));
-  const liabilityTotal = round2(sum(liabilities.map((row) => row.ending)));
-
-  const equityTotal = round2(sum(equity.map((row) => row.ending)));
-
-  return {
-    assets,
-    liabilities,
-    equity,
-    assetTotal,
-    liabilityTotal,
-    equityTotal,
-    balanced: near(assetTotal, round2(liabilityTotal + equityTotal)),
-  };
-}
-
-// ---------------------------------------------------------------------------
-// 科目类别驱动的报表（用于导入真实账套：科目体系与样例不同也能出表）
-// ---------------------------------------------------------------------------
 
 /** 科目编码 → 类别/方向 */
 const buildAccountIndex = (accounts: AccountRow[]) => {
