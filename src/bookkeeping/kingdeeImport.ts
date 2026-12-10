@@ -212,16 +212,20 @@ export function parseKingdeeVouchers(rows: Cell[][]): VoucherImportResult {
       const debit = round2(group.lines.reduce((sum, line) => sum + line.debit, 0));
       const credit = round2(group.lines.reduce((sum, line) => sum + line.credit, 0));
       const number = `${group.word}-${month.replace('-', '')}-${String(group.number).padStart(3, '0')}`;
+      const summaryText = group.lines[0]?.summary || '';
+      // 结转/结平的凭证单独标记，利润表口径据此排除；计提类不算结转
+      const isClosing = /结转|结平/.test(summaryText) && !/计提/.test(summaryText);
       if (Math.abs(debit - credit) > 0.005) unbalanced.push(number);
 
       vouchers.push({
         id: `kd-${month}-${group.number}`,
         number,
         date: group.date,
-        summary: group.lines[0]?.summary || '',
+        summary: summaryText,
         status: 'posted',
-        source: /结转/.test(group.lines[0]?.summary || '') ? 'closing' : 'manual',
-        templateName: '外部账套导入',
+        source: isClosing ? 'closing' : 'manual',
+        // 模板名写清类型，便于利润表识别口径
+        templateName: isClosing ? '结转损益' : '外部账套导入',
         invoiceIds: [],
         entries: group.lines,
         createdAt: new Date().toISOString(),

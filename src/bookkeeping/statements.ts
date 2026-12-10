@@ -23,9 +23,17 @@ const near = (left: number, right: number) => Math.abs(left - right) < 0.005;
  * 结转类凭证分两种，利润表口径要区别对待：
  * - 「结转损益 / 再结转损益」会把损益科目结平，必须排除；
  * - 「计提附加税 / 计提所得税」是本期真实费用，必须计入，否则净利润会虚高。
+ *
+ * 外部账套导入的凭证往往没有规范的模板名，所以同时看模板名和摘要。
  */
-const isProfitTransfer = (voucher: Voucher): boolean =>
-  voucher.source === 'closing' && /结转损益|再结转/.test(voucher.templateName);
+const isProfitTransfer = (voucher: Voucher): boolean => {
+  if (voucher.source !== 'closing') return false;
+  const text = `${voucher.templateName} ${voucher.summary}`;
+  // 「计提附加税 / 计提所得税」是本期真实费用，不能按结转损益排除
+  if (/计提/.test(text)) return false;
+  // 摘要可能写成「结转本期损益」「结转损益」「再结转损益」，统一按「结转 / 结平」判断
+  return /结转|结平/.test(text);
+};
 
 /** 凭证分录；includeClosing = false 时排除「结转损益」类凭证（利润表口径） */
 const collectEntries = (vouchers: Voucher[], includeClosing: boolean): VoucherEntry[] => {

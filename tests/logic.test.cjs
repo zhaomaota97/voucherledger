@@ -732,6 +732,49 @@ function runAll(buildDir) {
   const parsedParams = share.readPortalParams('?e=ent-1&t=tok123');
   check('解析看账参数', parsedParams.enterpriseId === 'ent-1' && parsedParams.token === 'tok123');
 
+  // ---------------- 结转损益口径（真实摘要写法） ----------------
+  section('结转损益口径');
+  // 真实财务软件的摘要是「结转本期损益」，不是连续的「结转损益」
+  const revenueVoucher = voucher('记-C-001', 'manual', [
+    entry('5001', '主营业务收入', 0, 10000),
+    entry('1122', '应收账款', 10000, 0),
+  ]);
+  const closeVoucherLegacy = {
+    ...voucher('记-C-002', 'closing', [
+      entry('5001', '主营业务收入', 10000, 0),
+      entry('3103', '本年利润', 0, 10000),
+    ], '金蝶导入'),
+    summary: '结转本期损益',
+  };
+  const legacyAccounts2 = [
+    { code: '1122', name: '应收账款', category: 'asset', direction: 'debit', enabled: true },
+    { code: '5001', name: '主营业务收入', category: 'profit', direction: 'credit', enabled: true },
+    { code: '3103', name: '本年利润', category: 'equity', direction: 'credit', enabled: true },
+  ];
+  const incomeWithLegacyClosing = statements.computeIncomeByAccounts(
+    [revenueVoucher, closeVoucherLegacy],
+    legacyAccounts2
+  );
+  check('「结转本期损益」被识别为结转并排除', Math.abs(incomeWithLegacyClosing.revenue - 10000) < 0.005,
+    String(incomeWithLegacyClosing.revenue));
+
+  // 计提所得税属于真实费用，不能被当成结转排除
+  const accrualVoucher = {
+    ...voucher('记-C-003', 'closing', [
+      entry('6801', '所得税费用', 500, 0),
+      entry('2221', '应交税费', 0, 500),
+    ], '金蝶导入'),
+    summary: '计提所得税',
+  };
+  const accountsWithTax = [
+    ...legacyAccounts2,
+    { code: '6801', name: '所得税费用', category: 'profit', direction: 'debit', enabled: true },
+    { code: '2221', name: '应交税费', category: 'liability', direction: 'credit', enabled: true },
+  ];
+  const incomeWithTax = statements.computeIncomeByAccounts([revenueVoucher, accrualVoucher], accountsWithTax);
+  check('「计提所得税」计入费用不被排除', Math.abs(incomeWithTax.incomeTax - 500) < 0.005, String(incomeWithTax.incomeTax));
+  check('净利润 = 收入 − 所得税', Math.abs(incomeWithTax.netProfit - 9500) < 0.005, String(incomeWithTax.netProfit));
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

@@ -36,8 +36,17 @@ export default function PortalPage() {
 
   const view = useMemo(() => {
     if (!data) return null;
+    const periodKey = parsePeriod(target.period).key;
+    const year = periodKey.slice(0, 4);
+    // 本年累计：同一年度、不晚于当前期间的凭证
+    const ytdVouchers = (raw?.vouchers || []).filter((voucher) => {
+      const key = voucher.date.slice(0, 7);
+      return key.slice(0, 4) === year && key <= periodKey;
+    });
+
     const sheet = computeBalanceSheetByAccounts(vouchers, opening, accounts);
     const income = computeIncomeByAccounts(vouchers, accounts);
+    const incomeYtd = computeIncomeByAccounts(ytdVouchers, accounts);
     const trial = aggregateTrialByLevel(computeTrialBalance(vouchers, opening), 1);
     const pick = (prefix: string) =>
       round2(
@@ -48,6 +57,7 @@ export default function PortalPage() {
     return {
       sheet,
       income,
+      incomeYtd,
       cash: pick('1001') + pick('1002') + pick('1012'),
       receivable: pick('1122'),
       payable: pick('2202'),
@@ -55,7 +65,7 @@ export default function PortalPage() {
         .sort((left, right) => right.date.localeCompare(left.date) || right.number.localeCompare(left.number))
         .slice(0, 8),
     };
-  }, [data, vouchers, opening, accounts]);
+  }, [data, raw, vouchers, opening, accounts, target.period]);
 
   // 链接里没带账套、且本机有多个客户时，给一个简单选择
   if (!enterprises.length) {
@@ -104,8 +114,14 @@ export default function PortalPage() {
   );
 
   return (
-    <div style={pageStyle}>
+    <div className="portal-page" style={pageStyle}>
+      <style>{PRINT_CSS}</style>
       <div style={{ maxWidth: 960, width: '100%', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="portal-no-print" style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <button type="button" style={printButtonStyle} onClick={() => window.print()}>
+            打印 / 另存为 PDF
+          </button>
+        </div>
         <div style={cardStyle}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
             <div>
@@ -184,6 +200,81 @@ export default function PortalPage() {
 
               <div style={cardStyle}>
                 <Title heading={6} style={{ marginTop: 0 }}>
+                  资产负债表
+                </Title>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  截至 {target.period}
+                </Text>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginTop: 8 }}>
+                  <div>
+                    <div style={tableHeadStyle}>资产</div>
+                    {view.sheet.assets.map((row) => (
+                      <div key={row.code} style={rowStyle}>
+                        <span style={{ color: '#4e5969' }}>
+                          {row.code} {row.name}
+                        </span>
+                        <span style={{ fontWeight: 600 }}>{money(row.ending)}</span>
+                      </div>
+                    ))}
+                    <div style={{ ...rowStyle, borderBottom: 'none', fontWeight: 700 }}>
+                      <span>资产总计</span>
+                      <span>{money(view.sheet.assetTotal)}</span>
+                    </div>
+                  </div>
+                  <div>
+                    <div style={tableHeadStyle}>负债和所有者权益</div>
+                    {[...view.sheet.liabilities, ...view.sheet.equity].map((row) => (
+                      <div key={row.code} style={rowStyle}>
+                        <span style={{ color: '#4e5969' }}>
+                          {row.code} {row.name}
+                        </span>
+                        <span style={{ fontWeight: 600 }}>{money(row.ending)}</span>
+                      </div>
+                    ))}
+                    <div style={{ ...rowStyle, borderBottom: 'none', fontWeight: 700 }}>
+                      <span>负债和所有者权益总计</span>
+                      <span>{money(round2(view.sheet.liabilityTotal + view.sheet.equityTotal))}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div style={cardStyle}>
+                <Title heading={6} style={{ marginTop: 0 }}>
+                  利润表
+                </Title>
+                <div style={tableHeadStyle}>项目 · 本期 / 本年累计</div>
+                {[
+                  { label: '一、营业收入', current: view.income.revenue, ytd: view.incomeYtd.revenue },
+                  { label: '减：营业成本', current: view.income.cost, ytd: view.incomeYtd.cost },
+                  { label: '　　税金及附加', current: view.income.tax, ytd: view.incomeYtd.tax },
+                  { label: '　　销售费用', current: view.income.selling, ytd: view.incomeYtd.selling },
+                  { label: '　　管理费用', current: view.income.admin, ytd: view.incomeYtd.admin },
+                  { label: '　　财务费用', current: view.income.finance, ytd: view.incomeYtd.finance },
+                  { label: '二、利润总额', current: view.income.profitBeforeTax, ytd: view.incomeYtd.profitBeforeTax },
+                  { label: '减：所得税费用', current: view.income.incomeTax, ytd: view.incomeYtd.incomeTax },
+                ].map((row) => (
+                  <div key={row.label} style={rowStyle}>
+                    <span style={{ color: '#4e5969' }}>{row.label}</span>
+                    <span style={{ display: 'flex', gap: 20, fontVariantNumeric: 'tabular-nums' }}>
+                      <span style={{ minWidth: 92, textAlign: 'right', fontWeight: 600 }}>{money(row.current)}</span>
+                      <span style={{ minWidth: 92, textAlign: 'right', color: '#86909c' }}>{money(row.ytd)}</span>
+                    </span>
+                  </div>
+                ))}
+                <div style={{ ...rowStyle, borderBottom: 'none', fontWeight: 700 }}>
+                  <span>三、净利润</span>
+                  <span style={{ display: 'flex', gap: 20, fontVariantNumeric: 'tabular-nums' }}>
+                    <span style={{ minWidth: 92, textAlign: 'right' }}>{money(view.income.netProfit)}</span>
+                    <span style={{ minWidth: 92, textAlign: 'right', color: '#86909c' }}>
+                      {money(view.incomeYtd.netProfit)}
+                    </span>
+                  </span>
+                </div>
+              </div>
+
+              <div style={cardStyle}>
+                <Title heading={6} style={{ marginTop: 0 }}>
                   最近凭证
                 </Title>
                 {view.recent.length === 0 ? (
@@ -212,6 +303,31 @@ export default function PortalPage() {
     </div>
   );
 }
+
+const PRINT_CSS = `
+@media print {
+  body { background: #fff !important; }
+  .portal-no-print { display: none !important; }
+  .portal-card { box-shadow: none !important; border: 1px solid #e5e6eb; break-inside: avoid; }
+  @page { size: A4; margin: 14mm 12mm; }
+}
+`;
+
+const tableHeadStyle: React.CSSProperties = {
+  fontSize: 12,
+  color: '#86909c',
+  paddingBottom: 6,
+  borderBottom: '1px solid #e5e6eb',
+};
+
+const printButtonStyle: React.CSSProperties = {
+  border: '1px solid var(--color-border-2)',
+  background: '#fff',
+  borderRadius: 4,
+  padding: '6px 14px',
+  cursor: 'pointer',
+  fontSize: 13,
+};
 
 const pageStyle: React.CSSProperties = {
   minHeight: '100vh',
