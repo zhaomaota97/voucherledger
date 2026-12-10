@@ -36,7 +36,7 @@ export function buildAllStatementExports(
     const name = enterprise.name;
 
     // 资产负债表：资产 / 负债 / 权益依次列出
-    const sheet = computeBalanceSheet(view.vouchers, opening);
+    const sheet = computeBalanceSheet(view.vouchers, opening, raw.accounts);
     [...sheet.assets, ...sheet.liabilities, ...sheet.equity].forEach((row) => {
       balanceRows.push([name, row.code, row.name, money(row.ending), money(row.opening)]);
     });
@@ -50,7 +50,7 @@ export function buildAllStatementExports(
     ]);
 
     // 利润表
-    const income = computeIncome(view.vouchers);
+    const income = computeIncome(view.vouchers, raw.accounts);
     income.rows.forEach((row) => {
       incomeRows.push([name, row.code, row.name, money(row.current), money(row.ytd)]);
     });

@@ -43,7 +43,8 @@ export default function ClientsPage() {
       const trial = computeTrialBalance(view.vouchers, opening);
       const openingDebit = trial.reduce((sum, row) => sum + row.openingDebit, 0);
       const openingCredit = trial.reduce((sum, row) => sum + row.openingCredit, 0);
-      const sheet = computeBalanceSheet(view.vouchers, opening);
+      // 每个客户的科目体系可能不同，用各自的科目表；缺省时函数内部回落标准科目
+      const sheet = computeBalanceSheet(view.vouchers, opening, raw.accounts);
       return {
         id: item.id,
         name: item.name,

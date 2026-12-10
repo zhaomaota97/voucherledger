@@ -40,7 +40,7 @@ const sumBy = <T,>(items: T[], pick: (item: T) => number) =>
   items.reduce((total, item) => total + pick(item), 0);
 
 export default function TemplatesPage() {
-  const { enterprise, data } = useEnterprise();
+  const { enterprise, data, accounts } = useEnterprise();
 
   // 按数据里的 templateName 动态汇总，不写死模板清单
   const stats = useMemo<TemplateStat[]>(() => {
@@ -159,26 +159,41 @@ export default function TemplatesPage() {
     },
   ];
 
+  // 示例分录里的科目按当前账套科目表解析，兼容 5xxx / 6xxx 体系
+  const exampleAccount = (pattern: RegExp, category: string, fallback: { code: string; name: string }) => {
+    const hits = accounts.filter((row) => pattern.test(row.name) && row.category === category);
+    if (!hits.length) return fallback;
+    const best = [...hits].sort((left, right) => left.code.length - right.code.length)[0];
+    return { code: best.code, name: best.name };
+  };
+
+  const receivableAccount = exampleAccount(/应收/, 'asset', { code: '1122', name: '应收账款' });
+  const revenueAccount = exampleAccount(/主营|收入/, 'profit', { code: '6001', name: '主营业务收入' });
+  const vatOutputAccount = exampleAccount(/销项/, 'liability', {
+    code: '22210105',
+    name: '应交税费—应交增值税（销项税额）',
+  });
+
   const exampleEntries = [
     {
       key: 'debit',
       side: '借',
-      accountCode: '1122',
-      accountName: '应收账款',
+      accountCode: receivableAccount.code,
+      accountName: receivableAccount.name,
       amountRule: '价税合计（不含税金额 + 税额）',
     },
     {
       key: 'credit-revenue',
       side: '贷',
-      accountCode: '6001',
-      accountName: '主营业务收入',
+      accountCode: revenueAccount.code,
+      accountName: revenueAccount.name,
       amountRule: '不含税金额',
     },
     {
       key: 'credit-tax',
       side: '贷',
-      accountCode: '22210105',
-      accountName: '应交税费—应交增值税（销项税额）',
+      accountCode: vatOutputAccount.code,
+      accountName: vatOutputAccount.name,
       amountRule: '税额',
     },
   ];

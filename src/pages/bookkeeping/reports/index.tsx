@@ -94,8 +94,8 @@ export default function ReportsPage() {
     }
     return {
       ...base,
-      balanceSheet: computeBalanceSheet(vouchers, opening),
-      income: computeIncome(vouchers),
+      balanceSheet: computeBalanceSheet(vouchers, opening, accounts),
+      income: computeIncome(vouchers, accounts),
     };
   }, [vouchers, opening, accounts, usesCustomAccounts]);
 

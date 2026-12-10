@@ -14,6 +14,7 @@ import {
 import { IconCheckCircle, IconClockCircle } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { buildClosingPlan, buildClosingVouchers } from '@/bookkeeping/closing';
+import { computeIncomeByAccounts } from '@/bookkeeping/statements';
 import { computeTrialBalance } from '@/bookkeeping/statements';
 import { openingFromEnding } from '@/bookkeeping/opening';
 import { nextPeriod } from '@/bookkeeping/period';
@@ -81,15 +82,25 @@ export default function ClosingPage() {
   const expenseBy = (prefix: string) =>
     sum(baseEntries.filter((item) => item.accountCode.startsWith(prefix)).map((item) => item.debit - item.credit));
 
-  const outputVat = round2(netBy('22210105'));
-  const inputVat = round2(-netBy('22210101'));
+  // 增值税科目按名称在当前账套里找，避免 5xxx 账套取不到
+  const vatCode = (pattern: RegExp, fallback: string) =>
+    accounts.find((row) => pattern.test(row.name) && row.category === 'liability')?.code || fallback;
+
+  const outputVat = round2(netBy(vatCode(/销项税额/, '22210105')));
+  const inputVat = round2(-netBy(vatCode(/进项税额/, '22210101')));
   const vatPayable = round2(Math.max(outputVat - inputVat, 0));
-  const revenue = round2(netBy('6001'));
-  const operatingCost = round2(expenseBy('6401'));
-  const taxSurcharge = round2(expenseBy('6403'));
-  const sellingExpense = round2(expenseBy('6601'));
-  const adminExpense = round2(expenseBy('6602'));
-  const financeExpense = round2(expenseBy('6603'));
+
+  // 损益金额按科目类别归集，支持任意科目体系（5xxx / 6xxx）
+  const incomePreview = computeIncomeByAccounts(
+    baseEntries.length ? vouchers.filter((voucher) => voucher.source !== 'closing') : vouchers,
+    accounts
+  );
+  const revenue = round2(incomePreview.revenue);
+  const operatingCost = round2(incomePreview.cost);
+  const taxSurcharge = round2(incomePreview.tax);
+  const sellingExpense = round2(incomePreview.selling);
+  const adminExpense = round2(incomePreview.admin);
+  const financeExpense = round2(incomePreview.finance);
   const surcharge = round2(vatPayable * 0.12);
   const costTotal = round2(
     operatingCost + taxSurcharge + sellingExpense + adminExpense + financeExpense + surcharge,
