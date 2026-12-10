@@ -38,6 +38,12 @@ const toPeriod = (value: string) => {
   return `${year}年${Number(month)}月`;
 };
 
+/** 默认启用期间取当前月份，而不是写死某一个月 */
+const defaultStartPeriod = (() => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+})();
+
 export default function NewEnterprisePage() {
   const { addEnterprise } = useEnterprise();
   const history = useHistory();
@@ -102,7 +108,7 @@ export default function NewEnterprisePage() {
               initialValues={{
                 taxpayerType: 'general',
                 standard: '小企业会计准则',
-                period: '2026-11',
+                period: defaultStartPeriod,
               }}
             >
               <Form.Item
