@@ -4,6 +4,8 @@ import { IconDownload } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { downloadCsv } from '@/bookkeeping/export';
 import { checkArticulation } from '@/bookkeeping/articulation';
+import { buildDeliveryPackage } from '@/bookkeeping/delivery';
+import { downloadBinary } from '@/bookkeeping/zip';
 import { buildCashFlow } from '@/bookkeeping/cashflow';
 import {
   aggregateTrialByLevel,
@@ -451,6 +453,22 @@ export default function ReportsPage() {
     [vouchers, opening, accounts]
   );
 
+  /** 一键生成交付给客户的资料包（四张表 + 凭证清单 + 说明） */
+  const exportPackage = () => {
+    try {
+      const pkg = buildDeliveryPackage(enterprise, allData[enterprise.id], accounts);
+      if (!pkg.files.length) {
+        Message.info('没有可导出的数据');
+        return;
+      }
+      downloadBinary(pkg.fileName, pkg.bytes);
+      Message.success('已生成交付包：' + pkg.files.length + ' 个文件');
+    } catch (error) {
+      console.error('[交付包] 生成失败', error);
+      Message.error(error instanceof Error ? error.message : '生成失败');
+    }
+  };
+
   const articulationCard = (
     <Card style={{ marginBottom: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
@@ -460,13 +478,18 @@ export default function ReportsPage() {
             每次出表自动跑一遍，四张表之间要对得上
           </Text>
         </div>
-        <Tag color={articulation.failed ? 'red' : articulation.warned ? 'orange' : 'green'}>
+        <Space>
+          <Button type="primary" icon={<IconDownload />} onClick={exportPackage}>
+            导出交付包
+          </Button>
+          <Tag color={articulation.failed ? 'red' : articulation.warned ? 'orange' : 'green'}>
           {articulation.failed
             ? `${articulation.checks.filter((c) => c.level === 'fail').length} 项不平`
             : articulation.warned
               ? '有提醒项'
               : '全部通过'}
-        </Tag>
+          </Tag>
+        </Space>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {articulation.checks.map((check) => (

@@ -1527,6 +1527,82 @@ function runAll(buildDir) {
   });
   check('同月连续记账不重号', secondManual.number === '记-202610-005', secondManual.number);
 
+  // ---------------- 交付包（ZIP） ----------------
+  section('交付包');
+  const zipMod = load('zip.js');
+  const delivery = load('delivery.js');
+
+  check('CRC32 标准值', zipMod.crc32(new TextEncoder().encode('123456789')) === 0xcbf43926,
+    zipMod.crc32(new TextEncoder().encode('123456789')).toString(16));
+
+  const zipBytes = zipMod.buildZip([
+    { name: 'a.txt', content: 'hello' },
+    { name: '子目录/b.csv', content: 'x,y\r\n1,2' },
+  ]);
+  const readU32 = (offset) =>
+    (zipBytes[offset] | (zipBytes[offset + 1] << 8) | (zipBytes[offset + 2] << 16) | (zipBytes[offset + 3] << 24)) >>> 0;
+  check('ZIP 本地头签名', readU32(0) === 0x04034b50, readU32(0).toString(16));
+  check('ZIP 中央目录结束签名', readU32(zipBytes.length - 22) === 0x06054b50, readU32(zipBytes.length - 22).toString(16));
+  check('ZIP 文件数 = 2', (zipBytes[zipBytes.length - 12] | (zipBytes[zipBytes.length - 11] << 8)) === 2);
+  check('ZIP 内含中文文件名（UTF-8 标志）', (zipBytes[7] & 0x08) === 0x08, String(zipBytes[6]) + '/' + String(zipBytes[7]));
+
+  const deliveryChart = [
+    { code: '1002', name: '银行存款', category: 'asset', direction: 'debit', enabled: true },
+    { code: '5001', name: '主营业务收入', category: 'profit', direction: 'credit', enabled: true },
+    { code: '3103', name: '本年利润', category: 'equity', direction: 'credit', enabled: true },
+  ];
+  const deliveryData = {
+    invoices: [],
+    vouchers: [
+      {
+        id: 'v1',
+        number: '记-202610-001',
+        date: '2026-10-31',
+        summary: '收到货款',
+        status: 'posted',
+        source: 'manual',
+        templateName: '人工',
+        invoiceIds: [],
+        entries: [
+          { id: 'e1', summary: '收到货款', accountCode: '1002', accountName: '银行存款', debit: 10000, credit: 0 },
+          { id: 'e2', summary: '收到货款', accountCode: '5001', accountName: '主营业务收入', debit: 0, credit: 10000 },
+        ],
+        createdAt: '',
+      },
+    ],
+    accounts: deliveryChart,
+    openings: { '2026-10': [] },
+  };
+  const pkg = delivery.buildDeliveryPackage(
+    { id: 'e1', name: '测试客户有限公司', shortName: '测试客户', period: '2026年10月', standard: '小企业会计准则' },
+    deliveryData,
+    deliveryChart
+  );
+
+  check('交付包含 6 个文件', pkg.files.length === 6, String(pkg.files.length));
+  check('交付包文件名含客户与期间',
+    pkg.fileName === '测试客户-2026-10-财务资料.zip', pkg.fileName);
+  check('交付包含四张报表',
+    ['01-资产负债表.csv', '02-利润表.csv', '03-现金流量表.csv', '04-科目余额表.csv'].every((name) =>
+      pkg.files.some((file) => file.name === name)
+    ));
+  check('交付包含凭证清单', pkg.files.some((file) => file.name === '05-凭证清单.csv'));
+  check('交付包含说明文件', pkg.files.some((file) => file.name === '00-说明.txt'));
+
+  const voucherCsv = pkg.files.find((file) => file.name === '05-凭证清单.csv').content;
+  check('凭证清单一行一条分录', voucherCsv.trim().split('\r\n').length === 3, String(voucherCsv.trim().split('\r\n').length));
+  check('凭证清单含来源中文', voucherCsv.includes('口头记账'), voucherCsv.split('\r\n')[1]);
+
+  const readme = pkg.files.find((file) => file.name === '00-说明.txt').content;
+  check('说明含客户名与期间', readme.includes('测试客户有限公司') && readme.includes('2026年10月'));
+  check('说明含勾稽自检结论', readme.includes('勾稽自检'), readme.split('\r\n').slice(-6).join(' | '));
+  check('交付包 ZIP 可解析', (() => {
+    const endOffset = pkg.bytes.length - 22;
+    const sig = (pkg.bytes[endOffset] | (pkg.bytes[endOffset + 1] << 8) | (pkg.bytes[endOffset + 2] << 16) | (pkg.bytes[endOffset + 3] << 24)) >>> 0;
+    const count = pkg.bytes[endOffset + 10] | (pkg.bytes[endOffset + 11] << 8);
+    return sig === 0x06054b50 && count === 6;
+  })());
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');
