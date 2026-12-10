@@ -1603,6 +1603,38 @@ function runAll(buildDir) {
     return sig === 0x06054b50 && count === 6;
   })());
 
+  // ---------------- 客户看账期间选择 ----------------
+  section('看账期间选择');
+  const portalMod = load('portal.js');
+  const portalEnterprise = { id: 'e1', name: '测试客户', period: '2026年11月', standard: '小企业会计准则' };
+  const portalData = {
+    invoices: [],
+    vouchers: [
+      { id: 'v1', number: '记-202601-001', date: '2026-01-31', summary: '', status: 'posted', source: 'manual', templateName: '', invoiceIds: [], entries: [], createdAt: '' },
+      { id: 'v2', number: '记-202603-001', date: '2026-03-31', summary: '', status: 'posted', source: 'manual', templateName: '', invoiceIds: [], entries: [], createdAt: '' },
+      { id: 'v3', number: '记-202611-001', date: '2026-11-30', summary: '', status: 'posted', source: 'manual', templateName: '', invoiceIds: [], entries: [], createdAt: '' },
+      { id: 'v4', number: '记-202612-001', date: '2026-12-31', summary: '', status: 'posted', source: 'manual', templateName: '', invoiceIds: [], entries: [], createdAt: '' },
+    ],
+    accounts: [],
+    openings: { '2026-02': [] },
+  };
+  const portalPeriods = portalMod.listPortalPeriods(portalEnterprise, portalData);
+  check('看账期间降序排列', portalPeriods[0] === '2026-11', portalPeriods.join(','));
+  check('看账期间含期初月份', portalPeriods.includes('2026-02'), portalPeriods.join(','));
+  check('看账期间排除未来月份', !portalPeriods.includes('2026-12'), portalPeriods.join(','));
+
+  check('请求有效期间直接使用',
+    portalMod.resolvePortalPeriod(portalPeriods, '2026-11', '2026-03').periodKey === '2026-03');
+  check('未请求时用最近月份',
+    portalMod.resolvePortalPeriod(portalPeriods, '2026-11', '').periodKey === '2026-11');
+  const futureRequest = portalMod.resolvePortalPeriod(portalPeriods, '2026-11', '2026-12');
+  check('请求未来月份回落到最近月份并标记', futureRequest.periodKey === '2026-11' && futureRequest.fallback);
+  const badRequest = portalMod.resolvePortalPeriod(portalPeriods, '2026-11', '乱七八糟');
+  check('非法期间格式回落并标记', badRequest.periodKey === '2026-11' && badRequest.fallback);
+  check('无数据账套至少给出当前期间',
+    portalMod.listPortalPeriods(portalEnterprise, undefined).join(',') === '2026-11');
+  check('期间标签格式', portalMod.periodLabelOf('2026-03') === '2026年3月', portalMod.periodLabelOf('2026-03'));
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

@@ -10,6 +10,7 @@ import {
 import { formatMoney } from '@/bookkeeping/utils';
 import { parsePeriod, slicePeriod } from '@/bookkeeping/period';
 import { describeExpiry, isShareLinkValid, readPortalParams } from '@/bookkeeping/shareLink';
+import { listPortalPeriods, periodLabelOf, resolvePortalPeriod } from '@/bookkeeping/portal';
 import BRAND from '@/branding';
 
 const { Title, Text } = Typography;
@@ -24,19 +25,23 @@ const round2 = (value: number) => Math.round(value * 100) / 100;
  */
 export default function PortalPage() {
   const { enterpriseId, token } = readPortalParams(window.location.search);
-  const { enterprises, allData, accounts, opening, enterprise } = useEnterprise();
+  const { enterprises, allData, accounts, enterprise } = useEnterprise();
 
   const target = enterprises.find((item) => item.id === enterpriseId) || enterprise;
   const raw = allData[target.id];
+  const currentKey = parsePeriod(target.period).key;
+  const availablePeriods = listPortalPeriods(target, raw);
+  const requestedPeriod = new URLSearchParams(window.location.search).get('p') || '';
+  const { periodKey, fallback } = resolvePortalPeriod(availablePeriods, currentKey, requestedPeriod);
   const shareValid = isShareLinkValid(raw?.share);
   const tokenValid = shareValid && raw?.share?.token === token;
-  // 只呈现客户当前期间的数据，跨期混算会失真
-  const data = raw ? slicePeriod(raw, parsePeriod(target.period).key) : undefined;
+  // 只呈现选中期间的数据，跨期混算会失真
+  const data = raw ? slicePeriod(raw, periodKey) : undefined;
+  const opening = raw?.openings?.[periodKey] ?? [];
   const vouchers = data?.vouchers || [];
 
   const view = useMemo(() => {
     if (!data) return null;
-    const periodKey = parsePeriod(target.period).key;
     const year = periodKey.slice(0, 4);
     // 本年累计：同一年度、不晚于当前期间的凭证
     const ytdVouchers = (raw?.vouchers || []).filter((voucher) => {
@@ -65,7 +70,7 @@ export default function PortalPage() {
         .sort((left, right) => right.date.localeCompare(left.date) || right.number.localeCompare(left.number))
         .slice(0, 8),
     };
-  }, [data, raw, vouchers, opening, accounts, target.period]);
+  }, [data, raw, vouchers, opening, accounts, periodKey]);
 
   // 链接里没带账套、且本机有多个客户时，给一个简单选择
   if (!enterprises.length) {
@@ -130,7 +135,7 @@ export default function PortalPage() {
                 {target.name}
               </Title>
               <Text type="secondary">
-                {target.period} · {target.standard} · 数据由您的会计维护，此页面只读
+                {periodLabelOf(periodKey)} · {target.standard} · 数据由您的会计维护，此页面只读
               </Text>
             </div>
             {view && (
@@ -151,6 +156,42 @@ export default function PortalPage() {
             )}
           </div>
         </div>
+
+
+        {availablePeriods.length > 1 && (
+          <div style={cardStyle}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <Text bold>查看其他月份</Text>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                共 {availablePeriods.length} 个月
+              </Text>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {availablePeriods.map((key) => (
+                <a
+                  key={key}
+                  href={buildPeriodHref(key)}
+                  style={{
+                    padding: '4px 12px',
+                    borderRadius: 4,
+                    border: '1px solid ' + (key === periodKey ? '#165dff' : '#e5e6eb'),
+                    background: key === periodKey ? '#165dff' : '#fff',
+                    color: key === periodKey ? '#fff' : '#4e5969',
+                    fontSize: 13,
+                    textDecoration: 'none',
+                  }}
+                >
+                  {periodLabelOf(key)}
+                </a>
+              ))}
+            </div>
+            {fallback && (
+              <Text type="secondary" style={{ fontSize: 12, marginTop: 8, display: 'block' }}>
+                您要查看的月份暂不可用，已显示最近月份。
+              </Text>
+            )}
+          </div>
+        )}
 
         {!view ? (
           <div style={cardStyle}>
@@ -303,6 +344,19 @@ export default function PortalPage() {
     </div>
   );
 }
+
+/** 同一令牌下的其他期间链接：只换 p 参数，令牌不变 */
+const buildPeriodHref = (key: string) => {
+  const params = readPortalParams(window.location.search);
+  return (
+    '/portal?e=' +
+    encodeURIComponent(params.enterpriseId) +
+    '&t=' +
+    encodeURIComponent(params.token) +
+    '&p=' +
+    encodeURIComponent(key)
+  );
+};
 
 const PRINT_CSS = `
 @media print {
