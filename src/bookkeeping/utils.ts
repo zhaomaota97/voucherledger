@@ -404,3 +404,86 @@ export function createCustomVoucher(
     createdAt: new Date().toISOString(),
   };
 }
+
+
+// ---------------------------------------------------------------------------
+// 凭证修改与删除
+// ---------------------------------------------------------------------------
+
+/**
+ * 在原有凭证上改摘要、日期与分录。
+ *
+ * 保留凭证号、来源、模板名、关联发票与附件——会计改的是内容，不是身份。
+ * 凭证号不重排，避免打乱已打印/已交付的编号。
+ */
+export function applyVoucherEdit(
+  voucher: Voucher,
+  input: { date: string; summary: string; lines: CustomLine[] },
+  accounts?: AccountRow[]
+): Voucher {
+  const errors = validateCustomLines(input.lines);
+  if (errors.length) throw new Error(errors[0]);
+
+  const nameOf = (code: string) => {
+    const hit = (accounts || []).find((account) => account.code === code);
+    return hit ? hit.name : code;
+  };
+
+  const entries = input.lines
+    .filter((line) => line.accountCode && (Math.abs(line.debit) > 0.0001 || Math.abs(line.credit) > 0.0001))
+    .map((line, index) =>
+      entry(
+        voucher.id + '-e' + (index + 1),
+        line.summary || input.summary || voucher.summary,
+        line.accountCode,
+        nameOf(line.accountCode),
+        Math.round(Math.abs(line.debit) * 100) / 100,
+        Math.round(Math.abs(line.credit) * 100) / 100
+      )
+    );
+
+  return {
+    ...voucher,
+    date: input.date,
+    summary: input.summary || voucher.summary,
+    entries,
+  };
+}
+
+/** 凭证能否修改：结转凭证与已锁定期间都不允许 */
+export function canEditVoucher(voucher: Voucher, locked: boolean): { ok: boolean; reason: string } {
+  if (voucher.source === 'closing') {
+    return { ok: false, reason: '期末结转凭证由系统生成，请用「反结账」撤销整期结转' };
+  }
+  if (locked) return { ok: false, reason: '本期已结账锁定，请先反结账' };
+  return { ok: true, reason: '' };
+}
+
+/**
+ * 删除凭证并解除发票关联。
+ *
+ * 发票生成的凭证被删除后，发票要退回「待生成」，否则这张票会永远挂在
+ * 一张不存在的凭证上。
+ */
+export function removeVoucher(
+  vouchers: Voucher[],
+  invoices: Invoice[],
+  voucherId: string
+): { vouchers: Voucher[]; invoices: Invoice[]; releasedInvoices: number } {
+  const target = vouchers.find((voucher) => voucher.id === voucherId);
+  if (!target) return { vouchers, invoices, releasedInvoices: 0 };
+
+  const ids = new Set(target.invoiceIds);
+  let released = 0;
+  const nextInvoices = invoices.map((invoice) => {
+    if (!ids.has(invoice.id)) return invoice;
+    released += 1;
+    return { ...invoice, status: 'pending' as const, voucherId: undefined };
+  });
+
+  return {
+    vouchers: vouchers.filter((voucher) => voucher.id !== voucherId),
+    invoices: nextInvoices,
+    releasedInvoices: released,
+  };
+}

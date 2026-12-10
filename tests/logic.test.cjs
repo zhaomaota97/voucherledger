@@ -1771,6 +1771,82 @@ function runAll(buildDir) {
   }
   check('不平的分录直接抛错不生成凭证', thrown.length > 0, thrown);
 
+  // ---------------- 凭证修改与删除 ----------------
+  section('凭证修改与删除');
+  const editAccounts = [
+    { code: '1002', name: '银行存款', category: 'asset', direction: 'debit', enabled: true },
+    { code: '5602', name: '管理费用', category: 'profit', direction: 'debit', enabled: true },
+  ];
+  const editableVoucher = {
+    id: 'v-edit-1',
+    number: '记-202611-001',
+    date: '2026-11-30',
+    summary: '原摘要',
+    status: 'posted',
+    source: 'manual',
+    templateName: '手工分录',
+    invoiceIds: ['inv-1', 'inv-2'],
+    entries: [
+      { id: 'e1', summary: '原摘要', accountCode: '5602', accountName: '管理费用', debit: 100, credit: 0 },
+      { id: 'e2', summary: '原摘要', accountCode: '1002', accountName: '银行存款', debit: 0, credit: 100 },
+    ],
+    createdAt: '',
+  };
+
+  const edited = utils.applyVoucherEdit(
+    editableVoucher,
+    {
+      date: '2026-11-25',
+      summary: '改后摘要',
+      lines: [
+        { accountCode: '5602', debit: 200, credit: 0 },
+        { accountCode: '1002', debit: 0, credit: 200 },
+      ],
+    },
+    editAccounts
+  );
+  check('改凭证保留原凭证号', edited.number === '记-202611-001', edited.number);
+  check('改凭证更新日期与摘要', edited.date === '2026-11-25' && edited.summary === '改后摘要');
+  check('改凭证更新金额', edited.entries[0].debit === 200 && edited.entries[1].credit === 200);
+  check('改凭证保留来源与关联发票',
+    edited.source === editableVoucher.source && edited.invoiceIds.length === 2);
+  check('改凭证科目名取自科目表', edited.entries[0].accountName === '管理费用');
+
+  let editThrown = '';
+  try {
+    utils.applyVoucherEdit(editableVoucher, {
+      date: '2026-11-30',
+      summary: '不平',
+      lines: [
+        { accountCode: '5602', debit: 100, credit: 0 },
+        { accountCode: '1002', debit: 0, credit: 90 },
+      ],
+    }, editAccounts);
+  } catch (error) {
+    editThrown = error.message;
+  }
+  check('借贷不平的修改被拒绝', editThrown.includes('借贷不平'), editThrown);
+
+  check('普通凭证未锁定可编辑', utils.canEditVoucher(editableVoucher, false).ok);
+  check('已锁定期间不可编辑', !utils.canEditVoucher(editableVoucher, true).ok);
+  check('结转凭证不可直接编辑',
+    !utils.canEditVoucher({ ...editableVoucher, source: 'closing' }, false).ok);
+
+  const editInvoices = [
+    { id: 'inv-1', status: 'generated', voucherId: 'v-edit-1' },
+    { id: 'inv-2', status: 'generated', voucherId: 'v-edit-1' },
+    { id: 'inv-3', status: 'pending' },
+  ];
+  const removed = utils.removeVoucher([editableVoucher], editInvoices, 'v-edit-1');
+  check('删除凭证后凭证数减少', removed.vouchers.length === 0, String(removed.vouchers.length));
+  check('关联发票退回待生成', removed.releasedInvoices === 2, String(removed.releasedInvoices));
+  check('发票状态回到 pending',
+    removed.invoices.filter((invoice) => invoice.status === 'pending').length === 3);
+  check('无关发票不受影响', removed.invoices.find((invoice) => invoice.id === 'inv-3').status === 'pending');
+
+  const missingDelete = utils.removeVoucher([editableVoucher], editInvoices, 'not-exist');
+  check('删除不存在的凭证不报错', missingDelete.vouchers.length === 1 && missingDelete.releasedInvoices === 0);
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

@@ -47,6 +47,9 @@ import { parseInvoiceFile } from '@/bookkeeping/importInvoices';
 import type { Invoice, Voucher, VoucherAttachment, VoucherEntry } from '@/bookkeeping/types';
 import type { Cell } from '@/bookkeeping/invoiceRows';
 import {
+  applyVoucherEdit,
+  canEditVoucher,
+  removeVoucher,
   createCustomVoucher,
   createManualVoucher,
   validateCustomLines,
@@ -145,6 +148,13 @@ export default function LedgerPage() {
   const [manualDate, setManualDate] = useState(periodEndOfDate());
   /** 记账模式：快速业务 or 自定义分录 */
   const [manualMode, setManualMode] = useState<'quick' | 'custom'>('quick');
+  /** 正在编辑的凭证 */
+  const [editingVoucher, setEditingVoucher] = useState<Voucher | null>(null);
+  const [editForm, setEditForm] = useState<{ date: string; summary: string; lines: Array<{ accountCode: string; debit?: number; credit?: number }> }>({
+    date: '',
+    summary: '',
+    lines: [],
+  });
   /** 自定义分录行 */
   const [customLines, setCustomLines] = useState<Array<{ accountCode: string; debit?: number; credit?: number; summary?: string }>>([
     { accountCode: '', debit: undefined, credit: undefined, summary: '' },
@@ -285,6 +295,81 @@ export default function LedgerPage() {
   };
 
   /** 当前期间月末，作为口头记账的默认日期 */
+  /** 打开凭证编辑 */
+  const openEditVoucher = (voucher: Voucher) => {
+    const check = canEditVoucher(voucher, locked);
+    if (!check.ok) {
+      Message.warning(check.reason);
+      return;
+    }
+    setEditingVoucher(voucher);
+    setEditForm({
+      date: voucher.date,
+      summary: voucher.summary,
+      lines: voucher.entries.map((line) => ({
+        accountCode: line.accountCode,
+        debit: line.debit || undefined,
+        credit: line.credit || undefined,
+      })),
+    });
+  };
+
+  /** 保存凭证修改 */
+  const saveEditedVoucher = () => {
+    if (!editingVoucher) return;
+    try {
+      const next = applyVoucherEdit(
+        editingVoucher,
+        {
+          date: editForm.date,
+          summary: editForm.summary,
+          lines: editForm.lines.map((line) => ({
+            accountCode: line.accountCode,
+            debit: line.debit || 0,
+            credit: line.credit || 0,
+          })),
+        },
+        accounts
+      );
+      updateData((current) => ({
+        ...current,
+        vouchers: current.vouchers.map((voucher) => (voucher.id === next.id ? next : voucher)),
+      }));
+      log('修改凭证', editingVoucher.number + ' · ' + (editForm.summary || editingVoucher.summary));
+      Message.success('已保存 ' + editingVoucher.number + ' 的修改');
+      setEditingVoucher(null);
+    } catch (error) {
+      Message.error(error instanceof Error ? error.message : '保存失败');
+    }
+  };
+
+  /** 删除凭证（发票会退回待生成） */
+  const deleteVoucher = (voucher: Voucher) => {
+    const check = canEditVoucher(voucher, locked);
+    if (!check.ok) {
+      Message.warning(check.reason);
+      return;
+    }
+    Modal.confirm({
+      title: '删除这张凭证？',
+      content:
+        voucher.invoiceIds.length > 0
+          ? '凭证 ' + voucher.number + ' 关联了 ' + voucher.invoiceIds.length + ' 张发票，删除后发票会退回「待生成」。'
+          : '凭证 ' + voucher.number + ' 将被删除，此操作不可撤销（系统已自动备份）。',
+      okText: '确认删除',
+      cancelText: '取消',
+      okButtonProps: { status: 'danger' },
+      onOk: () => {
+        updateData((current) => {
+          const result = removeVoucher(current.vouchers, current.invoices, voucher.id);
+          return { ...current, vouchers: result.vouchers, invoices: result.invoices };
+        });
+        log('删除凭证', voucher.number + ' · ' + voucher.summary);
+        Message.success('已删除凭证 ' + voucher.number);
+      },
+    });
+  };
+
   const openManual = () => {
     setManualType('salary');
     setManualAmount(undefined);
@@ -422,6 +507,24 @@ export default function LedgerPage() {
           >
             {count ? `${count} 张` : '添加'}
           </Button>
+        );
+      },
+    },
+    {
+      title: '操作',
+      width: 150,
+      fixed: 'right' as const,
+      render: (_: unknown, voucher: Voucher) => {
+        const check = canEditVoucher(voucher, locked);
+        return (
+          <Space size={2}>
+            <Button size="mini" type="text" onClick={() => openEditVoucher(voucher)} disabled={!check.ok}>
+              查看/改
+            </Button>
+            <Button size="mini" type="text" status="danger" onClick={() => deleteVoucher(voucher)} disabled={!check.ok}>
+              删除
+            </Button>
+          </Space>
         );
       },
     },
@@ -672,6 +775,134 @@ export default function LedgerPage() {
           }}
         />
       </Card>
+
+
+      <Modal
+        visible={Boolean(editingVoucher)}
+        title={editingVoucher ? `修改凭证 ${editingVoucher.number}` : '修改凭证'}
+        onCancel={() => setEditingVoucher(null)}
+        onOk={saveEditedVoucher}
+        okText="保存修改"
+        cancelText="取消"
+        style={{ width: 720 }}
+      >
+        {editingVoucher && (
+          <Form layout="vertical">
+            <div style={{ display: 'flex', gap: 12 }}>
+              <Form.Item label="凭证日期" style={{ flex: 1 }} required>
+                <DatePicker
+                  value={editForm.date}
+                  onChange={(value) => setEditForm({ ...editForm, date: value })}
+                  style={{ width: '100%' }}
+                />
+              </Form.Item>
+              <Form.Item label="摘要" style={{ flex: 2 }}>
+                <Input
+                  value={editForm.summary}
+                  onChange={(value) => setEditForm({ ...editForm, summary: value })}
+                  maxLength={60}
+                />
+              </Form.Item>
+            </div>
+
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              凭证号 {editingVoucher.number} 不变；改的是日期、摘要与分录金额。
+            </Text>
+
+            <div style={{ marginTop: 10 }}>
+              {editForm.lines.map((line, index) => (
+                <div key={index} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
+                  <Select
+                    showSearch
+                    style={{ flex: 1 }}
+                    placeholder="选择科目"
+                    value={line.accountCode || undefined}
+                    onChange={(value) => {
+                      const lines = [...editForm.lines];
+                      lines[index] = { ...lines[index], accountCode: String(value ?? '') };
+                      setEditForm({ ...editForm, lines });
+                    }}
+                    filterOption={(input, option) =>
+                      String(option?.props?.children ?? '').toLowerCase().includes(input.toLowerCase())
+                    }
+                  >
+                    {accounts.map((account) => (
+                      <Select.Option key={account.code} value={account.code}>
+                        {account.code} {account.name}
+                      </Select.Option>
+                    ))}
+                  </Select>
+                  <InputNumber
+                    style={{ width: 140 }}
+                    placeholder="借方"
+                    precision={2}
+                    min={0}
+                    value={line.debit}
+                    onChange={(value) => {
+                      const lines = [...editForm.lines];
+                      lines[index] = { ...lines[index], debit: value, credit: undefined };
+                      setEditForm({ ...editForm, lines });
+                    }}
+                  />
+                  <InputNumber
+                    style={{ width: 140 }}
+                    placeholder="贷方"
+                    precision={2}
+                    min={0}
+                    value={line.credit}
+                    onChange={(value) => {
+                      const lines = [...editForm.lines];
+                      lines[index] = { ...lines[index], credit: value, debit: undefined };
+                      setEditForm({ ...editForm, lines });
+                    }}
+                  />
+                  <Button
+                    size="mini"
+                    status="danger"
+                    disabled={editForm.lines.length <= 2}
+                    onClick={() =>
+                      setEditForm({ ...editForm, lines: editForm.lines.filter((_, i) => i !== index) })
+                    }
+                  >
+                    删
+                  </Button>
+                </div>
+              ))}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Button
+                  size="mini"
+                  icon={<IconPlus />}
+                  onClick={() =>
+                    setEditForm({
+                      ...editForm,
+                      lines: [...editForm.lines, { accountCode: '', debit: undefined, credit: undefined }],
+                    })
+                  }
+                >
+                  加一行
+                </Button>
+                {(() => {
+                  const debit =
+                    Math.round(editForm.lines.reduce((sum, line) => sum + (line.debit || 0), 0) * 100) / 100;
+                  const credit =
+                    Math.round(editForm.lines.reduce((sum, line) => sum + (line.credit || 0), 0) * 100) / 100;
+                  const diff = Math.round((debit - credit) * 100) / 100;
+                  return (
+                    <Text style={{ fontSize: 12 }}>
+                      借方 {formatMoney(debit)} / 贷方 {formatMoney(credit)}
+                      {Math.abs(diff) < 0.005 ? (
+                        <Tag color="green" style={{ marginLeft: 8 }}>平</Tag>
+                      ) : (
+                        <Tag color="red" style={{ marginLeft: 8 }}>差 {formatMoney(diff)}</Tag>
+                      )}
+                    </Text>
+                  );
+                })()}
+              </div>
+            </div>
+          </Form>
+        )}
+      </Modal>
 
       <Modal
         title="口头记账"
