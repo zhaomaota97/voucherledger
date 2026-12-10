@@ -409,8 +409,7 @@ export function buildMigrationPlan(input: {
   voucherRows?: Cell[][];
   accountRows?: Cell[][];
   openingRows?: Cell[][];
-}): MigrationPlan {
-  const issues: string[] = [];
+}): MigrationPlan {  const issues: string[] = [];
   let voucherResult: VoucherImportResult | null = null;
   let accounts: AccountRow[] = [];
   let opening: OpeningRow[] = [];
@@ -466,6 +465,97 @@ export function buildMigrationPlan(input: {
     openingBalanced,
     accountsDerived,
     hasOpening,
+    issues,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 追加凭证到现有账套（不新建账套）
+// ---------------------------------------------------------------------------
+
+export interface VoucherAppendPlan {
+  /** 可以新增的凭证（已去重） */
+  fresh: Voucher[];
+  /** 重复（凭证号已存在）被跳过的张数 */
+  duplicates: number;
+  /** 涉及期间 */
+  periods: string[];
+  /** 分录条数 */
+  lines: number;
+  /** 借贷不平的凭证号 */
+  unbalanced: string[];
+  /** 凭证用到、但科目表里没有的科目 */
+  missingAccounts: AccountRow[];
+  /** 没有读到任何有效凭证 */
+  empty: boolean;
+  issues: string[];
+}
+
+/**
+ * 把 Excel 里的凭证追加到当前账套。
+ *
+ * - 用「凭证号」判重，重复的忽略；
+ * - 科目表里缺失的科目自动按编码推断类别，交给调用方决定是否补进科目表；
+ * - 借贷不平的凭证单独报出来，由界面阻止导入。
+ */
+export function buildVoucherAppendPlan(
+  rows: Cell[][],
+  existing: { vouchers: Voucher[]; accounts: AccountRow[] }
+): VoucherAppendPlan {
+  const parsed = parseKingdeeVouchers(rows);
+  const issues: string[] = [];
+
+  const knownNumbers = new Set(existing.vouchers.map((voucher) => voucher.number));
+  const fresh: Voucher[] = [];
+  let duplicates = 0;
+
+  parsed.vouchers.forEach((voucher) => {
+    if (knownNumbers.has(voucher.number)) {
+      duplicates += 1;
+      return;
+    }
+    fresh.push(voucher);
+  });
+
+  // 已存在的科目编码
+  const knownCodes = new Set(existing.accounts.map((account) => account.code));
+  const missing = new Map<string, AccountRow>();
+  fresh.forEach((voucher) => {
+    voucher.entries.forEach((entry) => {
+      if (knownCodes.has(entry.accountCode) || missing.has(entry.accountCode)) return;
+      const inferred = inferCategoryByCode(entry.accountCode);
+      missing.set(entry.accountCode, {
+        code: entry.accountCode,
+        name: entry.accountName || entry.accountCode,
+        category: inferred.category,
+        direction: inferred.direction,
+        enabled: true,
+        level: levelOf(entry.accountCode),
+        parent: parentOf(entry.accountCode),
+      });
+    });
+  });
+
+  if (parsed.unbalanced.length) {
+    issues.push(`${parsed.unbalanced.length} 张凭证借贷不平：${parsed.unbalanced.slice(0, 5).join('、')}`);
+  }
+  if (duplicates) {
+    issues.push(`${duplicates} 张凭证号已存在，将跳过`);
+  }
+  if (missing.size) {
+    issues.push(`${missing.size} 个科目不在科目表中，导入时会自动补入`);
+  }
+
+  const periods = Array.from(new Set(fresh.map((voucher) => voucher.date.slice(0, 7)).filter(Boolean))).sort();
+
+  return {
+    fresh,
+    duplicates,
+    periods,
+    lines: fresh.reduce((sum, voucher) => sum + voucher.entries.length, 0),
+    unbalanced: parsed.unbalanced,
+    missingAccounts: Array.from(missing.values()).sort((left, right) => left.code.localeCompare(right.code)),
+    empty: fresh.length === 0,
     issues,
   };
 }

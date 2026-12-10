@@ -110,6 +110,8 @@ interface EnterpriseContextValue {
   usesCustomAccounts: boolean;
   /** 保存科目表 */
   setAccounts: (rows: AccountRow[]) => void;
+  /** 直接向当前账套追加凭证（可跨期间，绕过当前期间切片） */
+  appendVouchers: (vouchers: Voucher[]) => void;
   /** 新建客户（建账） */
   addEnterprise: (input: NewEnterpriseInput) => Enterprise;
   /** 导入外部账套：一次性创建客户并写入凭证、科目表、期初 */
@@ -353,6 +355,13 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
       accounts: rawData.accounts ?? defaultAccounts(),
       /** 是否使用自定义科目表（如从外部财务软件导入的账套）——报表需按科目类别驱动 */
       usesCustomAccounts: Boolean(rawData.accounts && rawData.accounts.length),
+      appendVouchers: (vouchers: Voucher[]) => {
+        if (!vouchers.length) return;
+        setDataByEnterprise((current) => {
+          const raw = current[enterprise.id] ?? emptyData();
+          return { ...current, [enterprise.id]: { ...raw, vouchers: [...vouchers, ...raw.vouchers] } };
+        });
+      },
       setAccounts: (rows: AccountRow[]) => {
         setDataByEnterprise((current) => {
           const raw = current[enterprise.id] ?? emptyData();

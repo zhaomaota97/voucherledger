@@ -631,6 +631,44 @@ function runAll(buildDir) {
   check('附件总量统计', att.totalAttachmentBytes(budgetVouchers) === 3500, String(att.totalAttachmentBytes(budgetVouchers)));
   check('无附件凭证不报错', att.totalAttachmentBytes([{}]) === 0);
 
+  // 追加凭证到现有账套
+  const existingScope = {
+    vouchers: [voucher('记-K-001', 'manual', [entry('1002', '银行存款', 100, 0), entry('1001', '库存现金', 0, 100)])],
+    accounts: [{ code: '1002', name: '银行存款', category: 'asset', direction: 'debit', enabled: true }],
+  };
+  const appendRows = [
+    ['日期', '凭证号', '摘要', '科目代码', '科目名称', '借方金额', '贷方金额'],
+    ['2026-10-05', '1', '收到货款', '1002', '银行存款', '500', ''],
+    ['2026-10-05', '1', '收到货款', '1122', '应收账款', '', '500'],
+    ['2026-10-06', '2', '付服务费', '6602', '管理费用', '300', ''],
+    ['2026-10-06', '2', '付服务费', '1002', '银行存款', '', '300'],
+  ];
+  const appendPlan = migrate.buildVoucherAppendPlan(appendRows, existingScope);
+  check('追加：新增 2 张', appendPlan.fresh.length === 2, String(appendPlan.fresh.length));
+  check('追加：分录 4 条', appendPlan.lines === 4, String(appendPlan.lines));
+  check('追加：识别期间', appendPlan.periods.join(',') === '2026-10', appendPlan.periods.join(','));
+  check('追加：缺失科目被找出（1122/6602）', appendPlan.missingAccounts.length === 2,
+    appendPlan.missingAccounts.map((a) => a.code).join(','));
+  check('追加：缺失科目带类别推断',
+    appendPlan.missingAccounts.find((a) => a.code === '1122').category === 'asset' &&
+      appendPlan.missingAccounts.find((a) => a.code === '6602').category === 'profit');
+  check('追加：不存在的科目不算缺失（1002）', !appendPlan.missingAccounts.some((a) => a.code === '1002'));
+
+  // 重复凭证号应被跳过（凭证号会被规范成「记-202610-001」这种格式）
+  const dupScope = {
+    vouchers: [voucher('记-202610-001', 'manual', [entry('1002', '银行存款', 100, 0), entry('1001', '库存现金', 0, 100)])],
+    accounts: existingScope.accounts,
+  };
+  const dupPlan = migrate.buildVoucherAppendPlan(
+    [
+      ['日期', '凭证字', '凭证号', '摘要', '科目代码', '借方金额', '贷方金额'],
+      ['2026-10-30', '记', '1', '重复', '1002', '100', ''],
+      ['2026-10-30', '记', '1', '重复', '1001', '', '100'],
+    ],
+    dupScope
+  );
+  check('追加：重复凭证被跳过', dupPlan.empty && dupPlan.duplicates === 1, `${dupPlan.duplicates}`);
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

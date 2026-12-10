@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   Button,
   Card,
   DatePicker,
@@ -38,9 +39,12 @@ import {
 } from '@/bookkeeping/attachments';
 import { ImportPreviewModal } from '@/components/ImportPreview';
 import { buildImportPlan, commitImportPlan, type ImportPlan } from '@/bookkeeping/importPlan';
+import { buildVoucherAppendPlan, type VoucherAppendPlan } from '@/bookkeeping/kingdeeImport';
+import { readTableFile } from '@/bookkeeping/readTable';
 import { buildVoucherEntriesCsv, downloadCsv } from '@/bookkeeping/export';
 import { parseInvoiceFile } from '@/bookkeeping/importInvoices';
 import type { Invoice, Voucher, VoucherAttachment, VoucherEntry } from '@/bookkeeping/types';
+import type { Cell } from '@/bookkeeping/invoiceRows';
 import {
   createManualVoucher,
   formatDate,
@@ -102,10 +106,12 @@ const entryTotal = (voucher: Voucher) =>
   );
 
 export default function LedgerPage() {
-  const { enterprise, data, updateData, locked, log } = useEnterprise();
+  const { enterprise, data, updateData, locked, log, accounts, setAccounts, allData, appendVouchers } = useEnterprise();
   const [importing, setImporting] = useState(false);
   const [printing, setPrinting] = useState<Voucher | null>(null);
   const [attaching, setAttaching] = useState<string | null>(null);
+  const [appendPlan, setAppendPlan] = useState<VoucherAppendPlan | null>(null);
+  const appendRef = useRef<HTMLInputElement>(null);
   const attachRef = useRef<HTMLInputElement>(null);
   const [batchPrinting, setBatchPrinting] = useState(false);
   const [plan, setPlan] = useState<ImportPlan | null>(null);
@@ -208,6 +214,50 @@ export default function LedgerPage() {
           : voucher
       ),
     }));
+  };
+  /** 选择 Excel 凭证文件 → 先算计划（去重、缺科目、不平校验） */
+  const pickVoucherFile = async (files: FileList | null) => {
+    if (!files || !files.length) return;
+    try {
+      const rows: Cell[][] = [];
+      for (const file of Array.from(files)) {
+        const table = await readTableFile(file);
+        if (rows.length) rows.push(...table.slice(1));
+        else rows.push(...table);
+      }
+      // 判重要用整个账套的凭证（当前 data 只是当前期间的切片）
+      const allVouchers = (allData[enterprise.id] || { vouchers: [] }).vouchers;
+      const next = buildVoucherAppendPlan(rows, { vouchers: allVouchers, accounts });
+      if (next.empty) {
+        Message.info(`没有可新增的凭证（${next.duplicates} 张已存在）`);
+        return;
+      }
+      setAppendPlan(next);
+    } catch (error) {
+      console.error('[导入凭证] 解析失败', error);
+      Message.error(error instanceof Error ? error.message : '解析失败，请检查文件格式');
+    }
+  };
+
+  /** 确认导入：补科目 + 追加凭证 */
+  const confirmAppend = () => {
+    if (!appendPlan) return;
+    if (appendPlan.unbalanced.length) {
+      Message.error('存在借贷不平的凭证，请先修正源文件');
+      return;
+    }
+    if (appendPlan.missingAccounts.length) {
+      setAccounts([...accounts, ...appendPlan.missingAccounts]);
+    }
+    appendVouchers(appendPlan.fresh);
+    log(
+      '导入凭证',
+      `${appendPlan.fresh.length} 张凭证、${appendPlan.lines} 条分录${
+        appendPlan.missingAccounts.length ? `，补入 ${appendPlan.missingAccounts.length} 个科目` : ''
+      }`
+    );
+    Message.success(`已导入 ${appendPlan.fresh.length} 张凭证`);
+    setAppendPlan(null);
   };
   const confirmImport = () => {
     if (!plan) return;
@@ -344,6 +394,7 @@ export default function LedgerPage() {
           <Space>
             <input
               ref={fileRef}
+              data-role="invoice-import"
               type="file"
               accept=".xlsx,.csv"
               style={{ display: 'none' }}
@@ -381,6 +432,21 @@ export default function LedgerPage() {
             </Button>
             <Button icon={<IconPlus />} onClick={openManual} disabled={locked}>
               口头记账
+            </Button>
+            <input
+              ref={appendRef}
+              data-role="voucher-import"
+              type="file"
+              accept=".xlsx,.csv"
+              multiple
+              style={{ display: 'none' }}
+              onChange={(event) => {
+                void pickVoucherFile(event.target.files);
+                event.target.value = '';
+              }}
+            />
+            <Button icon={<IconUpload />} disabled={locked} onClick={() => appendRef.current?.click()}>
+              导入凭证
             </Button>
             <Button
               type="primary"
@@ -697,6 +763,69 @@ export default function LedgerPage() {
               </div>
             ))}
           </div>
+        )}
+      </Modal>
+      <Modal
+        visible={Boolean(appendPlan)}
+        title="导入凭证预览"
+        onCancel={() => setAppendPlan(null)}
+        onOk={confirmAppend}
+        okText={appendPlan ? `确认导入 ${appendPlan.fresh.length} 张` : '确认导入'}
+        cancelText="取消"
+        okButtonProps={{ disabled: Boolean(appendPlan && appendPlan.unbalanced.length) }}
+        style={{ width: 720 }}
+      >
+        {appendPlan && (
+          <>
+            <Table
+              rowKey="label"
+              pagination={false}
+              size="small"
+              data={[
+                { label: '可新增凭证', value: `${appendPlan.fresh.length} 张` },
+                { label: '分录条数', value: `${appendPlan.lines} 条` },
+                { label: '涉及期间', value: appendPlan.periods.join('、') || '—' },
+                { label: '重复跳过', value: `${appendPlan.duplicates} 张` },
+                {
+                  label: '补入科目',
+                  value: appendPlan.missingAccounts.length
+                    ? `${appendPlan.missingAccounts.length} 个：${appendPlan.missingAccounts
+                        .slice(0, 6)
+                        .map((item) => item.code)
+                        .join('、')}`
+                    : '无',
+                },
+                {
+                  label: '数据校验',
+                  value: appendPlan.unbalanced.length
+                    ? `❌ ${appendPlan.unbalanced.length} 张借贷不平`
+                    : '✅ 凭证借贷平衡',
+                },
+              ]}
+              columns={[
+                { title: '项目', dataIndex: 'label', width: 120 },
+                { title: '结果', dataIndex: 'value' },
+              ]}
+            />
+            {appendPlan.issues.length > 0 && (
+              <Alert
+                style={{ marginTop: 12 }}
+                type={appendPlan.unbalanced.length ? 'error' : 'info'}
+                content={
+                  <div>
+                    {appendPlan.issues.map((issue) => (
+                      <div key={issue}>· {issue}</div>
+                    ))}
+                  </div>
+                }
+              />
+            )}
+            <div style={{ marginTop: 12 }}>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                凭证会追加到当前账套「{enterprise.name}」，按凭证号去重，不会覆盖已有凭证。
+              </Text>
+            </div>
+          </>
         )}
       </Modal>
       <ImportPreviewModal plan={plan} onConfirm={confirmImport} onCancel={() => setPlan(null)} />
