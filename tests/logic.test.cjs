@@ -795,6 +795,50 @@ function runAll(buildDir) {
   check('利润总额含营业外收支与投资收益',
     Math.abs(nonOpIncome.profitBeforeTax - (10000 + 470 - 100 + 300)) < 0.005, String(nonOpIncome.profitBeforeTax));
 
+  // ---------------- 对账报告（外部余额表比对） ----------------
+  section('对账报告');
+  const cmp = load('statementCompare.js');
+
+  const externalRows = [
+    ['科目余额表'],
+    ['科目编码', '科目名称', '期初借方', '期初贷方', '本期借方', '本期贷方', '期末借方', '期末贷方'],
+    ['1001', '库存现金', '47,068.93', '', '0.00', '40,500.00', '6,568.93', ''],
+    ['1002', '银行存款', '13,202.98', '', '0.00', '0.00', '13,202.98', ''],
+    ['2202', '应付账款', '0.00', '', '0.00', '0.00', '0.00', ''], // 对方列出的零余额科目
+    ['合计', '', '50,550.83', '50,550.83', '81,000.00', '81,000.00', '50,550.83', '50,550.83'],
+  ];
+  const external = cmp.parseExternalTrialBalance(externalRows);
+  check('解析外部余额表 3 个科目（合计行跳过）', external.length === 3, String(external.length));
+  check('千分位金额解析', Math.abs(external[0].openingDebit - 47068.93) < 0.005, String(external[0].openingDebit));
+  check('空单元格按 0 处理', external[0].openingCredit === 0);
+
+  const mineTrial = [
+    { code: '1001', name: '库存现金', openingDebit: 47068.93, openingCredit: 0, debit: 0, credit: 40500, endingDebit: 6568.93, endingCredit: 0 },
+    { code: '1002', name: '银行存款', openingDebit: 13202.98, openingCredit: 0, debit: 0, credit: 0, endingDebit: 13202.98, endingCredit: 0 },
+    { code: '9999', name: '我方独有科目', openingDebit: 0, openingCredit: 0, debit: 0, credit: 0, endingDebit: 0, endingCredit: 0 },
+  ];
+  const cmpResult = cmp.compareTrialBalance(mineTrial, external);
+  check('完全一致时 consistent', cmpResult.consistent, `diffs=${cmpResult.diffs} onlyMine=${cmpResult.onlyMine} onlyTheirs=${cmpResult.onlyTheirs}`);
+  check('对方零余额科目算一致（不算仅对方有）', cmpResult.onlyTheirs === 0, String(cmpResult.onlyTheirs));
+  check('我方零余额科目也算一致', cmpResult.onlyMine === 0, String(cmpResult.onlyMine));
+
+  // 真实差异要能识别出来
+  const diffTrial = [
+    { code: '1001', name: '库存现金', openingDebit: 47068.93, openingCredit: 0, debit: 100, credit: 40500, endingDebit: 6668.93, endingCredit: 0 },
+  ];
+  const diffResult = cmp.compareTrialBalance(diffTrial, external);
+  check('本期发生额差异被识别', diffResult.diffs >= 1, String(diffResult.diffs));
+  const diffRow = diffResult.rows.find((row) => row.code === '1001');
+  check('差异金额正确', Math.abs(diffRow.debitDiff - 100) < 0.005 && Math.abs(diffRow.endingDiff - 100) < 0.005,
+    `${diffRow.debitDiff}/${diffRow.endingDiff}`);
+
+  // 我方多出的非零科目 → onlyMine
+  const onlyMineResult = cmp.compareTrialBalance(
+    [{ code: '8888', name: '多出科目', openingDebit: 0, openingCredit: 0, debit: 500, credit: 0, endingDebit: 500, endingCredit: 0 }],
+    external
+  );
+  check('我方多出的非零科目被识别', onlyMineResult.onlyMine === 1, String(onlyMineResult.onlyMine));
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

@@ -46,6 +46,7 @@ const GLOBAL_PREFIXES = [
   '/bookkeeping/enterprise',
   '/bookkeeping/migrate',
   '/bookkeeping/import',
+  '/bookkeeping/reconcile',
   '/bookkeeping/audit',
 ];
 
