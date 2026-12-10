@@ -359,7 +359,7 @@ export default function TicketTemplatesPage() {
         </Space>
         {trialResult && (
           <Table
-            rowKey={(r: any, i: number) => String(i)}
+            rowKey={(r: any) => `${r.accountNumber}-${r.subject}`}
             size="small"
             pagination={false}
             data={trialResult.lines}

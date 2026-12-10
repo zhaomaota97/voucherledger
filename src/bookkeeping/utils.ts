@@ -1,5 +1,38 @@
 import type { Invoice, Voucher, VoucherEntry } from './types';
 import type { AccountRow } from './accounts';
+import { buildLinesForInvoice } from './templateEngine';
+
+/**
+ * 用「票据凭证模板」生成整组分录；无匹配模板或试算不平衡时返回 null，调用方回退旧规则。
+ */
+const buildEntriesFromTemplate = (
+  group: Invoice[],
+  voucherId: string,
+  accounts?: AccountRow[]
+): VoucherEntry[] | null => {
+  const first = group[0];
+  const built = buildLinesForInvoice({
+    direction: first.direction,
+    type: first.type,
+    templateName: first.templateName,
+    lines: group.flatMap((invoice) => invoice.lines || []),
+    amount: group.reduce((sum, invoice) => sum + (Number(invoice.amount) || 0), 0),
+    tax: group.reduce((sum, invoice) => sum + (Number(invoice.tax) || 0), 0),
+    total: group.reduce((sum, invoice) => sum + (Number(invoice.total) || 0), 0),
+    counterparty: group.map((invoice) => invoice.counterparty).join('、'),
+  });
+  if (!built) return null;
+  const nameOf = (code: string) =>
+    (accounts || []).find((account) => account.code === code)?.name || '';
+  return built.lines.map((line, index) => ({
+    id: `${voucherId}-${index + 1}`,
+    summary: line.summary,
+    accountCode: line.accountNumber,
+    accountName: line.accountName || nameOf(line.accountNumber),
+    debit: line.debit,
+    credit: line.credit,
+  }));
+};
 
 export const formatMoney = (value: number, digits = 2) =>
   new Intl.NumberFormat('zh-CN', {
@@ -167,8 +200,7 @@ const buildEntries = (group: Invoice[], voucherId: string, accounts?: AccountRow
   ];
 };
 
-export const generateVouchers = (
-  invoices: Invoice[],
+export const generateVouchers = (  invoices: Invoice[],
   existingVouchers: Voucher[],
   options: { accounts?: AccountRow[]; periodKey?: string } = {}
 ) => {
@@ -197,7 +229,7 @@ export const generateVouchers = (
       source: 'invoice',
       templateName: first.templateName,
       invoiceIds: group.map((invoice) => invoice.id),
-      entries: buildEntries(group, id, options.accounts),
+      entries: buildEntriesFromTemplate(group, id, options.accounts) ?? buildEntries(group, id, options.accounts),
       createdAt: new Date().toISOString(),
     };
     created.push(voucher);

@@ -60,6 +60,11 @@ export interface RecycleRow {
 
 export const enterpriseApi = {
   templates: () => request<{ items: VoucherTemplateRow[] }>('/templates'),
+  createVoucherTemplate: (body: any) =>
+    request<{ id: number }>('/templates', { method: 'POST', body: JSON.stringify(body) }),
+  updateVoucherTemplate: (id: number, body: any) =>
+    request(`/templates/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteVoucherTemplate: (id: number) => request(`/templates/${id}`, { method: 'DELETE' }),
   ticketTemplates: () => request<{ items: TicketTemplateRow[] }>('/ticket-templates'),
   createTicketTemplate: (body: any) =>
     request<{ id: number }>('/ticket-templates', { method: 'POST', body: JSON.stringify(body) }),

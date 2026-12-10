@@ -18,6 +18,8 @@ import { listPeriods, mergePeriod, parsePeriod, slicePeriod, nextPeriod, type Pe
 import type { WorkspaceScope } from '../routes';
 import { pullRemoteState, pushRemoteState } from './remote';
 import type { StoredState } from './storage';
+import { enterpriseApi } from '@/utils/apiClient';
+import { setActiveTemplates } from './templateEngine';
 
 export type BookkeepingData = DataSet;
 export type { Enterprise };
@@ -45,10 +47,9 @@ const initialEnterpriseId =
     ? restored.enterpriseId
     : initialList[0].id;
 
-/** 机构级页面的路径前缀 */
+/** 机构级页面的路径前缀（工作台 / 系统工具）；模板、现金流、回收站属于账套级 */
 const GLOBAL_PREFIXES = [
   '/bookkeeping/clients',
-  '/bookkeeping/templates',
   '/bookkeeping/data',
   '/bookkeeping/enterprise',
   '/bookkeeping/migrate',
@@ -207,8 +208,14 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
     );
   };
 
-  // 启动时先向本地服务要一次存档。
-  // 服务端是唯一事实来源：只要服务可达就以它为准，
+  // 载入票据凭证模板（生成凭证的规则），全局注册给 templateEngine
+  useEffect(() => {
+    enterpriseApi
+      .ticketTemplates()
+      .then((res) => setActiveTemplates((res.items || []) as any))
+      .catch(() => undefined);
+  }, []);
+  // 启动时先向本地服务要一次存档。  // 服务端是唯一事实来源：只要服务可达就以它为准，
   // 否则「浏览器里的旧存档」会把已经删除的客户又写回去（时间戳谁新并不可靠）。
   useEffect(() => {
     let cancelled = false;

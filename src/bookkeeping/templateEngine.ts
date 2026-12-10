@@ -33,6 +33,7 @@ export interface VoucherLine {
   summary: string;
   subject: string;
   accountNumber: string;
+  accountName: string;
   debit: number;
   credit: number;
 }
@@ -75,6 +76,7 @@ export function buildVoucherFromTemplate(
       summary: e.fabstract || summary || template.summary_template || '',
       subject: `${e.accountNumber} ${e.accountName}`,
       accountNumber: e.accountNumber,
+      accountName: e.accountName,
       debit: isDebit ? Math.abs(value) : 0,
       credit: isDebit ? 0 : Math.abs(value),
     };
@@ -84,7 +86,62 @@ export function buildVoucherFromTemplate(
   return { lines, debit, credit, balanced: Math.abs(debit - credit) < 0.005 };
 }
 
-/** 按 票据类型 / 结算方式 / 业务类型 匹配模板，先精确后退化 */
+/** 当前生效的模板集：由页面启动时从 API 载入并注册 */
+let ACTIVE: TicketTemplate[] = [];
+
+export function setActiveTemplates(list: TicketTemplate[]) {
+  ACTIVE = Array.isArray(list) ? list : [];
+}
+
+export function getActiveTemplates(): TicketTemplate[] {
+  return ACTIVE;
+}
+
+/** 从一张发票推断票据类型编码 */
+export function inferTicketType(inv: {
+  direction?: string;
+  type?: string;
+  templateName?: string;
+  lines?: { description?: string }[];
+}): string {
+  const text = `${inv.type || ''} ${inv.templateName || ''} ${(inv.lines || [])
+    .map((l) => l.description || '')
+    .join(' ')}`;
+  if (inv.direction === 'output') return '1001';
+  if (/专票|专用发票/.test(text)) return '2002';
+  if (/银行|手续费|利息|结息/.test(text)) return '3001';
+  if (/办公|差旅|餐饮|交通|服务|运费|房租|水电|招待|通讯|修理|租赁/.test(text)) return '4001';
+  return '2001';
+}
+
+/** 从发票推断结算方式（现金 / 往来结算） */
+export function inferSettleType(inv: { templateName?: string; type?: string }): string {
+  const text = `${inv.templateName || ''} ${inv.type || ''}`;
+  return /现金|备用金/.test(text) ? '现金' : '往来结算';
+}
+
+/** 为一张发票挑选最合适的模板 */
+export function pickTemplateForInvoice(inv: any): TicketTemplate | null {
+  if (!ACTIVE.length) return null;
+  const ticketType = inferTicketType(inv);
+  const settle = inferSettleType(inv);
+  const firstLine = (inv.lines && inv.lines[0] && inv.lines[0].description) || '';
+  const biz = firstLine || inv.templateName || '';
+  return matchTemplate(ACTIVE, ticketType, settle, biz);
+}
+
+/** 按模板生成分录（供 generateVouchers 使用），返回 null 表示无匹配模板 */
+export function buildLinesForInvoice(inv: any): BuiltVoucher | null {
+  const tpl = pickTemplateForInvoice(inv);
+  if (!tpl) return null;
+  const amounts = {
+    amount: Number(inv.amount) || 0,
+    tax: Number(inv.tax) || 0,
+    total: Number(inv.total) || 0,
+  };
+  const built = buildVoucherFromTemplate(tpl, amounts, inv.counterparty ? `${inv.counterparty}` : '');
+  return built.balanced ? built : null;
+}
 export function matchTemplate(
   templates: TicketTemplate[],
   ticketType: string,

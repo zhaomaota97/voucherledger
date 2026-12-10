@@ -87,9 +87,6 @@ export default function NewEnterprisePage() {
               一个客户对应一个账套：独立的科目、期初、凭证和报表。建账后不影响其他客户。
             </Text>
           </div>
-          <Button icon={<IconArrowLeft />} onClick={() => history.push('/bookkeeping/ledger')}>
-            返回
-          </Button>
         </div>
         <div style={{ marginTop: 20, maxWidth: 720 }}>
           <Steps current={step} style={{ marginBottom: 24 }}>

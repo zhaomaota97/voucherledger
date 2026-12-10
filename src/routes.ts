@@ -15,7 +15,27 @@ export type IRoute = AuthParams & {
 /** 工作空间：账套级（某家客户的账） / 工作台（机构级，管理全部客户） */
 export type WorkspaceScope = 'enterprise' | 'global';
 
-/** 账套级菜单：跟着企业切换走，只放这家客户的业务 */
+/** 管理员专属分组（普通用户会被过滤掉） */
+const adminGroup = (): IRoute => ({
+  name: '管理空间',
+  key: 'admin',
+  requiredPermissions: [{ resource: '平台概况', actions: ['*'] }],
+  children: [
+    { name: '平台概况', key: 'admin/overview' },
+    { name: '用户管理', key: 'admin/users' },
+    { name: '数据管理', key: 'admin/data' },
+    { name: '系统设置', key: 'admin/settings' },
+  ],
+});
+
+const userSettingGroup = (): IRoute => ({
+  name: 'menu.user',
+  key: 'user',
+  ignore: true,
+  children: [{ name: 'menu.user.setting', key: 'user/setting' }],
+});
+
+/** 账套级菜单：日常做账 + 基础设置；不放机构级工具 */
 export const enterpriseRoutes: IRoute[] = [
   {
     name: '代账工作台',
@@ -26,171 +46,45 @@ export const enterpriseRoutes: IRoute[] = [
       { name: '银行对账', key: 'bookkeeping/bank' },
       { name: '期初余额', key: 'bookkeeping/opening' },
       { name: '科目表', key: 'bookkeeping/accounts' },
-      { name: '凭证模板', key: 'bookkeeping/templates' },
-      { name: '票据凭证模板', key: 'bookkeeping/ticket-templates' },
-      { name: '现金流量项目', key: 'bookkeeping/cashflow' },
-      { name: '凭证回收站', key: 'bookkeeping/recycle' },
       { name: '结转结账', key: 'bookkeeping/closing' },
       { name: '账簿报表', key: 'bookkeeping/reports' },
       {
-        name: 'menu.user',
-        key: 'user',
-        ignore: true,
-        children: [{ name: 'menu.user.setting', key: 'user/setting' }],
-      },
-      {
-        // 仅管理员可见：用叶子名做资源名，普通用户（只有 read）会被过滤掉
-        name: '管理空间',
-        key: 'admin',
-        requiredPermissions: [{ resource: '平台概况', actions: ['*'] }],
+        name: '基础设置',
+        key: 'settings',
         children: [
-          { name: '平台概况', key: 'admin/overview' },
-          { name: '用户管理', key: 'admin/users' },
-          { name: '数据管理', key: 'admin/data' },
-          { name: '系统设置', key: 'admin/settings' },
+          { name: '凭证模板', key: 'bookkeeping/templates' },
+          { name: '票据凭证模板', key: 'bookkeeping/ticket-templates' },
+          { name: '现金流量项目', key: 'bookkeeping/cashflow' },
+          { name: '凭证回收站', key: 'bookkeeping/recycle' },
         ],
       },
+      userSettingGroup(),
+      adminGroup(),
     ],
   },
 ];
 
-/** 工作台（机构级）：与具体客户无关，管理客户与系统配置 */
+/** 工作台（机构级）：日常用 + 系统工具收纳 */
 export const globalRoutes: IRoute[] = [
   {
     name: '工作台',
     key: 'global',
     children: [
-      { name: '新建客户', key: 'bookkeeping/enterprise' },
       { name: '客户总览', key: 'bookkeeping/clients' },
-      { name: '导入外部账套', key: 'bookkeeping/migrate' },
-      { name: '数据导入', key: 'bookkeeping/import' },
+      { name: '新建客户', key: 'bookkeeping/enterprise' },
       { name: '对账报告', key: 'bookkeeping/reconcile' },
-      { name: '数据管理', key: 'bookkeeping/data' },
-      { name: '操作日志', key: 'bookkeeping/audit' },
-      { name: '凭证模板', key: 'bookkeeping/templates' },
-      { name: '票据凭证模板', key: 'bookkeeping/ticket-templates' },
-      { name: '现金流量项目', key: 'bookkeeping/cashflow' },
-      { name: '凭证回收站', key: 'bookkeeping/recycle' },
       {
-        // 仅管理员可见：用叶子名做资源名，普通用户（只有 read）会被过滤掉
-        name: '管理空间',
-        key: 'admin',
-        requiredPermissions: [{ resource: '平台概况', actions: ['*'] }],
+        name: '系统工具',
+        key: 'tools',
         children: [
-          { name: '平台概况', key: 'admin/overview' },
-          { name: '用户管理', key: 'admin/users' },
-          { name: '数据管理', key: 'admin/data' },
-          { name: '系统设置', key: 'admin/settings' },
+          { name: '导入外部账套', key: 'bookkeeping/migrate' },
+          { name: '数据导入', key: 'bookkeeping/import' },
+          { name: '数据管理', key: 'bookkeeping/data' },
+          { name: '操作日志', key: 'bookkeeping/audit' },
         ],
       },
-      {
-        name: 'menu.dashboard',
-        key: 'dashboard',
-        ignore: true,
-        children: [
-          { name: 'menu.dashboard.workplace', key: 'dashboard/workplace' },
-          {
-            name: 'menu.dashboard.monitor',
-            key: 'dashboard/monitor',
-            requiredPermissions: [
-              { resource: 'menu.dashboard.monitor', actions: ['write'] },
-            ],
-          },
-        ],
-      },
-      {
-        name: 'menu.visualization',
-        key: 'visualization',
-        ignore: true,
-        children: [
-          {
-            name: 'menu.visualization.dataAnalysis',
-            key: 'visualization/data-analysis',
-            requiredPermissions: [
-              { resource: 'menu.visualization.dataAnalysis', actions: ['read'] },
-            ],
-          },
-          {
-            name: 'menu.visualization.multiDimensionDataAnalysis',
-            key: 'visualization/multi-dimension-data-analysis',
-            requiredPermissions: [
-              {
-                resource: 'menu.visualization.dataAnalysis',
-                actions: ['read', 'write'],
-              },
-              {
-                resource: 'menu.visualization.multiDimensionDataAnalysis',
-                actions: ['write'],
-              },
-            ],
-            oneOfPerm: true,
-          },
-        ],
-      },
-      {
-        name: 'menu.list',
-        key: 'list',
-        ignore: true,
-        children: [
-          { name: 'menu.list.searchTable', key: 'list/search-table' },
-          { name: 'menu.list.cardList', key: 'list/card' },
-        ],
-      },
-      {
-        name: 'menu.form',
-        key: 'form',
-        ignore: true,
-        children: [
-          {
-            name: 'menu.form.group',
-            key: 'form/group',
-            requiredPermissions: [
-              { resource: 'menu.form.group', actions: ['read', 'write'] },
-            ],
-          },
-          {
-            name: 'menu.form.step',
-            key: 'form/step',
-            requiredPermissions: [
-              { resource: 'menu.form.step', actions: ['read'] },
-            ],
-          },
-        ],
-      },
-      {
-        name: 'menu.profile',
-        key: 'profile',
-        ignore: true,
-        children: [{ name: 'menu.profile.basic', key: 'profile/basic' }],
-      },
-      {
-        name: 'menu.result',
-        key: 'result',
-        ignore: true,
-        children: [
-          { name: 'menu.result.success', key: 'result/success', breadcrumb: false },
-          { name: 'menu.result.error', key: 'result/error', breadcrumb: false },
-        ],
-      },
-      {
-        name: 'menu.exception',
-        key: 'exception',
-        ignore: true,
-        children: [
-          { name: 'menu.exception.403', key: 'exception/403' },
-          { name: 'menu.exception.404', key: 'exception/404' },
-          { name: 'menu.exception.500', key: 'exception/500' },
-        ],
-      },
-      {
-        name: 'menu.user',
-        key: 'user',
-        ignore: true,
-        children: [
-          { name: 'menu.user.info', key: 'user/info' },
-          { name: 'menu.user.setting', key: 'user/setting' },
-        ],
-      },
+      userSettingGroup(),
+      adminGroup(),
     ],
   },
 ];
