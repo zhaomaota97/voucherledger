@@ -52,6 +52,10 @@ export default function LoginForm() {
           setErrorMessage(msg || t['login.form.login.errMsg']);
         }
       })
+      .catch(() => {
+        // 接口不可用时也要给人看得懂的提示，而不是静默失败
+        setErrorMessage(t['login.form.login.errMsg']);
+      })
       .finally(() => {
         setLoading(false);
       });
