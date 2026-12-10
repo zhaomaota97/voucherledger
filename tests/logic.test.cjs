@@ -1160,6 +1160,64 @@ function runAll(buildDir) {
 
   check('识别结果带中文标签', detect.kindLabel('voucher') === '凭证明细' && detect.kindLabel('unknown') === '无法识别');
 
+  // ---------------- 年结 → 次年开账完整链路 ----------------
+  section('年结后次年开账');
+  const chainAccounts = [
+    { code: '1002', name: '银行存款', category: 'asset', direction: 'debit', enabled: true },
+    { code: '1122', name: '应收账款', category: 'asset', direction: 'debit', enabled: true },
+    { code: '2221', name: '应交税费', category: 'liability', direction: 'credit', enabled: true },
+    { code: '3001', name: '实收资本', category: 'equity', direction: 'credit', enabled: true },
+    { code: '3103', name: '本年利润', category: 'equity', direction: 'credit', enabled: true },
+    { code: '3104', name: '利润分配—未分配利润', category: 'equity', direction: 'credit', enabled: true },
+    { code: '5001', name: '主营业务收入', category: 'profit', direction: 'credit', enabled: true },
+    { code: '5602', name: '管理费用', category: 'profit', direction: 'debit', enabled: true },
+    { code: '5701', name: '所得税费用', category: 'profit', direction: 'debit', enabled: true },
+  ];
+  // 期初平衡：资产 100,000 = 本年利润 80,000 + 实收资本 20,000
+  const chainOpening = [
+    { code: '1002', name: '银行存款', debit: 60000, credit: 0 },
+    { code: '1122', name: '应收账款', debit: 40000, credit: 0 },
+    { code: '3103', name: '本年利润', debit: 0, credit: 80000 },
+    { code: '3001', name: '实收资本', debit: 0, credit: 20000 },
+  ];
+  const decChainVouchers = [
+    { ...voucher('记-CH-001', 'manual', [
+      entry('1002', '银行存款', 10100, 0),
+      entry('5001', '主营业务收入', 0, 10000),
+      entry('2221', '应交税费', 0, 100),
+    ]), date: '2026-12-31' },
+    { ...voucher('记-CH-002', 'manual', [
+      entry('5602', '管理费用', 2000, 0),
+      entry('1002', '银行存款', 0, 2000),
+    ]), date: '2026-12-31' },
+  ];
+  const chainPlan = closing.buildClosingPlan(decChainVouchers, chainAccounts, {
+    opening: chainOpening,
+    periodKey: '2026-12',
+  });
+  const chainClosing = closing.buildClosingVouchers(decChainVouchers, chainPlan);
+  const chainAll = [...decChainVouchers, ...chainClosing];
+  const chainTrial = statements.computeTrialBalance(chainAll, chainOpening);
+  const openingModule = load('opening.js');
+  const chainNextOpening = openingModule.openingFromEnding(chainTrial);
+  const balanceOf = (code) => {
+    const row = chainNextOpening.find((item) => item.code === code);
+    return row ? Math.round((row.debit - row.credit) * 100) / 100 : 0;
+  };
+
+  check('年结后本年利润结平为 0', balanceOf('3103') === 0, String(balanceOf('3103')));
+  check('利润分配贷方 = 全年利润 86,000', balanceOf('3104') === -86000, String(balanceOf('3104')));
+  check('次年货币资金 = 期初 + 本期净流入',
+    balanceOf('1002') + balanceOf('1122') === 108100,
+    `${balanceOf('1002')}+${balanceOf('1122')}`);
+
+  const chainSheet = statements.computeBalanceSheetByAccounts([], chainNextOpening, chainAccounts);
+  check('次年开账资产负债表平衡', chainSheet.balanced,
+    `资产 ${chainSheet.assetTotal} / 负债权益 ${Math.round((chainSheet.liabilityTotal + chainSheet.equityTotal) * 100) / 100}`);
+  const chainIncome = statements.computeIncomeByAccounts([], chainAccounts);
+  check('次年空账期初利润表为 0', chainIncome.revenue === 0 && chainIncome.netProfit === 0,
+    `${chainIncome.revenue}/${chainIncome.netProfit}`);
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Alert,
   Button,
@@ -108,50 +108,23 @@ export default function ClosingPage() {
   const profitBeforeTax = round2(revenue - costTotal);
   const incomeTax = round2(Math.max(profitBeforeTax, 0) * 0.25);
 
-  const plannedSteps: PlannedStep[] = [
-    {
-      key: 1,
-      title: '转出未交增值税',
-      debit: '应交税费—应交增值税（转出未交增值税）',
-      credit: '应交税费—未交增值税',
-      amount: vatPayable,
-      note: `销项税额 ${formatMoney(outputVat)} − 进项税额 ${formatMoney(inputVat)}`,
-    },
-    {
-      key: 2,
-      title: '计提附加税',
-      debit: '税金及附加',
-      credit: '应交税费—城建税及教育费附加',
-      amount: surcharge,
-      note: `基数 ${formatMoney(vatPayable)} × 12%（城建 7% + 教育 3% + 地方教育 2%）`,
-    },
-    {
-      key: 3,
-      title: '结转损益',
-      debit: '主营业务收入等收入类科目',
-      credit: '本年利润（成本费用转入借方）',
-      amount: profitBeforeTax,
-      note: `收入 ${formatMoney(revenue)} − 成本费用 ${formatMoney(costTotal)}`,
-    },
-    {
-      key: 4,
-      title: '计提所得税',
-      debit: '所得税费用',
-      credit: '应交税费—应交企业所得税',
-      amount: incomeTax,
-      note: profitBeforeTax > 0
-        ? `利润总额 ${formatMoney(profitBeforeTax)} × 25%（季末预缴口径）`
-        : '本期亏损，无需计提所得税',
-    },
-    {
-      key: 5,
-      title: '再结转损益',
-      debit: '本年利润',
-      credit: '所得税费用',
-      amount: incomeTax,
-      note: '把所得税费用结转至本年利润，结转后损益类科目余额为 0',
-    },
-  ];
+  /**
+   * 预览用的结转计划：直接取真实结转引擎的结果，
+   * 保证「预览看到的步骤」与「执行时生成的凭证」完全一致（含 12 月年结）。
+   */
+  const previewPlan = useMemo(
+    () => buildClosingPlan(vouchers, accounts, { opening, periodKey: period.key }),
+    [vouchers, accounts, opening, period.key]
+  );
+
+  const plannedSteps: PlannedStep[] = previewPlan.map((step) => ({
+    key: step.step,
+    title: step.title,
+    debit: step.debitName,
+    credit: step.creditName,
+    amount: step.amount,
+    note: step.summary,
+  }));
 
   const checks: CheckRow[] = [
     {

@@ -102,11 +102,15 @@ const pickBy = (
   accounts: AccountRow[] | undefined,
   pattern: RegExp,
   fallback: { code: string; name: string },
-  category?: 'asset' | 'liability' | 'equity' | 'cost' | 'profit'
+  category?: 'asset' | 'liability' | 'equity' | 'cost' | 'profit',
+  deny?: RegExp
 ): { code: string; name: string } => {
   if (!accounts || !accounts.length) return fallback;
   const hit = accounts.find(
-    (account) => pattern.test(account.name) && (!category || account.category === category)
+    (account) =>
+      pattern.test(account.name) &&
+      (!category || account.category === category) &&
+      (!deny || !deny.test(account.name))
   );
   return hit ? { code: hit.code, name: hit.name } : fallback;
 };
@@ -138,7 +142,14 @@ const resolveClosingRoles = (accounts?: AccountRow[]): ClosingRoles => {
       code: '22210106',
       name: '应交税费—应交增值税（转出未交增值税）',
     }),
-    vatUnpaid: pickBy(accounts, /未交增值税/, { code: '222102', name: '应交税费—未交增值税' }, 'liability'),
+    // 注意排除「转出未交增值税」，否则会把自己当成未交增值税
+    vatUnpaid: pickBy(
+      accounts,
+      /未交增值税/,
+      { code: '222102', name: '应交税费—未交增值税' },
+      'liability',
+      /转出/
+    ),
     localTax: pickBy(accounts, /城建税|教育费附加|地方教育/, { code: '222103', name: '应交税费—城建税及教育费附加' }, 'liability'),
   };
 };
@@ -276,8 +287,10 @@ export function buildClosingPlan(
       step: 3,
       key: 'profit-transfer',
       title: '结转损益',
-      debitCode: '6001',
-      debitName: '主营业务收入等收入类科目',
+      debitCode: revenueAccounts[0]?.code || '6001',
+      debitName: revenueAccounts.length
+        ? `${revenueAccounts[0].name}等收入类科目`
+        : '主营业务收入等收入类科目',
       creditCode: roles.profitThisYear.code,
       creditName: `${roles.profitThisYear.name}（成本费用转入借方）`,
       amount: profit,
