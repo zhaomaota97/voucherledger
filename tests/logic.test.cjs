@@ -706,6 +706,32 @@ function runAll(buildDir) {
   check('空凭证不抛错', emptyCover.count === 0 && emptyCover.dateRange === '—' && emptyCover.totalDebitChinese === '零元整',
     `${emptyCover.count}/${emptyCover.totalDebitChinese}`);
 
+  // ---------------- 客户看账分享链接 ----------------
+  section('看账分享链接');
+  const share = load('shareLink.js');
+  const link30 = share.createShareLink(30);
+  check('令牌长度 ≥ 16', link30.token.length >= 16, String(link30.token.length));
+  check('令牌只含易辨识字符', /^[a-z2-9]+$/.test(link30.token));
+  check('两次生成不重复', share.createShareLink(30).token !== link30.token);
+  check('30 天有效', share.isShareLinkValid(link30, new Date()));
+  check('已过期失效', !share.isShareLinkValid(link30, new Date(Date.now() + 31 * 24 * 3600 * 1000)));
+  check('长期有效不过期',
+    share.isShareLinkValid(share.createShareLink(), new Date(Date.now() + 3650 * 24 * 3600 * 1000)));
+  check('无令牌无效', !share.isShareLinkValid(undefined) && !share.isShareLinkValid({ token: '', createdAt: '' }));
+  check('令牌过短无效', !share.isShareLinkValid({ token: 'abc', createdAt: '' }));
+
+  check('有效期文案：长期', share.describeExpiry(share.createShareLink()) === '长期有效');
+  check('有效期文案：剩余天数', /剩余 \d+ 天/.test(share.describeExpiry(link30)), share.describeExpiry(link30));
+  check('有效期文案：已过期',
+    share.describeExpiry(link30, new Date(Date.now() + 31 * 24 * 3600 * 1000)) === '已过期');
+  check('未生成文案', share.describeExpiry(undefined) === '未生成');
+
+  const url = share.buildPortalUrl('http://127.0.0.1:8787/', 'ent-1', 'abcdefghijklmnop');
+  check('看账地址含账套与令牌',
+    url === 'http://127.0.0.1:8787/portal?e=ent-1&t=abcdefghijklmnop', url);
+  const parsedParams = share.readPortalParams('?e=ent-1&t=tok123');
+  check('解析看账参数', parsedParams.enterpriseId === 'ent-1' && parsedParams.token === 'tok123');
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

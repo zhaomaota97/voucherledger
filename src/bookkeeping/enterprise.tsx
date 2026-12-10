@@ -113,6 +113,8 @@ interface EnterpriseContextValue {
   setAccounts: (rows: AccountRow[]) => void;
   /** 直接向当前账套追加凭证（可跨期间，绕过当前期间切片） */
   appendVouchers: (vouchers: Voucher[]) => void;
+  /** 保存客户看账分享链接（令牌 + 有效期） */
+  setShareLink: (link: import('./shareLink').ShareLink) => void;
   /** 新建客户（建账） */
   addEnterprise: (input: NewEnterpriseInput) => Enterprise;
   /** 导入外部账套：一次性创建客户并写入凭证、科目表、期初 */
@@ -361,6 +363,12 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
         setDataByEnterprise((current) => {
           const raw = current[enterprise.id] ?? emptyData();
           return { ...current, [enterprise.id]: { ...raw, vouchers: [...vouchers, ...raw.vouchers] } };
+        });
+      },
+      setShareLink: (link) => {
+        setDataByEnterprise((current) => {
+          const raw = current[enterprise.id] ?? emptyData();
+          return { ...current, [enterprise.id]: { ...raw, share: link } };
         });
       },
       setAccounts: (rows: AccountRow[]) => {

@@ -10,6 +10,7 @@ import { parsePeriod, slicePeriod } from '@/bookkeeping/period';
 import { buildAllLedgerCsv, downloadCsv } from '@/bookkeeping/export';
 import { buildAllStatementExports } from '@/bookkeeping/statementExport';
 import { formatMoney } from '@/bookkeeping/utils';
+import { buildPortalUrl, createShareLink, describeExpiry, isShareLinkValid } from '@/bookkeeping/shareLink';
 
 const { Title, Text } = Typography;
 const { Row, Col } = Grid;
@@ -27,9 +28,11 @@ interface ClientRow {
 }
 
 export default function ClientsPage() {
-  const { enterprises, allData, batchClose, batchNextPeriod, setEnterpriseId } = useEnterprise();
+  const { enterprises, allData, batchClose, batchNextPeriod, setEnterpriseId, setShareLink, log } = useEnterprise();
   const history = useHistory();
   const [closing, setClosing] = useState(false);
+  const [shareFor, setShareFor] = useState<ClientRow | null>(null);
+  const [shareDays, setShareDays] = useState<number>(30);
 
   const rows = useMemo<ClientRow[]>(() => {
     return enterprises.map((item) => {
@@ -58,6 +61,32 @@ export default function ClientsPage() {
   const lockedCount = rows.filter((row) => row.locked).length;
   const readyCount = rows.filter((row) => !row.locked).length;
 
+  const shareLinkOf = (id: string) => allData[id]?.share;
+
+  const generateShareLink = () => {
+    if (!shareFor) return;
+    const link = createShareLink(shareDays > 0 ? shareDays : undefined);
+    setEnterpriseId(shareFor.id);
+    setShareLink(link);
+    log('生成看账链接', `${shareFor.name} · ${shareDays > 0 ? shareDays + ' 天有效' : '长期有效'}`);
+    Message.success('看账链接已生成');
+  };
+
+  const copyShareLink = async () => {
+    if (!shareFor) return;
+    const link = shareLinkOf(shareFor.id);
+    if (!link) {
+      Message.warning('请先生成链接');
+      return;
+    }
+    const url = buildPortalUrl(window.location.origin, shareFor.id, link.token);
+    try {
+      await navigator.clipboard.writeText(url);
+      Message.success('链接已复制，可发给客户');
+    } catch {
+      Message.info(url);
+    }
+  };
   const exportAllLedger = () => {
     const { headers, rows: csvRows } = buildAllLedgerCsv(enterprises, allData);
     if (!csvRows.length) {

@@ -9,6 +9,7 @@ import {
 } from '@/bookkeeping/statements';
 import { formatMoney } from '@/bookkeeping/utils';
 import { parsePeriod, slicePeriod } from '@/bookkeeping/period';
+import { describeExpiry, isShareLinkValid, readPortalParams } from '@/bookkeeping/shareLink';
 import BRAND from '@/branding';
 
 const { Title, Text } = Typography;
@@ -22,12 +23,13 @@ const round2 = (value: number) => Math.round(value * 100) / 100;
  * 只呈现客户关心的几件事：本期收入利润、资产负债概况、应收应付、最近凭证摘要。
  */
 export default function PortalPage() {
-  const params = new URLSearchParams(window.location.search);
-  const enterpriseId = params.get('e') || '';
+  const { enterpriseId, token } = readPortalParams(window.location.search);
   const { enterprises, allData, accounts, opening, enterprise } = useEnterprise();
 
   const target = enterprises.find((item) => item.id === enterpriseId) || enterprise;
   const raw = allData[target.id];
+  const shareValid = isShareLinkValid(raw?.share);
+  const tokenValid = shareValid && raw?.share?.token === token;
   // 只呈现客户当前期间的数据，跨期混算会失真
   const data = raw ? slicePeriod(raw, parsePeriod(target.period).key) : undefined;
   const vouchers = data?.vouchers || [];
@@ -69,7 +71,29 @@ export default function PortalPage() {
       <div style={pageStyle}>
         <div style={cardStyle}>
           <Title heading={5}>链接无效</Title>
-          <Text type="secondary">请向您的会计索取正确的看账链接（形如 /portal?e=账套编号）。</Text>
+          <Text type="secondary">请向您的会计索取正确的看账链接。</Text>
+        </div>
+      </div>
+    );
+  }
+
+  if (!tokenValid) {
+    const link = raw?.share;
+    const expired = Boolean(link) && !shareValid;
+    const missingToken = !token;
+    return (
+      <div style={pageStyle}>
+        <div style={cardStyle}>
+          <Title heading={5}>
+            {expired ? '看账链接已失效' : missingToken ? '看账链接缺少访问令牌' : '看账链接不正确'}
+          </Title>
+          <Text type="secondary">
+            {expired
+              ? `有效期状态：${describeExpiry(link)}。请联系您的会计重新获取链接。`
+              : missingToken
+                ? '请使用会计发给您的完整链接打开（链接里带有访问令牌）。'
+                : '这个链接的访问令牌与当前账套不匹配，可能会计重新生成过链接，请索取最新的。'}
+          </Text>
         </div>
       </div>
     );

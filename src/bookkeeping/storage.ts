@@ -13,6 +13,8 @@ export interface DataSet {
   openings?: Record<string, OpeningRow[]>;
   /** 科目表；缺省时使用小企业会计准则标准科目 */
   accounts?: AccountRow[];
+  /** 客户看账分享链接（令牌 + 有效期） */
+  share?: import('./shareLink').ShareLink;
 }
 
 export interface StoredState {
