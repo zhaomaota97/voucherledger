@@ -1,4 +1,5 @@
 import type { Invoice, Voucher } from './types';
+import type { AccountRow } from './accounts';
 import { generateVouchers } from './utils';
 
 /** 一次发票导入的「计划」：先算清楚会新增什么、会生成什么，再让用户确认 */
@@ -30,7 +31,8 @@ const isNeedsReview = (invoice: Invoice) =>
 export function buildImportPlan(
   fileName: string,
   parsed: Invoice[],
-  existing: { invoices: Invoice[]; vouchers: Voucher[] }
+  existing: { invoices: Invoice[]; vouchers: Voucher[] },
+  options: { accounts?: AccountRow[]; periodKey?: string } = {}
 ): ImportPlan {
   const existingNumbers = new Set(existing.invoices.map((invoice) => invoice.number));
   const fresh = parsed.filter((invoice) => !existingNumbers.has(invoice.number));
@@ -52,7 +54,7 @@ export function buildImportPlan(
 
   const needsReview = fresh.filter(isNeedsReview);
   const ready = fresh.filter((invoice) => !isNeedsReview(invoice));
-  const vouchers = generateVouchers(ready, existing.vouchers);
+  const vouchers = generateVouchers(ready, existing.vouchers, options);
 
   const grouped = new Map<string, { count: number; total: number }>();
   fresh.forEach((invoice) => {

@@ -77,7 +77,7 @@ const lineColumns: TableColumnProps<InvoiceLine>[] = [
 ];
 
 export default function InvoicesPage() {
-  const { enterprise, data, updateData, locked } = useEnterprise();
+  const { enterprise, data, updateData, locked, accounts, period } = useEnterprise();
   const [tab, setTab] = useState<InvoiceTab>('all');
   const [keyword, setKeyword] = useState('');
   const [importing, setImporting] = useState(false);
@@ -118,7 +118,7 @@ export default function InvoicesPage() {
     setImporting(true);
     try {
       const parsed = await parseInvoiceFile(file, enterprise.name);
-      const nextPlan = buildImportPlan(file.name, parsed, data);
+      const nextPlan = buildImportPlan(file.name, parsed, data, { accounts, periodKey: period.key });
       if (nextPlan.empty) {
         Message.warning('没有新的发票：文件中的发票号都已导入过');
         return;

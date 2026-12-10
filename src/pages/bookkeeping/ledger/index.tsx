@@ -106,7 +106,7 @@ const entryTotal = (voucher: Voucher) =>
   );
 
 export default function LedgerPage() {
-  const { enterprise, data, updateData, locked, log, accounts, setAccounts, allData, appendVouchers } = useEnterprise();
+  const { enterprise, data, updateData, locked, log, accounts, setAccounts, allData, appendVouchers, period } = useEnterprise();
   const [importing, setImporting] = useState(false);
   const [printing, setPrinting] = useState<Voucher | null>(null);
   const [attaching, setAttaching] = useState<string | null>(null);
@@ -159,7 +159,7 @@ export default function LedgerPage() {
     setImporting(true);
     try {
       const parsed = await parseInvoiceFile(file, enterprise.name);
-      const nextPlan = buildImportPlan(file.name, parsed, data);
+      const nextPlan = buildImportPlan(file.name, parsed, data, { accounts, periodKey: period.key });
       if (nextPlan.empty) {
         Message.warning('没有新的发票：文件中的发票号都已导入过');
         return;

@@ -955,6 +955,69 @@ function runAll(buildDir) {
     return Math.abs(debit - credit) < 0.005;
   }));
 
+  // ---------------- 发票生成凭证支持任意科目体系 ----------------
+  section('发票生成凭证（科目体系无关）');
+  const invChart = [
+    { code: '1122', name: '应收账款', category: 'asset', direction: 'debit', enabled: true },
+    { code: '1122035', name: '应收账款_沈阳贵发经贸有限公司', category: 'asset', direction: 'debit', enabled: true },
+    { code: '1002', name: '银行存款', category: 'asset', direction: 'debit', enabled: true },
+    { code: '1002001', name: '银行存款_基本户', category: 'asset', direction: 'debit', enabled: true },
+    { code: '2202', name: '应付账款', category: 'liability', direction: 'credit', enabled: true },
+    { code: '5001', name: '主营业务收入', category: 'profit', direction: 'credit', enabled: true },
+    { code: '5602', name: '管理费用', category: 'profit', direction: 'debit', enabled: true },
+    { code: '2221001', name: '应交税费_应交增值税_销项税额', category: 'liability', direction: 'credit', enabled: true },
+    { code: '2221002', name: '应交税费_应交增值税_进项税额', category: 'liability', direction: 'debit', enabled: true },
+  ];
+  const salesInvoice = {
+    id: 'inv-S1',
+    number: '2621200000001',
+    date: '2026-10-15',
+    type: '数电发票',
+    direction: 'output',
+    counterparty: '沈阳贵发经贸有限公司',
+    amount: 4000,
+    tax: 40,
+    total: 4040,
+    taxRate: 0.01,
+    lines: [{ id: 'l1', description: '代办费', amount: 4000, tax: 40, total: 4040, taxRate: 0.01 }],
+    status: 'pending',
+    templateName: '销项服务收入',
+  };
+  const invVouchers = utils.generateVouchers([salesInvoice], [], { accounts: invChart, periodKey: '2026-10' });
+  check('生成 1 张凭证', invVouchers.length === 1, String(invVouchers.length));
+  check('凭证日期取期间月末', invVouchers[0].date === '2026-10-31', invVouchers[0].date);
+  check('凭证编号按期间生成', invVouchers[0].number === '记-202610-001', invVouchers[0].number);
+  check('收入科目用 5001', invVouchers[0].entries.some((line) => line.accountCode === '5001'));
+  check('销项税用 2221001', invVouchers[0].entries.some((line) => line.accountCode === '2221001'));
+  check('应收账款优先取上级科目 1122（不取客户明细）',
+    invVouchers[0].entries.some((line) => line.accountCode === '1122'), 
+    invVouchers[0].entries.map((l) => l.accountCode).join(','));
+  check('发票生成的凭证借贷平衡', (() => {
+    const debit = invVouchers[0].entries.reduce((sum, line) => sum + line.debit, 0);
+    const credit = invVouchers[0].entries.reduce((sum, line) => sum + line.credit, 0);
+    return Math.abs(debit - credit) < 0.005;
+  })());
+
+  // 采购发票：借记费用、贷记应付/银行
+  const purchaseInvoice = {
+    ...salesInvoice,
+    id: 'inv-P1',
+    direction: 'input',
+    counterparty: '沈阳晨光办公用品有限公司',
+    templateName: '进项费用—办公用品',
+  };
+  const purchaseVouchers = utils.generateVouchers([purchaseInvoice], [], { accounts: invChart, periodKey: '2026-10' });
+  check('采购发票借记费用科目', purchaseVouchers[0].entries.some((line) => line.accountCode === '5602' && line.debit > 0),
+    purchaseVouchers[0].entries.map((l) => `${l.accountCode}:${l.debit}`).join(','));
+  check('采购发票进项税用 2221002', purchaseVouchers[0].entries.some((line) => line.accountCode === '2221002'));
+  check('办公用品贷记应付账款', purchaseVouchers[0].entries.some((line) => line.accountCode === '2202' && line.credit > 0));
+
+  // 不传科目表时保持标准编码（向后兼容）
+  const legacyInvoiceVouchers = utils.generateVouchers([salesInvoice], [], {});
+  check('不传科目表回落 6xxx/标准编码',
+    legacyInvoiceVouchers[0].entries.some((line) => line.accountCode === '6001'),
+    legacyInvoiceVouchers[0].entries.map((l) => l.accountCode).join(','));
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');
