@@ -1847,6 +1847,58 @@ function runAll(buildDir) {
   const missingDelete = utils.removeVoucher([editableVoucher], editInvoices, 'not-exist');
   check('删除不存在的凭证不报错', missingDelete.vouchers.length === 1 && missingDelete.releasedInvoices === 0);
 
+  // ---------------- 票据影像库（先收票后做账） ----------------
+  section('票据影像库');
+  const pend = load('pendings.js');
+  const draft = (name, size) => ({
+    name,
+    mime: 'image/png',
+    size,
+    dataUrl: 'data:image/png;base64,AAAA',
+  });
+
+  const addedOnce = pend.addPendingDocuments([], [draft('票1.png', 100), draft('票2.png', 200)]);
+  check('加入两张票据影像', addedOnce.docs.length === 2, String(addedOnce.docs.length));
+  check('每张都有 id', addedOnce.docs.every((doc) => doc.id.startsWith('doc-')));
+
+  const overBudget = pend.addPendingDocuments([], [draft('大图.png', 5 * 1024 * 1024)], undefined, 4 * 1024 * 1024);
+  check('超出预算被拒绝', overBudget.added.length === 0 && overBudget.rejected.length === 1,
+    JSON.stringify(overBudget.rejected.map((item) => item.name)));
+  check('拒绝原因说明体积', overBudget.rejected[0].reason.includes('4.00 MB'), overBudget.rejected[0].reason);
+
+  const partial = pend.addPendingDocuments(addedOnce.docs, [draft('票3.png', 100)], undefined, 450);
+  const justOver = pend.addPendingDocuments(addedOnce.docs, [draft('票4.png', 200)], undefined, 450);
+  check('刚好超出预算的仍被拒绝', justOver.added.length === 0, String(justOver.added.length));
+  check('预算内继续接收', partial.added.length === 1, String(partial.added.length));
+
+  check('统计已用体积', pend.totalPendingBytes(addedOnce.docs) === 300, String(pend.totalPendingBytes(addedOnce.docs)));
+  check('删除一张后减少', pend.removePendingDocument(addedOnce.docs, addedOnce.docs[0].id).length === 1);
+
+  const linkTarget = {
+    id: 'v-link',
+    number: '记-202611-001',
+    date: '2026-11-30',
+    summary: '测试',
+    status: 'posted',
+    source: 'manual',
+    templateName: '手工分录',
+    invoiceIds: [],
+    entries: [],
+    createdAt: '',
+  };
+  const linked = pend.linkPendingDocument(addedOnce.docs, addedOnce.docs[0].id, linkTarget);
+  check('挂到凭证后从影像库移除', linked.docs.length === 1 && linked.linked);
+  check('成为凭证附件', (linked.voucher.attachments || []).length === 1,
+    String((linked.voucher.attachments || []).length));
+  check('附件内容一致', linked.voucher.attachments[0].name === addedOnce.docs[0].name);
+  check('挂不存在的票据不报错', (() => {
+    const result = pend.linkPendingDocument(addedOnce.docs, 'not-exist', linkTarget);
+    return !result.linked && result.docs.length === 2;
+  })());
+
+  check('备注可修改',
+    pend.setPendingNote(addedOnce.docs, addedOnce.docs[0].id, '客户A 房租')[0].note === '客户A 房租');
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

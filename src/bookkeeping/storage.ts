@@ -15,6 +15,8 @@ export interface DataSet {
   accounts?: AccountRow[];
   /** 客户看账分享链接（令牌 + 有效期） */
   share?: import('./shareLink').ShareLink;
+  /** 票据影像库：尚未挂到凭证的原始票据 */
+  pendings?: import('./pendings').PendingDocument[];
 }
 
 export interface StoredState {
