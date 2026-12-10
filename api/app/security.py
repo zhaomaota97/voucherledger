@@ -68,3 +68,15 @@ def user_enterprise_ids(db: Session, user: User) -> list[int]:
     owned = db.scalars(select(Enterprise.id).where(Enterprise.owner_user_id == user.id)).all()
     granted = db.scalars(select(UserEnterprise.enterprise_id).where(UserEnterprise.user_id == user.id)).all()
     return sorted(set(owned) | set(granted))
+
+
+def resolve_enterprise(db: Session, user: User, eid: str):
+    """按 eid 取账套并校验访问权限。"""
+    from .models import Enterprise
+
+    ent = db.scalar(select(Enterprise).where(Enterprise.eid == eid))
+    if ent is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "账套不存在")
+    if user.role != "admin" and ent.id not in user_enterprise_ids(db, user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "无权访问该账套")
+    return ent

@@ -25,8 +25,23 @@ export const enterpriseRoutes: IRoute[] = [
       { name: '银行对账', key: 'bookkeeping/bank' },
       { name: '期初余额', key: 'bookkeeping/opening' },
       { name: '科目表', key: 'bookkeeping/accounts' },
+      { name: '凭证模板', key: 'bookkeeping/templates' },
+      { name: '票据凭证模板', key: 'bookkeeping/ticket-templates' },
+      { name: '现金流量项目', key: 'bookkeeping/cashflow' },
+      { name: '凭证回收站', key: 'bookkeeping/recycle' },
       { name: '结转结账', key: 'bookkeeping/closing' },
       { name: '账簿报表', key: 'bookkeeping/reports' },
+      {
+        // 仅管理员可见：用叶子名做资源名，普通用户（只有 read）会被过滤掉
+        name: '管理空间',
+        key: 'admin',
+        requiredPermissions: [{ resource: '平台概况', actions: ['*'] }],
+        children: [
+          { name: '平台概况', key: 'admin/overview' },
+          { name: '用户管理', key: 'admin/users' },
+          { name: '系统设置', key: 'admin/settings' },
+        ],
+      },
     ],
   },
 ];
@@ -42,9 +57,12 @@ export const globalRoutes: IRoute[] = [
       { name: '导入外部账套', key: 'bookkeeping/migrate' },
       { name: '数据导入', key: 'bookkeeping/import' },
       { name: '对账报告', key: 'bookkeeping/reconcile' },
-      { name: '凭证模板', key: 'bookkeeping/templates' },
       { name: '数据管理', key: 'bookkeeping/data' },
       { name: '操作日志', key: 'bookkeeping/audit' },
+      { name: '凭证模板', key: 'bookkeeping/templates' },
+      { name: '票据凭证模板', key: 'bookkeeping/ticket-templates' },
+      { name: '现金流量项目', key: 'bookkeeping/cashflow' },
+      { name: '凭证回收站', key: 'bookkeeping/recycle' },
       {
         // 仅管理员可见：用叶子名做资源名，普通用户（只有 read）会被过滤掉
         name: '管理空间',
