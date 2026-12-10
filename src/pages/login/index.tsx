@@ -4,6 +4,7 @@ import Logo from '@/assets/logo.svg';
 import LoginForm from './form';
 import LoginBanner from './banner';
 import styles from './style/index.module.less';
+import BRAND from '@/branding';
 
 function Login() {
   useEffect(() => {
@@ -14,7 +15,7 @@ function Login() {
     <div className={styles.container}>
       <div className={styles.logo}>
         <Logo />
-        <div className={styles['logo-text']}>账页</div>
+        <div className={styles['logo-text']}>{BRAND.name}</div>
       </div>
       <div className={styles.banner}>
         <div className={styles['banner-inner']}>

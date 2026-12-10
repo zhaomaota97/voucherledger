@@ -34,6 +34,7 @@ import IconButton from './IconButton';
 import MessageBox from '@/components/MessageBox';
 import Settings from '../Settings';
 import styles from './style/index.module.less';
+import BRAND from '@/branding';
 import useStorage from '@/utils/useStorage';
 import { generatePermission } from '@/routes';
 import { useEnterprise } from '@/bookkeeping/enterprise';
@@ -151,7 +152,7 @@ function Navbar({ show }: { show: boolean }) {
       <div className={styles.left}>
         <div className={styles.logo}>
           <Logo />
-          <div className={styles['logo-name']}>账页</div>
+          <div className={styles['logo-name']}>{BRAND.name}</div>
         </div>
         <Select
           className={styles['enterprise-select']}
