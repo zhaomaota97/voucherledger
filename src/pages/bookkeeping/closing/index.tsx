@@ -13,7 +13,7 @@ import {
 } from '@arco-design/web-react';
 import { IconCheckCircle, IconClockCircle } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
-import { buildClosingPlan, buildClosingVouchers } from '@/bookkeeping/closing';
+import { buildClosingPlan, buildPeriodClosing } from '@/bookkeeping/closing';
 import { computeIncomeByAccounts } from '@/bookkeeping/statements';
 import { computeTrialBalance } from '@/bookkeeping/statements';
 import { openingFromEnding } from '@/bookkeeping/opening';
@@ -148,8 +148,7 @@ export default function ClosingPage() {
   ];
 
   const runClosing = () => {
-    const plan = buildClosingPlan(vouchers, accounts, { opening, periodKey: period.key });
-    const created = buildClosingVouchers(vouchers, plan);
+    const created = buildPeriodClosing(vouchers, { accounts, opening, periodKey: period.key });
     if (!created.length) {
       Message.info('本期没有可结转的金额');
       return;

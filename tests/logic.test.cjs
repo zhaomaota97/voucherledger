@@ -1218,6 +1218,42 @@ function runAll(buildDir) {
   check('次年空账期初利润表为 0', chainIncome.revenue === 0 && chainIncome.netProfit === 0,
     `${chainIncome.revenue}/${chainIncome.netProfit}`);
 
+  // ---------------- 结账入口唯一性（单户 vs 批量必须一致） ----------------
+  section('结账入口一致性');
+  const unified = closing.buildPeriodClosing(decChainVouchers, {
+    accounts: chainAccounts,
+    opening: chainOpening,
+    periodKey: '2026-12',
+  });
+  check('统一入口生成 4 张结转凭证（含年结）', unified.length === 4, String(unified.length));
+  check('统一入口含年结凭证', unified.some((item) => item.templateName.includes('年结')),
+    unified.map((item) => item.templateName).join(' | '));
+
+  // 与手动两步调用的结果逐张一致
+  const manualPlan = closing.buildClosingPlan(decChainVouchers, chainAccounts, {
+    opening: chainOpening,
+    periodKey: '2026-12',
+  });
+  const manualVouchers = closing.buildClosingVouchers(decChainVouchers, manualPlan);
+  check('统一入口与手工两步结果一致',
+    unified.length === manualVouchers.length &&
+      unified.every((item, index) =>
+        Math.abs(
+          item.entries.reduce((sum, line) => sum + line.debit, 0) -
+            manualVouchers[index].entries.reduce((sum, line) => sum + line.debit, 0)
+        ) < 0.005
+      ),
+    `${unified.length} vs ${manualVouchers.length}`);
+
+  // 漏传期间时不应生成年结（这正是批量结账原来犯的错）
+  const withoutPeriod = closing.buildPeriodClosing(decChainVouchers, {
+    accounts: chainAccounts,
+    opening: chainOpening,
+  });
+  check('漏传期间则无年结（回归：批量结账原缺陷）',
+    !withoutPeriod.some((item) => item.templateName.includes('年结')),
+    withoutPeriod.map((item) => item.templateName).join(' | '));
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

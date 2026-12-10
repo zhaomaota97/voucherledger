@@ -6,7 +6,7 @@ import { defaultOpeningRows, emptyOpeningRows, resolveOpening, openingFromEnding
 import { defaultAccounts, type AccountRow } from './accounts';
 import { computeTrialBalance } from './statements';
 import { appendAudit, makeAuditEntry, type AuditEntry } from './audit';
-import { isPeriodLocked, removeClosingVouchers, buildClosingPlan, buildClosingVouchers } from './closing';
+import { isPeriodLocked, removeClosingVouchers, buildPeriodClosing } from './closing';
 import { listPeriods, mergePeriod, parsePeriod, slicePeriod, nextPeriod, type PeriodInfo } from './period';
 import type { WorkspaceScope } from '../routes';
 import { pullRemoteState, pushRemoteState } from './remote';
@@ -407,7 +407,11 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
             skipped.push(item.name);
             return;
           }
-          const created = buildClosingVouchers(view.vouchers, buildClosingPlan(view.vouchers, raw.accounts));
+          const created = buildPeriodClosing(view.vouchers, {
+            accounts: raw.accounts,
+            opening: resolveOpening(raw, key),
+            periodKey: key,
+          });
           if (!created.length) {
             skipped.push(item.name);
             return;

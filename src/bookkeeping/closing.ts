@@ -1,5 +1,6 @@
 import type { Voucher, VoucherEntry } from './types';
 import type { AccountRow } from './accounts';
+import type { OpeningRow } from './opening';
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
@@ -432,6 +433,23 @@ export function buildClosingPlan(
   }
 
   return mapped;
+}
+
+/**
+ * 结转的统一入口：单户结账与批量结账都必须走这里。
+ *
+ * 之前批量结账漏传期初与期间，导致 12 月不会生成年结凭证，
+ * 与单独结账的结果不一致——这类「两条路径各写一遍」的问题要收敛成一处。
+ */
+export function buildPeriodClosing(
+  vouchers: Voucher[],
+  options: { accounts?: AccountRow[]; opening?: OpeningRow[]; periodKey?: string } = {}
+): Voucher[] {
+  const plan = buildClosingPlan(vouchers, options.accounts, {
+    opening: options.opening,
+    periodKey: options.periodKey,
+  });
+  return buildClosingVouchers(vouchers, plan);
 }
 
 /** 期间是否已结账锁定：只要存在结转凭证就算已结账 */
