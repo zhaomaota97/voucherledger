@@ -10,7 +10,6 @@ import {
   computeBalanceSheetByAccounts,
   computeIncome,
   computeIncomeByAccounts,
-  computeIncomeYtd,
   computeTrialBalance,
 } from '@/bookkeeping/statements';
 import type {
@@ -69,7 +68,7 @@ interface DetailLine {
 }
 
 export default function ReportsPage() {
-  const { enterprise, data, opening, accounts, usesCustomAccounts } = useEnterprise();
+  const { enterprise, data, opening, accounts, usesCustomAccounts, allData, period } = useEnterprise();
   const [tab, setTab] = useState(
     () => new URLSearchParams(window.location.search).get('tab') || 'balance'
   );
@@ -78,6 +77,17 @@ export default function ReportsPage() {
   const [trialLevel, setTrialLevel] = useState<number>(0);
 
   const { vouchers } = data;
+
+  /** 本年累计口径：取该账套 1 月至本期的凭证 */
+  const ytdVouchers = useMemo(() => {
+    const raw = allData[enterprise.id]?.vouchers ?? [];
+    const currentKey = period.key;
+    const year = currentKey.slice(0, 4);
+    return raw.filter((voucher) => {
+      const key = voucher.date.slice(0, 7);
+      return key.slice(0, 4) === year && key <= currentKey;
+    });
+  }, [allData, enterprise.id, period.key]);
 
   // 全部报表数据由真实凭证计算：期初取当前期间期初，本期发生额来自凭证
   // 导入账套（科目体系与内置样例不同）改用「科目类别驱动」的报表口径
@@ -89,15 +99,15 @@ export default function ReportsPage() {
       return {
         ...base,
         balanceSheet: computeBalanceSheetByAccounts(vouchers, opening, accounts),
-        income: computeIncomeByAccounts(vouchers, accounts),
+        income: computeIncomeByAccounts(vouchers, accounts, ytdVouchers),
       };
     }
     return {
       ...base,
       balanceSheet: computeBalanceSheet(vouchers, opening, accounts),
-      income: computeIncome(vouchers, accounts),
+      income: computeIncome(vouchers, accounts, ytdVouchers),
     };
-  }, [vouchers, opening, accounts, usesCustomAccounts]);
+  }, [vouchers, opening, accounts, usesCustomAccounts, ytdVouchers]);
 
   /** 按级次汇总后的余额表（会计实务里「一级科目余额」= 本科目 + 全部下级之和） */
   const trialByLevel = useMemo(
@@ -147,10 +157,8 @@ export default function ReportsPage() {
   ];
 
   // ---------- 利润表 ----------
-  const incomeYtd = useMemo(
-    () => computeIncomeYtd(income.rows, income.incomeTax),
-    [income.rows, income.incomeTax]
-  );
+  // 累计列直接用利润表计算出的累计汇总（口径与本期一致，兼容 5xxx）
+  const incomeYtd = income.ytd;
   const incomeRows: IncomeRow[] = [
     ...income.rows,
     { code: '', name: '二、营业利润', current: income.profitBeforeTax, ytd: incomeYtd.profitBeforeTax, bold: true },

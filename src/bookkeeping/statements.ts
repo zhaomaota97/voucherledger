@@ -287,11 +287,18 @@ const totalsOfRows = (rows: IncomeRow[], key: 'current' | 'ytd'): IncomeTotals =
  *
  * 兼容两套科目编码：6xxx（企业会计准则）与 5xxx（小企业会计准则）。
  */
-export function computeIncome(vouchers: Voucher[], accounts: AccountRow[] = defaultAccounts()) {
-  return computeIncomeByAccounts(vouchers, accounts);
+export function computeIncome(
+  vouchers: Voucher[],
+  accounts: AccountRow[] = defaultAccounts(),
+  ytdVouchers?: Voucher[]
+) {
+  return computeIncomeByAccounts(vouchers, accounts, ytdVouchers);
 }
 
-/** 利润表「本年累计」汇总（页面用它算营业利润/利润总额/净利润的累计列） */
+/**
+ * @deprecated 累计汇总请直接用 computeIncomeByAccounts 返回的 `ytd`。
+ * 这个函数按科目编码前缀分类，对 5xxx 体系不适用，仅为兼容旧调用保留。
+ */
 export function computeIncomeYtd(
   rows: IncomeRow[],
   incomeTax: number
@@ -361,7 +368,9 @@ const lookupAccount = (
  */
 export function computeIncomeByAccounts(
   vouchers: Voucher[],
-  accounts: AccountRow[]
+  accounts: AccountRow[],
+  /** 本年累计口径的凭证（1 月至本期）；不传则累计列等同本期 */
+  ytdVouchers?: Voucher[]
 ): {
   rows: IncomeRow[];
   revenue: number;
@@ -374,22 +383,42 @@ export function computeIncomeByAccounts(
   incomeTax: number;
   netProfit: number;
   otherNet: number;
+  /** 本年累计汇总 */
+  ytd: {
+    revenue: number;
+    cost: number;
+    tax: number;
+    selling: number;
+    admin: number;
+    finance: number;
+    profitBeforeTax: number;
+    incomeTax: number;
+    netProfit: number;
+    otherNet: number;
+  };
 } {
   const index = buildAccountIndex(accounts);
-  const groups = new Map<string, IncomeGroup>();
 
-  collectEntries(vouchers, false).forEach((entry) => {
-    const info = lookupAccount(index, entry.accountCode);
-    if (!info || info.category !== 'profit') return;
-    const code = entry.accountCode.slice(0, 4);
-    let group = groups.get(code);
-    if (!group) {
-      group = { name: info.name || firstSegment(entry.accountName), debit: 0, credit: 0 };
-      groups.set(code, group);
-    }
-    group.debit += entry.debit;
-    group.credit += entry.credit;
-  });
+  const collect = (list: Voucher[]) => {
+    const map = new Map<string, IncomeGroup>();
+    collectEntries(list, false).forEach((entry) => {
+      const info = lookupAccount(index, entry.accountCode);
+      if (!info || info.category !== 'profit') return;
+      const code = entry.accountCode.slice(0, 4);
+      let group = map.get(code);
+      if (!group) {
+        group = { name: info.name || firstSegment(entry.accountName), debit: 0, credit: 0 };
+        map.set(code, group);
+      }
+      group.debit += entry.debit;
+      group.credit += entry.credit;
+    });
+    return map;
+  };
+
+  const groups = collect(vouchers);
+  // 本年累计：传了年度凭证就单独聚合，否则与本期相同
+  const ytdGroups = ytdVouchers ? collect(ytdVouchers) : null;
 
   /** 按科目名称归类，兼容 5xxx / 6xxx 两套编码 */
   const kindOfName = (name: string, direction: AccountDirection): IncomeKind => {
@@ -414,46 +443,84 @@ export function computeIncomeByAccounts(
   let finance = 0;
   let otherNet = 0;
   let incomeTax = 0;
+  // 本年累计的同类汇总（口径与本期一致，供利润表累计列直接使用）
+  let ytdRevenue = 0;
+  let ytdCost = 0;
+  let ytdTax = 0;
+  let ytdSelling = 0;
+  let ytdAdmin = 0;
+  let ytdFinance = 0;
+  let ytdIncomeTax = 0;
+  let ytdOtherNet = 0;
 
-  Array.from(groups.entries())
-    .sort(([left], [right]) => left.localeCompare(right))
-    .forEach(([code, group]) => {
+  // 本期或本年累计任一侧有发生额都要出行，否则「本月为 0 但累计有数」的科目会整行消失
+  const codes = Array.from(
+    new Set([
+      ...Array.from(groups.keys()),
+      ...(ytdGroups ? Array.from(ytdGroups.keys()) : []),
+    ])
+  ).sort();
+
+  codes
+    .forEach((code) => {
+      const group = groups.get(code);
+      const ytdGroup = ytdGroups ? ytdGroups.get(code) : undefined;
+      const sample = group || ytdGroup;
+      if (!sample) return;
+
       const info = lookupAccount(index, code);
       const direction = info ? info.direction : 'debit';
-      const name = info && info.name ? info.name : group.name;
-      const net = round2(direction === 'credit' ? group.credit - group.debit : group.debit - group.credit);
+      const name = info && info.name ? info.name : sample.name;
+      const net = group
+        ? round2(direction === 'credit' ? group.credit - group.debit : group.debit - group.credit)
+        : 0;
       const kind = kindOfName(name, direction);
 
-      rows.push({ code, name, current: net, ytd: net });
+      const ytdNet = ytdGroup
+        ? round2(direction === 'credit' ? ytdGroup.credit - ytdGroup.debit : ytdGroup.debit - ytdGroup.credit)
+        : net;
+      rows.push({ code, name, current: net, ytd: ytdNet });
 
+      const signedOther = (value: number) => (direction === 'credit' ? value : -value);
       switch (kind) {
         case 'revenue':
           revenue = round2(revenue + net);
+          ytdRevenue = round2(ytdRevenue + ytdNet);
           break;
         case 'cost':
           cost = round2(cost + net);
+          ytdCost = round2(ytdCost + ytdNet);
           break;
         case 'tax':
           tax = round2(tax + net);
+          ytdTax = round2(ytdTax + ytdNet);
           break;
         case 'selling':
           selling = round2(selling + net);
+          ytdSelling = round2(ytdSelling + ytdNet);
           break;
         case 'admin':
           admin = round2(admin + net);
+          ytdAdmin = round2(ytdAdmin + ytdNet);
           break;
         case 'finance':
           finance = round2(finance + net);
+          ytdFinance = round2(ytdFinance + ytdNet);
           break;
         case 'incomeTax':
           incomeTax = round2(incomeTax + net);
+          ytdIncomeTax = round2(ytdIncomeTax + ytdNet);
           break;
         default:
-          otherNet = round2(otherNet + (direction === 'credit' ? net : -net));
+          otherNet = round2(otherNet + signedOther(net));
+          ytdOtherNet = round2(ytdOtherNet + signedOther(ytdNet));
       }
     });
 
   const profitBeforeTax = round2(revenue - cost - tax - selling - admin - finance + otherNet);
+  const ytdProfitBeforeTax = round2(
+    ytdRevenue - ytdCost - ytdTax - ytdSelling - ytdAdmin - ytdFinance + ytdOtherNet
+  );
   return {
     rows,
     revenue,
@@ -466,6 +533,19 @@ export function computeIncomeByAccounts(
     incomeTax,
     netProfit: round2(profitBeforeTax - incomeTax),
     otherNet,
+    /** 本年累计口径的汇总；未传累计凭证时与本期相同 */
+    ytd: {
+      revenue: ytdRevenue,
+      cost: ytdCost,
+      tax: ytdTax,
+      selling: ytdSelling,
+      admin: ytdAdmin,
+      finance: ytdFinance,
+      profitBeforeTax: ytdProfitBeforeTax,
+      incomeTax: ytdIncomeTax,
+      netProfit: round2(ytdProfitBeforeTax - ytdIncomeTax),
+      otherNet: ytdOtherNet,
+    },
   };
 }
 

@@ -1297,6 +1297,133 @@ function runAll(buildDir) {
   check('已有 openings 时不被旧字段覆盖',
     openingModule2.seedOpeningByPeriod(alreadyMigrated, '2026-11').openings['2026-11'][0].debit === 999);
 
+  // ---------------- 导出内容与页面一致 ----------------
+  section('导出内容');
+  // CSV 转义
+  check('逗号自动加引号', exportMod.toCsv(['a'], [['x,y']]) === 'a\r\n"x,y"', exportMod.toCsv(['a'], [['x,y']]));
+  check('双引号转义成两个', exportMod.toCsv(['a'], [['他说"你好"']]) === 'a\r\n"他说""你好"""',
+    exportMod.toCsv(['a'], [['他说"你好"']]));
+  check('换行加引号', exportMod.toCsv(['a'], [['第一行\n第二行']]).includes('"第一行\n第二行"'));
+  check('数字不转义', exportMod.toCsv(['金额'], [[1234.56]]) === '金额\r\n1234.56');
+  check('空值转空字符串', exportMod.toCsv(['a', 'b'], [[null, undefined]]) === 'a,b\r\n,');
+
+  // 凭证分录导出：一行一条分录、金额两位小数、来源转中文
+  const exportVouchers = [
+    {
+      ...voucher('记-EX-001', 'manual', [
+        entry('1002', '银行存款', 1000, 0),
+        entry('5001', '主营业务收入', 0, 1000),
+      ]),
+      summary: '收到货款',
+    },
+  ];
+  const entryCsv = exportMod.buildVoucherEntriesCsv(exportVouchers);
+  check('分录导出行数 = 分录条数', entryCsv.rows.length === 2, String(entryCsv.rows.length));
+  check('金额格式两位小数', entryCsv.rows[0][6] === '1000.00', String(entryCsv.rows[0][6]));
+  check('来源转成中文', entryCsv.rows[0][3] === '口头记账', String(entryCsv.rows[0][3]));
+  check('空金额为空白', entryCsv.rows[0][7] === '', String(entryCsv.rows[0][7]));
+
+  // 多客户台账导出：带客户与期间列
+  const ledgerCsv = exportMod.buildAllLedgerCsv(
+    [{ id: 'e1', name: '测试客户', period: '2026年10月' }],
+    { e1: { vouchers: exportVouchers } }
+  );
+  check('多客户导出含客户与期间列',
+    ledgerCsv.headers[0] === '客户' && ledgerCsv.headers[1] === '期间',
+    ledgerCsv.headers.slice(0, 2).join(','));
+  check('多客户导出行数正确', ledgerCsv.rows.length === 2, String(ledgerCsv.rows.length));
+  check('导出客户名正确', ledgerCsv.rows[0][0] === '测试客户');
+
+  // 四张表导出：与直接计算的结果一致
+  const exportDataSet = {
+    invoices: [],
+    vouchers: [
+      { ...voucher('记-S-001', 'manual', [
+        entry('1002', '银行存款', 5000, 0),
+        entry('5001', '主营业务收入', 0, 5000),
+      ]), date: '2026-10-31' },
+      { ...voucher('记-S-002', 'manual', [
+        entry('5602', '管理费用', 1000, 0),
+        entry('1002', '银行存款', 0, 1000),
+      ]), date: '2026-10-31' },
+    ],
+    accounts: [
+      { code: '1002', name: '银行存款', category: 'asset', direction: 'debit', enabled: true },
+      { code: '5001', name: '主营业务收入', category: 'profit', direction: 'credit', enabled: true },
+      { code: '5602', name: '管理费用', category: 'profit', direction: 'debit', enabled: true },
+    ],
+    openings: { '2026-10': [{ code: '1002', name: '银行存款', debit: 2000, credit: 0 }] },
+  };
+  const exports = statementExport.buildAllStatementExports(
+    [{ id: 'e2', name: '导出客户', period: '2026年10月' }],
+    { e2: exportDataSet }
+  );
+  check('导出四张表', exports.length === 4, String(exports.length));
+
+  const sheetExport = exports.find((item) => item.title.includes('资产负债'));
+  const expectedSheet = statements.computeBalanceSheetByAccounts(
+    exportDataSet.vouchers,
+    exportDataSet.openings['2026-10'],
+    exportDataSet.accounts
+  );
+  const assetRow = sheetExport.rows.find((row) => row[2] === '资产合计');
+  check('导出资产合计与计算一致',
+    assetRow && Math.abs(Number(assetRow[3]) - expectedSheet.assetTotal) < 0.005,
+    `${assetRow && assetRow[3]} vs ${expectedSheet.assetTotal}`);
+
+  const incomeExport = exports.find((item) => item.title.includes('利润'));
+  const netRow = incomeExport.rows.find((row) => row[2] === '净利润');
+  const expectedIncome = statements.computeIncomeByAccounts(exportDataSet.vouchers, exportDataSet.accounts);
+  check('导出净利润与计算一致',
+    netRow && Math.abs(Number(netRow[3]) - expectedIncome.netProfit) < 0.005,
+    `${netRow && netRow[3]} vs ${expectedIncome.netProfit}`);
+
+  const trialExport = exports.find((item) => item.title.includes('余额'));
+  check('导出余额表含借贷两列', trialExport.headers.length >= 7,
+    trialExport.headers.join(','));
+
+  // ---------------- 利润表本年累计口径 ----------------
+  section('利润表本年累计');
+  const ytdChart = [
+    { code: '1002', name: '银行存款', category: 'asset', direction: 'debit', enabled: true },
+    { code: '5001', name: '主营业务收入', category: 'profit', direction: 'credit', enabled: true },
+    { code: '5602', name: '管理费用', category: 'profit', direction: 'debit', enabled: true },
+  ];
+  const ytdJan = [
+    { ...voucher('记-YTD-01', 'manual', [
+      entry('1002', '银行存款', 10000, 0),
+      entry('5001', '主营业务收入', 0, 10000),
+    ]), date: '2026-01-31' },
+    { ...voucher('记-YTD-02', 'manual', [
+      entry('5602', '管理费用', 2000, 0),
+      entry('1002', '银行存款', 0, 2000),
+    ]), date: '2026-01-31' },
+  ];
+  const ytdFeb = [
+    { ...voucher('记-YTD-03', 'manual', [
+      entry('1002', '银行存款', 5000, 0),
+      entry('5001', '主营业务收入', 0, 5000),
+    ]), date: '2026-02-28' },
+  ];
+
+  // 2 月本期只有收入、没有费用：累计列仍要显示费用，且本期列不受影响
+  const ytdIncome = statements.computeIncomeByAccounts(ytdFeb, ytdChart, [...ytdJan, ...ytdFeb]);
+  check('本期收入只算本月', ytdIncome.revenue === 5000, String(ytdIncome.revenue));
+  check('累计收入 = 1 月 + 2 月', ytdIncome.ytd.revenue === 15000, String(ytdIncome.ytd.revenue));
+  check('本月无费用则本期费用为 0', ytdIncome.admin === 0, String(ytdIncome.admin));
+  check('累计费用仍显示 2,000', ytdIncome.ytd.admin === 2000, String(ytdIncome.ytd.admin));
+  check('累计净利润 = 15,000 − 2,000', ytdIncome.ytd.netProfit === 13000, String(ytdIncome.ytd.netProfit));
+
+  const adminRow = ytdIncome.rows.find((row) => row.code === '5602');
+  check('本月无发生额的费用科目仍出现在累计表里', Boolean(adminRow), `rows=${ytdIncome.rows.length}`);
+  check('该行本期 0 / 累计 2,000', adminRow && adminRow.current === 0 && adminRow.ytd === 2000,
+    adminRow ? `${adminRow.current}/${adminRow.ytd}` : 'missing');
+
+  // 不传累计凭证时，累计列等于本期（向后兼容）
+  const noYtd = statements.computeIncomeByAccounts(ytdFeb, ytdChart);
+  check('不传累计凭证时累计等于本期', noYtd.ytd.revenue === noYtd.revenue,
+    `${noYtd.ytd.revenue} vs ${noYtd.revenue}`);
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');
