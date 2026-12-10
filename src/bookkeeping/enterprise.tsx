@@ -149,6 +149,8 @@ interface EnterpriseContextValue {
   setOpeningFor: (label: string, rows: OpeningRow[]) => void;
   /** 当前账套的科目表 */
   accounts: AccountRow[];
+  /** 科目表是否为自定义（导入账套），报表据此改用科目类别驱动 */
+  usesCustomAccounts: boolean;
   /** 保存科目表 */
   setAccounts: (rows: AccountRow[]) => void;
   /** 新建客户（建账） */
@@ -359,6 +361,8 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
       },
       availablePeriods,
       accounts: rawData.accounts ?? defaultAccounts(),
+      /** 是否使用自定义科目表（如从外部财务软件导入的账套）——报表需按科目类别驱动 */
+      usesCustomAccounts: Boolean(rawData.accounts && rawData.accounts.length),
       setAccounts: (rows: AccountRow[]) => {
         setDataByEnterprise((current) => {
           const raw = current[enterprise.id] ?? emptyData();

@@ -366,6 +366,60 @@ function runAll(buildDir) {
   const level2 = statements.aggregateTrialByLevel(multiTrial, 2);
   check('二级级次保留 7 位编码', level2.every((row) => row.code.length <= 7 || !/^\d+$/.test(row.code)));
 
+  // ---------------- 科目类别驱动报表（5xxx 老准则科目体系） ----------------
+  section('科目类别驱动报表');
+  const legacyAccounts = [
+    { code: '1001', name: '库存现金', category: 'asset', direction: 'debit', enabled: true },
+    { code: '1002', name: '银行存款', category: 'asset', direction: 'debit', enabled: true },
+    { code: '2202', name: '应付账款', category: 'liability', direction: 'credit', enabled: true },
+    { code: '3103', name: '本年利润', category: 'equity', direction: 'credit', enabled: true },
+    { code: '4001', name: '实收资本', category: 'equity', direction: 'credit', enabled: true },
+    { code: '5001', name: '主营业务收入', category: 'profit', direction: 'credit', enabled: true },
+    { code: '5602', name: '管理费用', category: 'profit', direction: 'debit', enabled: true },
+    { code: '5701', name: '所得税', category: 'profit', direction: 'debit', enabled: true },
+  ];
+  const legacyOpening = [
+    { code: '1002', name: '银行存款', debit: 10000, credit: 0 },
+    { code: '4001', name: '实收资本', debit: 0, credit: 10000 },
+  ];
+  const legacyVouchers = [
+    voucher('记-L-001', 'manual', [
+      entry('1002', '银行存款', 5000, 0),
+      entry('5001', '主营业务收入', 0, 5000),
+    ]),
+    voucher('记-L-002', 'manual', [
+      entry('5602', '管理费用', 1200, 0),
+      entry('1002', '银行存款', 0, 1200),
+    ]),
+  ];
+
+  const legacyIncome = statements.computeIncomeByAccounts(legacyVouchers, legacyAccounts);
+  check('5xxx 营业收入识别', Math.abs(legacyIncome.revenue - 5000) < 0.005, String(legacyIncome.revenue));
+  check('5xxx 管理费用识别', Math.abs(legacyIncome.admin - 1200) < 0.005, String(legacyIncome.admin));
+  check('5xxx 利润总额 = 3800', Math.abs(legacyIncome.profitBeforeTax - 3800) < 0.005, String(legacyIncome.profitBeforeTax));
+
+  const legacySheet = statements.computeBalanceSheetByAccounts(legacyVouchers, legacyOpening, legacyAccounts);
+  check('资产合计 = 13800', Math.abs(legacySheet.assetTotal - 13800) < 0.005, String(legacySheet.assetTotal));
+  check('未结转时如实报告不平', legacySheet.balanced === false, `差额 ${legacySheet.unbalancedBy}`);
+  check('不平差额 = 3800（未结转损益，资产多于负债权益）', Math.abs(legacySheet.unbalancedBy - 3800) < 0.005, String(legacySheet.unbalancedBy));
+
+  // 结转后应当自动平衡
+  const legacyClosing = [
+    ...legacyVouchers,
+    voucher('记-L-003', 'closing', [
+      entry('5001', '主营业务收入', 5000, 0),
+      entry('5602', '管理费用', 0, 1200),
+      entry('3103', '本年利润', 0, 3800),
+    ], '结转本期损益'),
+  ];
+  const closedSheet = statements.computeBalanceSheetByAccounts(legacyClosing, legacyOpening, legacyAccounts);
+  check('结转后资产负债表平衡', closedSheet.balanced, `差额 ${closedSheet.unbalancedBy}`);
+  check('结转后权益含本年利润 3800', closedSheet.equity.some((row) => row.code === '3103' && Math.abs(row.ending - 3800) < 0.005));
+
+  // 期初列正确回填
+  const openingRow = legacySheet.assets.find((row) => row.code === '1002');
+  check('期初列回填', openingRow && Math.abs(openingRow.opening - 10000) < 0.005, openingRow ? String(openingRow.opening) : 'missing');
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

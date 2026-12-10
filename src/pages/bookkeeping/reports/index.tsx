@@ -7,7 +7,9 @@ import { buildCashFlow } from '@/bookkeeping/cashflow';
 import {
   aggregateTrialByLevel,
   computeBalanceSheet,
+  computeBalanceSheetByAccounts,
   computeIncome,
+  computeIncomeByAccounts,
   computeIncomeYtd,
   computeTrialBalance,
 } from '@/bookkeeping/statements';
@@ -67,7 +69,7 @@ interface DetailLine {
 }
 
 export default function ReportsPage() {
-  const { enterprise, data, opening } = useEnterprise();
+  const { enterprise, data, opening, accounts, usesCustomAccounts } = useEnterprise();
   const [tab, setTab] = useState(
     () => new URLSearchParams(window.location.search).get('tab') || 'balance'
   );
@@ -77,14 +79,25 @@ export default function ReportsPage() {
 
   const { vouchers } = data;
 
-  // 全部报表数据由真实凭证计算：期初取 reportData，本期发生额来自 useEnterprise().data.vouchers
+  // 全部报表数据由真实凭证计算：期初取当前期间期初，本期发生额来自凭证
+  // 导入账套（科目体系与内置样例不同）改用「科目类别驱动」的报表口径
   const { balanceSheet, income, trialBalance } = useMemo(() => {
-    return {
-      balanceSheet: computeBalanceSheet(vouchers, opening),
-      income: computeIncome(vouchers),
+    const base = {
       trialBalance: computeTrialBalance(vouchers, opening),
     };
-  }, [vouchers, opening]);
+    if (usesCustomAccounts && accounts.length) {
+      return {
+        ...base,
+        balanceSheet: computeBalanceSheetByAccounts(vouchers, opening, accounts),
+        income: computeIncomeByAccounts(vouchers, accounts),
+      };
+    }
+    return {
+      ...base,
+      balanceSheet: computeBalanceSheet(vouchers, opening),
+      income: computeIncome(vouchers),
+    };
+  }, [vouchers, opening, accounts, usesCustomAccounts]);
 
   /** 按级次汇总后的余额表（会计实务里「一级科目余额」= 本科目 + 全部下级之和） */
   const trialByLevel = useMemo(

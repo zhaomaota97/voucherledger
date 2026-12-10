@@ -9,6 +9,12 @@ export interface AccountRow {
   direction: AccountDirection;
   /** 是否启用；停用后不出现在期初和凭证里 */
   enabled?: boolean;
+  /** 现金及现金等价物科目（来自财务软件的科目现金属性），现金流量表据此判定货币资金 */
+  isCash?: boolean;
+  /** 上级科目编码；一级科目为空 */
+  parent?: string;
+  /** 科目级次，一级为 1 */
+  level?: number;
 }
 
 export const CATEGORY_LABEL: Record<AccountCategory, string> = {

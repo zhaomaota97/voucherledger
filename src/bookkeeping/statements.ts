@@ -1,6 +1,7 @@
 import { reportData } from './mockData';
 import { defaultOpeningRows, openingByCode, type OpeningRow } from './opening';
 import type { Voucher, VoucherEntry } from './types';
+import type { AccountCategory, AccountRow, AccountDirection } from './accounts';
 
 /**
  * 账簿报表计算引擎（纯函数）。
@@ -462,5 +463,227 @@ export function computeBalanceSheet(
     liabilityTotal,
     equityTotal,
     balanced: near(assetTotal, round2(liabilityTotal + equityTotal)),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 科目类别驱动的报表（用于导入真实账套：科目体系与样例不同也能出表）
+// ---------------------------------------------------------------------------
+
+/** 科目编码 → 类别/方向 */
+const buildAccountIndex = (accounts: AccountRow[]) => {
+  const map = new Map<string, { category: AccountCategory; direction: AccountDirection; name: string }>();
+  accounts.forEach((account) => {
+    map.set(account.code, {
+      category: account.category,
+      direction: account.direction,
+      name: account.name,
+    });
+  });
+  return map;
+};
+
+/** 取某个编码的类别：先精确匹配，再退化为最长前缀匹配 */
+const lookupAccount = (
+  index: Map<string, { category: AccountCategory; direction: AccountDirection; name: string }>,
+  code: string
+) => {
+  const direct = index.get(code);
+  if (direct) return direct;
+  for (let length = code.length - 1; length >= 4; length -= 1) {
+    const parent = index.get(code.slice(0, length));
+    if (parent) return parent;
+  }
+  return null;
+};
+
+/**
+ * 科目类别驱动的利润表。
+ *
+ * 不依赖固定科目编码：只要科目表把损益类标成 profit，就能按名称归类到
+ * 营业收入 / 营业成本 / 税金及附加 / 销售费用 / 管理费用 / 财务费用 / 所得税。
+ * 这样 6xxx（新准则）与 5xxx（小企业准则）两套编码都能出表。
+ */
+export function computeIncomeByAccounts(
+  vouchers: Voucher[],
+  accounts: AccountRow[]
+): {
+  rows: IncomeRow[];
+  revenue: number;
+  cost: number;
+  tax: number;
+  selling: number;
+  admin: number;
+  finance: number;
+  profitBeforeTax: number;
+  incomeTax: number;
+  netProfit: number;
+  otherNet: number;
+} {
+  const index = buildAccountIndex(accounts);
+  const groups = new Map<string, IncomeGroup>();
+
+  collectEntries(vouchers, false).forEach((entry) => {
+    const info = lookupAccount(index, entry.accountCode);
+    if (!info || info.category !== 'profit') return;
+    const code = entry.accountCode.slice(0, 4);
+    let group = groups.get(code);
+    if (!group) {
+      group = { name: info.name || firstSegment(entry.accountName), debit: 0, credit: 0 };
+      groups.set(code, group);
+    }
+    group.debit += entry.debit;
+    group.credit += entry.credit;
+  });
+
+  /** 按科目名称归类，兼容 5xxx / 6xxx 两套编码 */
+  const kindOfName = (name: string, direction: AccountDirection): IncomeKind => {
+    if (/所得税/.test(name)) return 'incomeTax';
+    if (/税金及附加|营业税金/.test(name)) return 'tax';
+    if (/销售费用|经营费用/.test(name)) return 'selling';
+    if (/管理费用/.test(name)) return 'admin';
+    if (/财务费用/.test(name)) return 'finance';
+    if (/收入/.test(name) && direction === 'credit') return 'revenue';
+    if (/成本/.test(name)) return 'cost';
+    return 'other';
+  };
+
+  const rows: IncomeRow[] = [];
+  let revenue = 0;
+  let cost = 0;
+  let tax = 0;
+  let selling = 0;
+  let admin = 0;
+  let finance = 0;
+  let otherNet = 0;
+  let incomeTax = 0;
+
+  Array.from(groups.entries())
+    .sort(([left], [right]) => left.localeCompare(right))
+    .forEach(([code, group]) => {
+      const info = lookupAccount(index, code);
+      const direction = info ? info.direction : 'debit';
+      const name = info && info.name ? info.name : group.name;
+      const net = round2(direction === 'credit' ? group.credit - group.debit : group.debit - group.credit);
+      const kind = kindOfName(name, direction);
+
+      rows.push({ code, name, current: net, ytd: net });
+
+      switch (kind) {
+        case 'revenue':
+          revenue = round2(revenue + net);
+          break;
+        case 'cost':
+          cost = round2(cost + net);
+          break;
+        case 'tax':
+          tax = round2(tax + net);
+          break;
+        case 'selling':
+          selling = round2(selling + net);
+          break;
+        case 'admin':
+          admin = round2(admin + net);
+          break;
+        case 'finance':
+          finance = round2(finance + net);
+          break;
+        case 'incomeTax':
+          incomeTax = round2(incomeTax + net);
+          break;
+        default:
+          otherNet = round2(otherNet + (direction === 'credit' ? net : -net));
+      }
+    });
+
+  const profitBeforeTax = round2(revenue - cost - tax - selling - admin - finance + otherNet);
+  return {
+    rows,
+    revenue,
+    cost,
+    tax,
+    selling,
+    admin,
+    finance,
+    profitBeforeTax,
+    incomeTax,
+    netProfit: round2(profitBeforeTax - incomeTax),
+    otherNet,
+  };
+}
+
+/**
+ * 科目类别驱动的资产负债表。
+ *
+ * 直接按科目表里的 asset / liability / equity 分类汇总一级科目余额，
+ * 不再依赖固定的报表项目编码；损益通过「结转损益」进入本年利润，
+ * 因此未结转的月份会真实呈现为不平衡（与金蝶的提示一致）。
+ */
+export function computeBalanceSheetByAccounts(
+  vouchers: Voucher[],
+  opening: OpeningRow[],
+  accounts: AccountRow[]
+): {
+  assets: SheetRow[];
+  liabilities: SheetRow[];
+  equity: SheetRow[];
+  assetTotal: number;
+  liabilityTotal: number;
+  equityTotal: number;
+  balanced: boolean;
+  unbalancedBy: number;
+} {
+  const index = buildAccountIndex(accounts);
+  const trial = aggregateTrialByLevel(computeTrialBalance(vouchers, opening), 1);
+
+  // 期初数同样按一级科目汇总，供报表「期初余额」列展示
+  const openingByLevel = new Map<string, number>();
+  opening.forEach((row) => {
+    const key = /^\d+$/.test(row.code) && row.code.length >= 4 ? row.code.slice(0, 4) : row.code;
+    openingByLevel.set(key, round2((openingByLevel.get(key) || 0) + row.debit - row.credit));
+  });
+
+  const pick = (category: AccountCategory): SheetRow[] =>
+    trial
+      .filter((row) => {
+        const info = lookupAccount(index, row.code);
+        return info && info.category === category;
+      })
+      .map((row) => {
+        const info = lookupAccount(index, row.code);
+        // 资产按「借 − 贷」，负债/权益按「贷 − 借」
+        const ending =
+          category === 'asset'
+            ? round2(row.endingDebit - row.endingCredit)
+            : round2(row.endingCredit - row.endingDebit);
+        const openingNet = openingByLevel.get(row.code) || 0;
+        const openingValue = category === 'asset' ? round2(openingNet) : round2(-openingNet);
+        return {
+          code: row.code,
+          name: info && info.name ? info.name : row.name,
+          ending,
+          opening: openingValue,
+        };
+      })
+      .filter((row) => row.ending !== 0 || row.opening !== 0);
+
+  const assets = pick('asset');
+  const liabilities = pick('liability');
+  const equity = pick('equity');
+
+  const assetTotal = round2(sum(assets.map((row) => row.ending)));
+  const liabilityTotal = round2(sum(liabilities.map((row) => row.ending)));
+  const equityTotal = round2(sum(equity.map((row) => row.ending)));
+  const diff = round2(assetTotal - round2(liabilityTotal + equityTotal));
+
+  return {
+    assets,
+    liabilities,
+    equity,
+    assetTotal,
+    liabilityTotal,
+    equityTotal,
+    balanced: near(assetTotal, round2(liabilityTotal + equityTotal)),
+    unbalancedBy: diff,
   };
 }
