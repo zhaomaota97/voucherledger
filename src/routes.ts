@@ -39,6 +39,7 @@ export const enterpriseRoutes: IRoute[] = [
         children: [
           { name: '平台概况', key: 'admin/overview' },
           { name: '用户管理', key: 'admin/users' },
+          { name: '数据管理', key: 'admin/data' },
           { name: '系统设置', key: 'admin/settings' },
         ],
       },
@@ -71,6 +72,7 @@ export const globalRoutes: IRoute[] = [
         children: [
           { name: '平台概况', key: 'admin/overview' },
           { name: '用户管理', key: 'admin/users' },
+          { name: '数据管理', key: 'admin/data' },
           { name: '系统设置', key: 'admin/settings' },
         ],
       },

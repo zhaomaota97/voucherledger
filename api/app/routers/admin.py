@@ -1,16 +1,24 @@
 """管理空间：仅 admin 可访问。"""
 from __future__ import annotations
 
+import json
+from datetime import datetime
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
+from ..config import get_settings
 from ..db import get_db
-from ..models import AppSetting, AuditLog, Enterprise, User, Voucher
+from ..models import AppSetting, AuditLog, Enterprise, Opening, User, Voucher
 from ..security import hash_password, require_admin
 
 router = APIRouter()
+settings = get_settings()
+BACKUP_DIR = Path(settings.storage_dir) / "backups"
 
 
 class UserPatch(BaseModel):
@@ -105,3 +113,78 @@ def put_setting(key: str, value: dict, _: User = Depends(require_admin), db: Ses
         row.value = value
     db.commit()
     return {"ok": True}
+
+# ------------------------------------------------------------------ 数据管理
+
+
+@router.get("/backups")
+def list_backups(_: User = Depends(require_admin)) -> dict:
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    items = []
+    for p in sorted(BACKUP_DIR.glob("state-*.json"), reverse=True)[:50]:
+        st = p.stat()
+        items.append(
+            {
+                "name": p.name,
+                "bytes": st.st_size,
+                "created_at": datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds"),
+            }
+        )
+    return {"ok": True, "items": items}
+
+
+@router.post("/backups")
+def create_backup(_: User = Depends(require_admin), db: Session = Depends(get_db)) -> dict:
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    payload = {"createdAt": datetime.now().isoformat(timespec="seconds"), "enterprises": {}}
+    for ent in db.scalars(select(Enterprise)).all():
+        vouchers = db.scalars(
+            select(Voucher)
+            .where(Voucher.enterprise_id == ent.id, Voucher.deleted_at.is_(None))
+            .options(selectinload(Voucher.entries))
+            .order_by(Voucher.date, Voucher.number)
+        ).all()
+        openings = db.scalars(select(Opening).where(Opening.enterprise_id == ent.id)).all()
+        payload["enterprises"][ent.eid] = {
+            "name": ent.name,
+            "vouchers": [
+                {
+                    "number": v.number,
+                    "date": v.date,
+                    "summary": v.summary,
+                    "entries": [
+                        {
+                            "summary": e.summary,
+                            "accountCode": e.account_code,
+                            "accountName": e.account_name,
+                            "debit": float(e.debit or 0),
+                            "credit": float(e.credit or 0),
+                        }
+                        for e in v.entries
+                    ],
+                }
+                for v in vouchers
+            ],
+            "openings": [
+                {"period": o.period, "code": o.account_code, "name": o.account_name,
+                 "debit": float(o.debit or 0), "credit": float(o.credit or 0)}
+                for o in openings
+            ],
+        }
+    name = f"state-{datetime.now().strftime('%Y%m%d-%H%M%S')}.json"
+    path = BACKUP_DIR / name
+    path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    db.add(AuditLog(action="backup.create", target=name))
+    db.commit()
+    return {"ok": True, "name": name, "bytes": path.stat().st_size}
+
+
+@router.get("/backups/{name}")
+def download_backup(name: str, _: User = Depends(require_admin)):
+    safe = Path(name).name
+    if not safe.startswith("state-") or not safe.endswith(".json"):
+        raise HTTPException(400, "备份名不合法")
+    path = BACKUP_DIR / safe
+    if not path.is_file():
+        raise HTTPException(404, "备份不存在")
+    return FileResponse(path, media_type="application/json", filename=safe)

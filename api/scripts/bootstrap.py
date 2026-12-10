@@ -59,7 +59,6 @@ def load_extras(name: str):
                 return json.load(f)
     return None
 
-
 def split_subject(subject: str) -> tuple[str, str]:
     subject = (subject or "").strip()
     if not subject:
@@ -242,8 +241,12 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--db-url", default=f"sqlite:///{(HERE / 'dev.db').as_posix()}")
     ap.add_argument("--legacy", default=str(DEFAULT_SQLITE))
+    ap.add_argument("--extra", default="", help="规则 JSON 所在目录（如 /opt/.../shared）")
     ap.add_argument("--reset", action="store_true", help="先删表再建")
     args = ap.parse_args()
+
+    if args.extra:
+        EXTRA_DIRS.insert(0, Path(args.extra))
 
     engine = create_engine(args.db_url, future=True)
     if args.reset:
