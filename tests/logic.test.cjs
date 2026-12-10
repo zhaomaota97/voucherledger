@@ -326,6 +326,46 @@ function runAll(buildDir) {
   }
   check('无表头时报错', openingThrow);
 
+  // ---------------- 多级科目汇总 ----------------
+  section('多级科目汇总');
+  // 明细科目 1002001/1002002 应汇总到 1002；22210101 汇总到 2221
+  const multiVouchers = [
+    voucher('记-M-001', 'manual', [
+      entry('1002001', '银行存款_基本户', 1000, 0),
+      entry('1002002', '银行存款_一般户', 500, 0),
+      entry('6001001', '主营业务收入_服务', 0, 1500),
+    ]),
+  ];
+  const multiTrial = statements.computeTrialBalance(multiVouchers, []);
+  const rolled = statements.aggregateTrialByLevel(multiTrial, 1);
+  const r1002 = rolled.find((row) => row.code === '1002');
+  check('1002 汇总下级两户 = 1500', r1002 && Math.abs(r1002.debit - 1500) < 0.005, r1002 ? String(r1002.debit) : 'missing');
+  check('1002 名称取上级科目名', r1002 && r1002.name === '银行存款', r1002 ? r1002.name : '');
+  const r6001 = rolled.find((row) => row.code === '6001');
+  check('6001 汇总下级 = 1500 贷方', r6001 && Math.abs(r6001.credit - 1500) < 0.005, r6001 ? String(r6001.credit) : 'missing');
+  check('一级汇总后科目数变少', rolled.length < multiTrial.length, `${rolled.length} < ${multiTrial.length}`);
+
+  // 汇总后总额守恒
+  const beforeTotal = multiTrial.reduce((s, row) => s + row.debit - row.credit, 0);
+  const afterTotal = rolled.reduce((s, row) => s + row.debit - row.credit, 0);
+  check('汇总前后净额守恒', Math.abs(beforeTotal - afterTotal) < 0.005, `${beforeTotal} vs ${afterTotal}`);
+
+  // 上级科目自身也有发生额时不能被吞掉
+  const selfVouchers = [
+    voucher('记-M-002', 'manual', [
+      entry('1002', '银行存款_本科目', 300, 0),
+      entry('1002001', '银行存款_基本户', 200, 0),
+      entry('6001', '主营业务收入', 0, 500),
+    ]),
+  ];
+  const selfRolled = statements.aggregateTrialByLevel(statements.computeTrialBalance(selfVouchers, []), 1);
+  const selfRow = selfRolled.find((row) => row.code === '1002');
+  check('上级自身 + 下级一起汇总 = 500', selfRow && Math.abs(selfRow.debit - 500) < 0.005, selfRow ? String(selfRow.debit) : 'missing');
+
+  // 二级级次只汇总到 7 位
+  const level2 = statements.aggregateTrialByLevel(multiTrial, 2);
+  check('二级级次保留 7 位编码', level2.every((row) => row.code.length <= 7 || !/^\d+$/.test(row.code)));
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

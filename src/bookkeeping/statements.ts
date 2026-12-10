@@ -116,6 +116,80 @@ export function computeTrialBalance(
     .sort((left, right) => left.code.localeCompare(right.code));
 }
 
+/** 科目级次对应的编码长度：4 位一级、7 位二级（4+3）、9 位三级（4+3+2） */
+const LEVEL_LENGTH: Record<number, number> = { 1: 4, 2: 7, 3: 9 };
+
+/** 从子科目名里推出上级科目名：取第一个分隔符之前的部分 */
+const parentNameOf = (name: string): string => {
+  const cut = name.search(/[_—\-/]/);
+  return cut > 0 ? name.slice(0, cut) : name;
+};
+
+/**
+ * 把科目余额表按指定级次汇总：明细科目的发生额与余额累加到上级科目。
+ *
+ * 会计实务中「一级科目余额」= 该科目本身 + 所有下级明细之和，
+ * 所以报表要按级次汇总后才能与账簿核对（如 1002 银行存款 = 1002 本身 + 1002001 基本户 + …）。
+ */
+export function aggregateTrialByLevel(rows: TrialRow[], level: number): TrialRow[] {
+  const targetLength = LEVEL_LENGTH[level];
+  if (!targetLength) return rows;
+
+  const buckets = new Map<string, TrialRow>();
+
+  rows.forEach((row) => {
+    const isNumeric = /^\d+$/.test(row.code);
+    // 编码比目标级次还短、或非数字编码：原样保留，避免丢失数据
+    if (!isNumeric || row.code.length < targetLength) {
+      const existing = buckets.get(row.code);
+      if (!existing) {
+        buckets.set(row.code, { ...row });
+      } else {
+        existing.openingDebit = round2(existing.openingDebit + row.openingDebit);
+        existing.openingCredit = round2(existing.openingCredit + row.openingCredit);
+        existing.debit = round2(existing.debit + row.debit);
+        existing.credit = round2(existing.credit + row.credit);
+      }
+      return;
+    }
+
+    const key = row.code.slice(0, targetLength);
+    const bucket =
+      buckets.get(key) || {
+        code: key,
+        name: '',
+        openingDebit: 0,
+        openingCredit: 0,
+        debit: 0,
+        credit: 0,
+        endingDebit: 0,
+        endingCredit: 0,
+      };
+
+    bucket.openingDebit = round2(bucket.openingDebit + row.openingDebit);
+    bucket.openingCredit = round2(bucket.openingCredit + row.openingCredit);
+    bucket.debit = round2(bucket.debit + row.debit);
+    bucket.credit = round2(bucket.credit + row.credit);
+    // 名字优先用「正好是该级次」的科目名，其次退化为子科目名的公共前缀
+    if (!bucket.name) {
+      bucket.name = row.code.length === targetLength ? row.name : parentNameOf(row.name);
+    }
+
+    buckets.set(key, bucket);
+  });
+
+  return Array.from(buckets.values())
+    .map((row) => {
+      const net = round2(row.openingDebit - row.openingCredit + row.debit - row.credit);
+      return {
+        ...row,
+        endingDebit: net > 0 ? net : 0,
+        endingCredit: net < 0 ? round2(-net) : 0,
+      };
+    })
+    .sort((left, right) => left.code.localeCompare(right.code));
+}
+
 // ---------------------------------------------------------------------------
 // 利润表
 // ---------------------------------------------------------------------------

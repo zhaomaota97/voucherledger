@@ -5,6 +5,7 @@ import { useEnterprise } from '@/bookkeeping/enterprise';
 import { downloadCsv } from '@/bookkeeping/export';
 import { buildCashFlow } from '@/bookkeeping/cashflow';
 import {
+  aggregateTrialByLevel,
   computeBalanceSheet,
   computeIncome,
   computeIncomeYtd,
@@ -71,6 +72,8 @@ export default function ReportsPage() {
     () => new URLSearchParams(window.location.search).get('tab') || 'balance'
   );
   const [detailCode, setDetailCode] = useState('');
+  // 科目余额表级次：1/2/3 按级次汇总，「全部」保留到最末级明细
+  const [trialLevel, setTrialLevel] = useState<number>(0);
 
   const { vouchers } = data;
 
@@ -82,6 +85,12 @@ export default function ReportsPage() {
       trialBalance: computeTrialBalance(vouchers, opening),
     };
   }, [vouchers, opening]);
+
+  /** 按级次汇总后的余额表（会计实务里「一级科目余额」= 本科目 + 全部下级之和） */
+  const trialByLevel = useMemo(
+    () => (trialLevel ? aggregateTrialByLevel(trialBalance, trialLevel) : trialBalance),
+    [trialBalance, trialLevel]
+  );
 
   // ---------- 资产负债表 ----------
   const { assets, liabilities, equity, assetTotal, liabilityTotal, equityTotal, balanced } = balanceSheet;
@@ -184,15 +193,15 @@ export default function ReportsPage() {
 
   // ---------- 科目余额表 ----------
   const trialTotals = {
-    openingDebit: round2(sum(trialBalance.map((item) => item.openingDebit))),
-    openingCredit: round2(sum(trialBalance.map((item) => item.openingCredit))),
-    debit: round2(sum(trialBalance.map((item) => item.debit))),
-    credit: round2(sum(trialBalance.map((item) => item.credit))),
-    endingDebit: round2(sum(trialBalance.map((item) => item.endingDebit))),
-    endingCredit: round2(sum(trialBalance.map((item) => item.endingCredit))),
+    openingDebit: round2(sum(trialByLevel.map((item) => item.openingDebit))),
+    openingCredit: round2(sum(trialByLevel.map((item) => item.openingCredit))),
+    debit: round2(sum(trialByLevel.map((item) => item.debit))),
+    credit: round2(sum(trialByLevel.map((item) => item.credit))),
+    endingDebit: round2(sum(trialByLevel.map((item) => item.endingDebit))),
+    endingCredit: round2(sum(trialByLevel.map((item) => item.endingCredit))),
   };
   const trialRows: TrialRow[] = [
-    ...trialBalance,
+    ...trialByLevel,
     { code: '', name: '合计', ...trialTotals, bold: true },
   ];
 
@@ -532,6 +541,24 @@ export default function ReportsPage() {
         {reportCard(
           '科目余额表',
           <>
+            <div style={{ marginBottom: 10, display: 'flex', gap: 10, alignItems: 'center' }}>
+              <Text type="secondary" style={{ fontSize: 12 }}>科目级次</Text>
+              <Select
+                size="small"
+                style={{ width: 150 }}
+                value={trialLevel}
+                onChange={(value) => setTrialLevel(Number(value))}
+                options={[
+                  { label: '一级科目（汇总）', value: 1 },
+                  { label: '二级科目', value: 2 },
+                  { label: '三级科目', value: 3 },
+                  { label: '全部明细', value: 0 },
+                ]}
+              />
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                一级科目余额 = 本科目 + 全部下级明细之和
+              </Text>
+            </div>
             <Table
               rowKey="code"
               columns={trialColumns}
