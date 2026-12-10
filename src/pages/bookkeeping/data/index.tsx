@@ -11,7 +11,7 @@ const { Title, Text } = Typography;
 const { Row, Col: ColItem } = Grid;
 
 export default function DataPage() {
-  const { enterprise, enterprises, allData, scope, enterpriseId, restoreData, resetToSeed, savedAt, storageMode } = useEnterprise();
+  const { enterprise, enterprises, allData, scope, enterpriseId, restoreData, resetToSeed, savedAt, storageMode, cacheStatus, cacheBytes } = useEnterprise();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const state = useMemo(
@@ -167,6 +167,25 @@ export default function DataPage() {
         </ColItem>
       </Row>
 
+      {cacheStatus !== 'ok' && (
+        <Alert
+          style={{ marginTop: 16 }}
+          type={cacheStatus === 'failed' ? 'error' : 'warning'}
+          title={
+            cacheStatus === 'failed'
+              ? '浏览器缓存写入失败'
+              : cacheStatus === 'metadata-only'
+                ? '数据量超出浏览器缓存上限，只缓存了必要信息'
+                : '数据量较大，浏览器缓存已省略操作日志'
+          }
+          content={
+            '账套数据以本地数据库为准，浏览器缓存只是加速。当前数据量 ' +
+            (cacheBytes / 1024 / 1024).toFixed(2) +
+            ' MB，浏览器单站点上限约 5MB，超出后会自动降级。建议定期用「导出备份」另存一份。'
+          }
+        />
+      )}
+
       <Card style={{ marginTop: 16 }} title="存档说明">
         <Descriptions
           column={1}
@@ -175,6 +194,10 @@ export default function DataPage() {
             { label: '存档位置状态', value: storageMode === 'remote' ? '已镜像到本地数据库' : '未连接本地服务，数据只在浏览器里' },
             { label: '自动保存', value: '任何新增凭证、导入发票、切换账套都会立即存档' },
             { label: '备份内容', value: '全部账套的发票与凭证、当前账套、当前工作空间' },
+            {
+              label: '数据体积',
+              value: (cacheBytes / 1024 / 1024).toFixed(2) + ' MB（浏览器缓存上限约 5MB）',
+            },
             { label: '导出格式', value: 'JSON（可再次导入恢复）' },
           ]}
         />

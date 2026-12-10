@@ -1635,6 +1635,63 @@ function runAll(buildDir) {
     portalMod.listPortalPeriods(portalEnterprise, undefined).join(',') === '2026-11');
   check('期间标签格式', portalMod.periodLabelOf('2026-03') === '2026年3月', portalMod.periodLabelOf('2026-03'));
 
+  // ---------------- 浏览器缓存体积与降级 ----------------
+  section('缓存体积与降级');
+  const storageMod = load('storage.js');
+  const makeDataSet = (count) => ({
+    invoices: [],
+    vouchers: Array.from({ length: count }, (_, index) => ({
+      id: 'v' + index,
+      number: '记-202601-' + String(index).padStart(4, '0'),
+      date: '2026-01-31',
+      summary: '测试凭证',
+      status: 'posted',
+      source: 'manual',
+      templateName: '人工',
+      invoiceIds: [],
+      entries: [
+        { id: 'e1', summary: '', accountCode: '1002', accountName: '银行存款', debit: 100, credit: 0 },
+        { id: 'e2', summary: '', accountCode: '5001', accountName: '主营业务收入', debit: 0, credit: 100 },
+      ],
+      createdAt: '',
+    })),
+    accounts: [],
+  });
+
+  const smallState = {
+    scope: 'enterprise',
+    enterpriseId: 'e1',
+    dataByEnterprise: { e1: makeDataSet(10) },
+    enterprises: [{ id: 'e1', name: '客户一' }],
+    audit: [{ id: 'a1', at: '2026-01-01', action: '测试', detail: '内容' }],
+  };
+  const smallBytes = storageMod.estimateStateBytes(smallState);
+  check('体积估算为正数', smallBytes > 0, String(smallBytes));
+  check('体积估算随凭证数增长',
+    storageMod.estimateStateBytes({ ...smallState, dataByEnterprise: { e1: makeDataSet(100) } }) > smallBytes);
+
+  const attempts = storageMod.buildCacheAttempts(smallState);
+  check('降级方案为三级', attempts.length === 3, String(attempts.length));
+  check('第一级标记 ok', attempts[0].status === 'ok');
+  check('第二级去掉操作日志',
+    attempts[1].status === 'trimmed' && attempts[1].payload.audit.length === 0 && Object.keys(attempts[1].payload.dataByEnterprise).length === 1);
+  check('第三级只留元信息',
+    attempts[2].status === 'metadata-only' && Object.keys(attempts[2].payload.dataByEnterprise).length === 0);
+  check('降级不丢客户列表', attempts[2].payload.enterprises.length === 1);
+  check('缓存预算为 4MB', storageMod.CACHE_BUDGET_BYTES === 4 * 1024 * 1024, String(storageMod.CACHE_BUDGET_BYTES));
+
+  // 粗略量化：单张凭证约占多少字节，用于推算上限
+  const oneVoucherBytes = storageMod.estimateStateBytes({
+    ...smallState,
+    dataByEnterprise: { e1: makeDataSet(1) },
+  });
+  const hundredVoucherBytes = storageMod.estimateStateBytes({
+    ...smallState,
+    dataByEnterprise: { e1: makeDataSet(100) },
+  });
+  const perVoucher = Math.round((hundredVoucherBytes - oneVoucherBytes) / 99);
+  check('单张凭证体积在合理范围（300~800 字节）', perVoucher >= 300 && perVoucher <= 800, String(perVoucher));
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

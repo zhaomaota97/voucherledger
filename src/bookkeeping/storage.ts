@@ -54,24 +54,72 @@ export function loadState(): StoredState | null {
   }
 }
 
-/** 存档到 localStorage（自动保存，失败不阻塞业务） */
+export type CacheStatus = 'ok' | 'trimmed' | 'metadata-only' | 'failed';
+
+/** 浏览器 localStorage 常见上限约 5MB，留出余量后按 4MB 控制 */
+export const CACHE_BUDGET_BYTES = 4 * 1024 * 1024;
+
+/** 估算一份存档的字节数（按 UTF-8 上限，中文按 3 字节计） */
+export function estimateStateBytes(state: {
+  scope: 'enterprise' | 'global';
+  enterpriseId: string;
+  dataByEnterprise: Record<string, DataSet>;
+  enterprises?: Enterprise[];
+  audit?: AuditEntry[];
+}): number {
+  try {
+    const text = JSON.stringify({ ...state, version: VERSION, savedAt: 'x' });
+    let bytes = 0;
+    for (let index = 0; index < text.length; index += 1) {
+      const code = text.charCodeAt(index);
+      bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : 3;
+    }
+    return bytes;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * 生成缓存降级方案：完整 → 去掉操作日志 → 只留元信息。
+ *
+ * 数据量大的代账公司（几十户、几年）会超出浏览器缓存上限。
+ * 真正的账套数据以本地数据库为准，浏览器缓存只是加速，
+ * 所以写不进去时逐级瘦身，而不是整份写入失败、什么都不留。
+ */
+export function buildCacheAttempts(state: {
+  scope: 'enterprise' | 'global';
+  enterpriseId: string;
+  dataByEnterprise: Record<string, DataSet>;
+  enterprises?: Enterprise[];
+  audit?: AuditEntry[];
+}): Array<{ payload: StoredState; status: CacheStatus }> {
+  const base: StoredState = { ...state, version: VERSION, savedAt: new Date().toISOString() };
+  return [
+    { payload: base, status: 'ok' },
+    { payload: { ...base, audit: [] }, status: 'trimmed' },
+    { payload: { ...base, audit: [], dataByEnterprise: {} }, status: 'metadata-only' },
+  ];
+}
+
+/** 存档到 localStorage：写不下时逐级降级，返回实际使用的级别 */
 export function saveState(state: {
   scope: 'enterprise' | 'global';
   enterpriseId: string;
   dataByEnterprise: Record<string, DataSet>;
   enterprises?: Enterprise[];
   audit?: AuditEntry[];
-}): void {
-  try {
-    const payload: StoredState = {
-      ...state,
-      version: VERSION,
-      savedAt: new Date().toISOString(),
-    };
-    localStorage.setItem(KEY, JSON.stringify(payload));
-  } catch (error) {
-    console.warn('本地存档失败', error);
+}): CacheStatus {
+  const attempts = buildCacheAttempts(state);
+  for (const attempt of attempts) {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(attempt.payload));
+      return attempt.status;
+    } catch (error) {
+      console.warn('浏览器缓存写入失败，尝试降级', attempt.status, error);
+    }
   }
+  return 'failed';
 }
 
 export function clearState(): void {

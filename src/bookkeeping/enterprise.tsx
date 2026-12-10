@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Enterprise, TaxpayerType, Voucher } from './types';
 import { generateVouchers } from './utils';
-import { loadState, saveState, clearState, type DataSet } from './storage';
+import { loadState, saveState, clearState, estimateStateBytes, type DataSet } from './storage';
 import {
   defaultOpeningRows,
   emptyOpeningRows,
@@ -155,6 +155,10 @@ interface EnterpriseContextValue {
   resetToSeed: () => void;
   /** 最近一次存档时间 */
   savedAt: string;
+  /** 浏览器缓存写入结果（数据量大时会降级） */
+  cacheStatus: 'ok' | 'trimmed' | 'metadata-only' | 'failed';
+  /** 当前存档体积（字节） */
+  cacheBytes: number;
   /** 操作留痕（倒序，最多 500 条） */
   audit: AuditEntry[];
   /** 记录一条操作留痕 */
@@ -171,6 +175,10 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
   const [scope, setScope] = useState<WorkspaceScope>(initialScope);
   const [dataByEnterprise, setDataByEnterprise] = useState(initialData);
   const [savedAt, setSavedAt] = useState(restored?.savedAt ?? '');
+  /** 浏览器缓存写入结果：数据量大时会降级 */
+  const [cacheStatus, setCacheStatus] = useState<'ok' | 'trimmed' | 'metadata-only' | 'failed'>('ok');
+  /** 当前存档体积（字节） */
+  const [cacheBytes, setCacheBytes] = useState(0);
   const [storageMode, setStorageMode] = useState<'local' | 'remote'>('local');
   const [audit, setAudit] = useState<AuditEntry[]>(restored?.audit ?? []);
   const [ready, setReady] = useState(false);
@@ -237,7 +245,9 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
   useEffect(() => {
     if (!ready) return;
     const stamp = new Date().toISOString();
-    saveState({ scope, enterpriseId, dataByEnterprise, enterprises: enterpriseList, audit });
+    const cache = { scope, enterpriseId, dataByEnterprise, enterprises: enterpriseList, audit };
+    setCacheStatus(saveState(cache));
+    setCacheBytes(estimateStateBytes(cache));
     setSavedAt(stamp);
     const payload: StoredState = {
       version: 1,
@@ -248,6 +258,7 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
       audit,
       savedAt: stamp,
     };
+    if (pushTimer.current) window.clearTimeout(pushTimer.current);
     if (pushTimer.current) window.clearTimeout(pushTimer.current);
     pushTimer.current = window.setTimeout(() => {
       void pushRemoteState(payload).then((ok) => {
@@ -502,6 +513,8 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
         log('清空存档并恢复初始数据');
       },
       savedAt,
+      cacheStatus,
+      cacheBytes,
       storageMode,
       audit,
       log,
