@@ -20,6 +20,7 @@ import { pullRemoteState, pushRemoteState } from './remote';
 import type { StoredState } from './storage';
 import { enterpriseApi } from '@/utils/apiClient';
 import { setActiveTemplates } from './templateEngine';
+import { setCashflowMappings } from './cashflow';
 
 export type BookkeepingData = DataSet;
 export type { Enterprise };
@@ -208,11 +209,15 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
     );
   };
 
-  // 载入票据凭证模板（生成凭证的规则），全局注册给 templateEngine
+  // 载入票据凭证模板（生成凭证的规则）与现金流量映射，全局注册
   useEffect(() => {
     enterpriseApi
       .ticketTemplates()
       .then((res) => setActiveTemplates((res.items || []) as any))
+      .catch(() => undefined);
+    enterpriseApi
+      .cashflowItems()
+      .then((res) => setCashflowMappings((res.items || []) as any))
       .catch(() => undefined);
   }, []);
   // 启动时先向本地服务要一次存档。  // 服务端是唯一事实来源：只要服务可达就以它为准，

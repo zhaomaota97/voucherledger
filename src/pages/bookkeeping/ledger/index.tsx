@@ -29,6 +29,7 @@ import {
   IconUpload,
 } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
+import { enterpriseApi, VoucherTemplateRow } from '@/utils/apiClient';
 import { VoucherPrint, VoucherBatchPrint } from '@/components/VoucherPrint';
 import {
   ATTACHMENT_BUDGET_BYTES,
@@ -136,6 +137,8 @@ export default function LedgerPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [manualOpen, setManualOpen] = useState(false);
+  const [voucherTpls, setVoucherTpls] = useState<VoucherTemplateRow[]>([]);
+  const [manualTplId, setManualTplId] = useState<number | undefined>(undefined);
   const [manualType, setManualType] = useState<QuickEntryType>('salary');
   const [manualAmount, setManualAmount] = useState<number | undefined>();
   const [manualSummary, setManualSummary] = useState('');
@@ -370,6 +373,13 @@ export default function LedgerPage() {
     });
   };
 
+  useEffect(() => {
+    enterpriseApi
+      .templates()
+      .then((res) => setVoucherTpls((res.items || []).filter((t) => (t.entries || []).length > 0)))
+      .catch(() => undefined);
+  }, []);
+
   const openManual = () => {
     setManualType('salary');
     setManualAmount(undefined);
@@ -428,6 +438,35 @@ export default function LedgerPage() {
       Message.error('请输入大于 0 的金额');
       return;
     }
+
+    // 选了「凭证模板」就按模板分录生成（口头记账的口径）
+    const tpl = manualTplId ? voucherTpls.find((t) => t.id === manualTplId) : undefined;
+    if (tpl) {
+      try {
+        const voucher = createCustomVoucher(
+          {
+            date: manualDate || periodEndOfDate(),
+            summary: manualSummary.trim() || tpl.summary_template || tpl.name,
+            lines: (tpl.entries || []).map((e: any) => ({
+              accountCode: e.accountNumber,
+              debit: Number(e.dc) === 1 ? manualAmount : 0,
+              credit: Number(e.dc) === 1 ? 0 : manualAmount,
+              summary: e.fabstract || manualSummary.trim() || tpl.name,
+            })),
+            periodKey: period.key,
+          },
+          data.vouchers,
+          accounts
+        );
+        updateData((current) => ({ ...current, vouchers: [voucher, ...current.vouchers] }));
+        setManualOpen(false);
+        Message.success(`已按模板「${tpl.name}」生成凭证 ${voucher.number}`);
+      } catch (error) {
+        Message.error(error instanceof Error ? error.message : '生成失败');
+      }
+      return;
+    }
+
     const voucher = createManualVoucher(
       manualType,
       manualAmount,
@@ -1026,6 +1065,21 @@ export default function LedgerPage() {
 
           {manualMode === 'quick' && (
             <>
+              <Form.Item label="凭证模板（可选）">
+                <Select
+                  allowClear
+                  placeholder="选择模板后按模板分录生成"
+                  value={manualTplId}
+                  onChange={(v) => setManualTplId(v as number)}
+                  showSearch
+                >
+                  {voucherTpls.map((t) => (
+                    <Select.Option key={t.id} value={t.id}>
+                      {t.category ? `${t.category} · ${t.name}` : t.name}
+                    </Select.Option>
+                  ))}
+                </Select>
+              </Form.Item>
               <Form.Item label="业务类型">
                 <Select
                   value={manualType}

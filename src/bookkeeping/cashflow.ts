@@ -14,6 +14,75 @@ export interface CashFlowRow {
 
 type Direction = 'in' | 'out';
 
+/** 账无忧现金流量项目名 → 本项目报表行名 */
+const CANON: Record<string, string> = {
+  '销售产成品、商品、提供劳务收到的现金': '销售商品、提供劳务收到的现金',
+  '购买原材料、商品、接受劳务支付的现金': '购买商品、接受劳务支付的现金',
+  '支付的职工薪酬': '支付给职工以及为职工支付的现金',
+  '支付的税费': '支付的各项税费',
+  '偿还借款本金支付的现金': '偿还债务支付的现金',
+  '偿还借款利息支付的现金': '分配股利、利润或偿付利息支付的现金',
+  '分配利润支付的现金': '分配股利、利润或偿付利息支付的现金',
+  '吸收投资者投资收到的现金': '吸收投资收到的现金',
+};
+
+export const canonCashflowName = (raw: string) => CANON[(raw || '').trim()] || (raw || '').trim();
+
+interface CashMapping {
+  debitMaj: string;
+  creditMaj: string;
+  debitAddit: string;
+  creditAddit: string;
+}
+
+/** 科目 → 现金流量项目 映射（来自账无忧 /gj/cash，404 条） */
+let MAPPING: Record<string, CashMapping> = {};
+
+const parseSide = (raw: string) => {
+  const out = { debit: '', credit: '' };
+  (raw || '').split('|').forEach((part) => {
+    const [side, ...rest] = part.split(':');
+    const value = rest.join(':').trim();
+    if (side === '借') out.debit = value;
+    if (side === '贷') out.credit = value;
+  });
+  return out;
+};
+
+export function setCashflowMappings(
+  rows: { account_code: string; main_item: string; schedule_item?: string }[]
+) {
+  const next: Record<string, CashMapping> = {};
+  (rows || []).forEach((row) => {
+    const main = parseSide(row.main_item);
+    const addit = parseSide(row.schedule_item || '');
+    next[row.account_code] = {
+      debitMaj: main.debit,
+      creditMaj: main.credit,
+      debitAddit: addit.debit,
+      creditAddit: addit.credit,
+    };
+  });
+  MAPPING = next;
+}
+
+export const hasCashflowMappings = () => Object.keys(MAPPING).length > 0;
+
+/** 按映射取项目名：现金流入看对方科目的贷方项目，流出看借方项目 */
+function mappedItem(contraCode: string, inflow: boolean): string | null {
+  const hit = MAPPING[contraCode];
+  if (!hit) {
+    // 明细科目未单独映射时，退到父级科目
+    const parent = Object.keys(MAPPING)
+      .filter((code) => contraCode.startsWith(code) && code.length < contraCode.length)
+      .sort((a, b) => b.length - a.length)[0];
+    if (!parent) return null;
+    return mappedItem(parent, inflow);
+  }
+  const raw = inflow ? hit.creditMaj : hit.debitMaj;
+  return raw ? canonCashflowName(raw) : null;
+}
+
 const CASH_PREFIXES = ['1001', '1002', '1012'];
 
 const isCash = (code: string) => CASH_PREFIXES.some((prefix) => code.startsWith(prefix));
@@ -138,8 +207,12 @@ export function collectCashMovements(vouchers: Voucher[], accounts?: AccountRow[
         (left, right) => Math.abs(right.debit - right.credit) - Math.abs(left.debit - left.credit)
       )[0];
 
+      // 优先用账无忧的科目→现金流量项目映射，映射不到再退回按科目类别推断
+      const mapped = contra ? mappedItem(contra.accountCode, cashNet > 0) : null;
       movements.push({
-        item: classifyCashFlow(contra ? contra.accountCode : '', cashNet > 0 ? 'in' : 'out', accounts),
+        item:
+          mapped ||
+          classifyCashFlow(contra ? contra.accountCode : '', cashNet > 0 ? 'in' : 'out', accounts),
         // 流出记负数，与旧的净额口径保持一致
         amount: cashNet,
       });
