@@ -1,13 +1,26 @@
 import type { StoredState } from './storage';
+import { getToken } from '@/utils/auth';
 
 const ENDPOINT = '/api/state';
-const TIMEOUT = 3000;
+const TIMEOUT = 5000;
+
+const authHeaders = (extra?: HeadersInit): HeadersInit => {
+  const token = getToken();
+  return {
+    ...(extra || {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+};
 
 const request = async (init?: RequestInit): Promise<Response> => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT);
   try {
-    return await fetch(ENDPOINT, { ...init, signal: controller.signal });
+    return await fetch(ENDPOINT, {
+      ...init,
+      headers: authHeaders(init?.headers),
+      signal: controller.signal,
+    });
   } finally {
     clearTimeout(timer);
   }
@@ -61,7 +74,7 @@ export async function listBackups(): Promise<BackupInfo[]> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT);
     try {
-      const response = await fetch('/api/backups', { signal: controller.signal });
+      const response = await fetch('/api/backups', { headers: authHeaders(), signal: controller.signal });
       if (!response.ok) return [];
       const data = await response.json();
       return data?.ok && Array.isArray(data.backups) ? (data.backups as BackupInfo[]) : [];
@@ -80,6 +93,7 @@ export async function fetchBackup(name: string): Promise<StoredState | null> {
     const timer = setTimeout(() => controller.abort(), TIMEOUT * 2);
     try {
       const response = await fetch(`/api/backups/${encodeURIComponent(name)}`, {
+        headers: authHeaders(),
         signal: controller.signal,
       });
       if (!response.ok) return null;
@@ -103,7 +117,7 @@ export async function createBackup(): Promise<string | null> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT);
     try {
-      const response = await fetch('/api/backups', { method: 'POST', signal: controller.signal });
+      const response = await fetch('/api/backups', { method: 'POST', headers: authHeaders(), signal: controller.signal });
       if (!response.ok) return null;
       const data = await response.json();
       return data?.name ?? null;

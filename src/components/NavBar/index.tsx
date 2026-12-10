@@ -36,6 +36,7 @@ import Settings from '../Settings';
 import styles from './style/index.module.less';
 import BRAND from '@/branding';
 import useStorage from '@/utils/useStorage';
+import { getUser, clearAuth } from '@/utils/auth';
 import { generatePermission } from '@/routes';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { parsePeriod } from '@/bookkeeping/period';
@@ -50,11 +51,13 @@ function Navbar({ show }: { show: boolean }) {
   const dispatch = useDispatch();
 
   const [_, setUserStatus] = useStorage('userStatus');
-  const [role, setRole] = useStorage('userRole', 'admin');
+  const authUser = getUser();
+  const role = authUser?.role === 'admin' ? 'admin' : 'user';
 
   const { theme, setTheme } = useContext(GlobalContext);
 
   function logout() {
+    clearAuth();
     setUserStatus('logout');
     window.location.href = '/login';
   }
@@ -62,6 +65,10 @@ function Navbar({ show }: { show: boolean }) {
   function onMenuItemClick(key) {
     if (key === 'logout') {
       logout();
+    } else if (key === 'admin-space') {
+      history.push('/admin/overview');
+    } else if (key === 'setting') {
+      history.push('/bookkeeping/enterprise');
     } else {
       Message.info(`You clicked ${key}`);
     }
@@ -91,31 +98,21 @@ function Navbar({ show }: { show: boolean }) {
     );
   }
 
-  const handleChangeRole = () => {
-    const newRole = role === 'admin' ? 'user' : 'admin';
-    setRole(newRole);
-  };
-
   const droplist = (
     <Menu onClickMenuItem={onMenuItemClick}>
-      <Menu.SubMenu
-        key="role"
-        title={
-          <>
-            <IconUser className={styles['dropdown-icon']} />
-            <span className={styles['user-role']}>
-              {role === 'admin'
-                ? t['menu.user.role.admin']
-                : t['menu.user.role.user']}
-            </span>
-          </>
-        }
-      >
-        <Menu.Item onClick={handleChangeRole} key="switch role">
-          <IconTag className={styles['dropdown-icon']} />
-          {t['menu.user.switchRoles']}
+      <Menu.Item key="role" disabled>
+        <IconUser className={styles['dropdown-icon']} />
+        <span className={styles['user-role']}>
+          {authUser?.display_name || authUser?.account || '未登录'}
+          {role === 'admin' ? '（管理员）' : ''}
+        </span>
+      </Menu.Item>
+      {role === 'admin' && (
+        <Menu.Item key="admin-space">
+          <IconSettings className={styles['dropdown-icon']} />
+          管理空间
         </Menu.Item>
-      </Menu.SubMenu>
+      )}
       <Menu.Item key="setting">
         <IconSettings className={styles['dropdown-icon']} />
         {t['menu.user.setting']}

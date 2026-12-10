@@ -34,9 +34,9 @@ export default defineConfig({
       ignored: ['**/.*tmpdir/**', '**/.*.tmp', '**/node_modules/**', '**/dist/**'],
     },
     proxy: {
-      // 本地存档服务（python server/server.py）
+      // 本地后端（FastAPI，默认 8789）
       '/api': {
-        target: 'http://127.0.0.1:8787',
+        target: 'http://127.0.0.1:8789',
         changeOrigin: true,
       },
     },

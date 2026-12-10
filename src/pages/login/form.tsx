@@ -5,6 +5,7 @@ import {
   Link,
   Button,
   Space,
+  Message,
 } from '@arco-design/web-react';
 import { FormInstance } from '@arco-design/web-react/es/Form';
 import { IconLock, IconUser } from '@arco-design/web-react/icon';
@@ -12,6 +13,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import useStorage from '@/utils/useStorage';
 import useLocale from '@/utils/useLocale';
+import { setToken, setUser } from '@/utils/auth';
 import locale from './locale';
 import styles from './style/index.module.less';
 
@@ -19,6 +21,7 @@ export default function LoginForm() {
   const formRef = useRef<FormInstance>();
   const [errorMessage, setErrorMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  const [mode, setMode] = useState<'login' | 'register'>('login');
   const [loginParams, setLoginParams, removeLoginParams] =
     useStorage('loginParams');
 
@@ -27,47 +30,54 @@ export default function LoginForm() {
   const [rememberPassword, setRememberPassword] = useState(!!loginParams);
 
   function afterLoginSuccess(params) {
-    // 记住密码
     if (rememberPassword) {
       setLoginParams(JSON.stringify(params));
     } else {
       removeLoginParams();
     }
-    // 记录登录状态
     localStorage.setItem('userStatus', 'login');
-    // 跳转首页
     window.location.href = '/';
   }
 
-  function login(params) {
+  function handleAuthResponse(res, params) {
+    const { token, user } = res.data || {};
+    if (!token || !user) {
+      setErrorMessage(res.data?.detail || '登录失败');
+      return;
+    }
+    setToken(token);
+    setUser(user);
+    afterLoginSuccess(params);
+  }
+
+  function submit(params) {
     setErrorMessage('');
     setLoading(true);
+    const url = mode === 'login' ? '/api/auth/login' : '/api/auth/register';
     axios
-      .post('/api/user/login', params)
-      .then((res) => {
-        const { status, msg } = res.data;
-        if (status === 'ok') {
-          afterLoginSuccess(params);
-        } else {
-          setErrorMessage(msg || t['login.form.login.errMsg']);
-        }
+      .post(url, {
+        account: params.userName,
+        password: params.password,
       })
-      .catch(() => {
-        // 接口不可用时也要给人看得懂的提示，而不是静默失败
-        setErrorMessage(t['login.form.login.errMsg']);
+      .then((res) => handleAuthResponse(res, params))
+      .catch((err) => {
+        const detail =
+          err?.response?.data?.detail ||
+          err?.response?.data?.msg ||
+          t['login.form.login.errMsg'];
+        setErrorMessage(
+          Array.isArray(detail) ? '参数不合法' : String(detail || '')
+        );
       })
-      .finally(() => {
-        setLoading(false);
-      });
+      .finally(() => setLoading(false));
   }
 
   function onSubmitClick() {
     formRef.current.validate().then((values) => {
-      login(values);
+      submit(values);
     });
   }
 
-  // 读取 localStorage，设置初始值
   useEffect(() => {
     const rememberPassword = !!loginParams;
     setRememberPassword(rememberPassword);
@@ -77,18 +87,27 @@ export default function LoginForm() {
     }
   }, [loginParams]);
 
+  const toggleMode = () => {
+    setMode(mode === 'login' ? 'register' : 'login');
+    setErrorMessage('');
+  };
+
   return (
     <div className={styles['login-form-wrapper']}>
-      <div className={styles['login-form-title']}>{t['login.form.title']}</div>
+      <div className={styles['login-form-title']}>
+        {mode === 'login' ? t['login.form.title'] : '注册新账号'}
+      </div>
       <div className={styles['login-form-sub-title']}>
-        {t['login.form.subTitle']}
+        {mode === 'login'
+          ? t['login.form.subTitle']
+          : '注册后是一个空账套，不会看到任何既有数据'}
       </div>
       <div className={styles['login-form-error-msg']}>{errorMessage}</div>
       <Form
         className={styles['login-form']}
         layout="vertical"
         ref={formRef}
-        initialValues={{ userName: 'admin', password: 'admin' }}
+        initialValues={{ userName: '', password: '' }}
       >
         <Form.Item
           field="userName"
@@ -102,7 +121,12 @@ export default function LoginForm() {
         </Form.Item>
         <Form.Item
           field="password"
-          rules={[{ required: true, message: t['login.form.password.errMsg'] }]}
+          rules={[
+            { required: true, message: t['login.form.password.errMsg'] },
+            ...(mode === 'register'
+              ? [{ minLength: 6, message: '密码至少 6 位' }]
+              : []),
+          ]}
         >
           <Input.Password
             prefix={<IconLock />}
@@ -111,21 +135,32 @@ export default function LoginForm() {
           />
         </Form.Item>
         <Space size={16} direction="vertical">
-          <div className={styles['login-form-password-actions']}>
-            <Checkbox checked={rememberPassword} onChange={setRememberPassword}>
-              {t['login.form.rememberPassword']}
-            </Checkbox>
-            <Link>{t['login.form.forgetPassword']}</Link>
-          </div>
-          <Button type="primary" long onClick={onSubmitClick} loading={loading}>
-            {t['login.form.login']}
+          {mode === 'login' && (
+            <div className={styles['login-form-password-actions']}>
+              <Checkbox
+                checked={rememberPassword}
+                onChange={setRememberPassword}
+              >
+                {t['login.form.rememberPassword']}
+              </Checkbox>
+              <Link>{t['login.form.forgetPassword']}</Link>
+            </div>
+          )}
+          <Button
+            type="primary"
+            long
+            onClick={onSubmitClick}
+            loading={loading}
+          >
+            {mode === 'login' ? t['login.form.login'] : '注册并登录'}
           </Button>
           <Button
             type="text"
             long
             className={styles['login-form-register-btn']}
+            onClick={toggleMode}
           >
-            {t['login.form.register']}
+            {mode === 'login' ? t['login.form.register'] : '返回登录'}
           </Button>
         </Space>
       </Form>

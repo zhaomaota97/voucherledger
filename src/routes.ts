@@ -46,6 +46,17 @@ export const globalRoutes: IRoute[] = [
       { name: '数据管理', key: 'bookkeeping/data' },
       { name: '操作日志', key: 'bookkeeping/audit' },
       {
+        // 仅管理员可见：用叶子名做资源名，普通用户（只有 read）会被过滤掉
+        name: '管理空间',
+        key: 'admin',
+        requiredPermissions: [{ resource: '平台概况', actions: ['*'] }],
+        children: [
+          { name: '平台概况', key: 'admin/overview' },
+          { name: '用户管理', key: 'admin/users' },
+          { name: '系统设置', key: 'admin/settings' },
+        ],
+      },
+      {
         name: 'menu.dashboard',
         key: 'dashboard',
         ignore: true,
