@@ -775,6 +775,26 @@ function runAll(buildDir) {
   check('「计提所得税」计入费用不被排除', Math.abs(incomeWithTax.incomeTax - 500) < 0.005, String(incomeWithTax.incomeTax));
   check('净利润 = 收入 − 所得税', Math.abs(incomeWithTax.netProfit - 9500) < 0.005, String(incomeWithTax.netProfit));
 
+  // 营业外收入不能并入营业收入（真实账套里就踩过）
+  const accountsWithNonOp = [
+    { code: '5001', name: '主营业务收入', category: 'profit', direction: 'credit', enabled: true },
+    { code: '5301', name: '营业外收入', category: 'profit', direction: 'credit', enabled: true },
+    { code: '5711', name: '营业外支出', category: 'profit', direction: 'debit', enabled: true },
+    { code: '5111', name: '投资收益', category: 'profit', direction: 'credit', enabled: true },
+    { code: '1122', name: '应收账款', category: 'asset', direction: 'debit', enabled: true },
+    { code: '1002', name: '银行存款', category: 'asset', direction: 'debit', enabled: true },
+  ];
+  const nonOpVouchers = [
+    voucher('记-N-001', 'manual', [entry('1122', '应收账款', 10000, 0), entry('5001', '主营业务收入', 0, 10000)]),
+    voucher('记-N-002', 'manual', [entry('1002', '银行存款', 470, 0), entry('5301', '营业外收入', 0, 470)]),
+    voucher('记-N-003', 'manual', [entry('5711', '营业外支出', 100, 0), entry('1002', '银行存款', 0, 100)]),
+    voucher('记-N-004', 'manual', [entry('1002', '银行存款', 300, 0), entry('5111', '投资收益', 0, 300)]),
+  ];
+  const nonOpIncome = statements.computeIncomeByAccounts(nonOpVouchers, accountsWithNonOp);
+  check('营业收入不含营业外收入', Math.abs(nonOpIncome.revenue - 10000) < 0.005, String(nonOpIncome.revenue));
+  check('利润总额含营业外收支与投资收益',
+    Math.abs(nonOpIncome.profitBeforeTax - (10000 + 470 - 100 + 300)) < 0.005, String(nonOpIncome.profitBeforeTax));
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

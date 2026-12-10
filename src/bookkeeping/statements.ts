@@ -398,6 +398,8 @@ export function computeIncomeByAccounts(
     if (/销售费用|经营费用/.test(name)) return 'selling';
     if (/管理费用/.test(name)) return 'admin';
     if (/财务费用/.test(name)) return 'finance';
+    // 营业外收支、投资收益、政府补助等在利润表里单独列示，不能并入营业收入
+    if (/营业外|投资收益|补贴|政府补助|公允价值变动/.test(name)) return 'other';
     if (/收入/.test(name) && direction === 'credit') return 'revenue';
     if (/成本/.test(name)) return 'cost';
     return 'other';
