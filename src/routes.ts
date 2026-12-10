@@ -46,6 +46,7 @@ export const globalRoutes: IRoute[] = [
       {
         name: 'menu.dashboard',
         key: 'dashboard',
+        ignore: true,
         children: [
           { name: 'menu.dashboard.workplace', key: 'dashboard/workplace' },
           {
@@ -60,6 +61,7 @@ export const globalRoutes: IRoute[] = [
       {
         name: 'menu.visualization',
         key: 'visualization',
+        ignore: true,
         children: [
           {
             name: 'menu.visualization.dataAnalysis',
@@ -88,6 +90,7 @@ export const globalRoutes: IRoute[] = [
       {
         name: 'menu.list',
         key: 'list',
+        ignore: true,
         children: [
           { name: 'menu.list.searchTable', key: 'list/search-table' },
           { name: 'menu.list.cardList', key: 'list/card' },
@@ -96,6 +99,7 @@ export const globalRoutes: IRoute[] = [
       {
         name: 'menu.form',
         key: 'form',
+        ignore: true,
         children: [
           {
             name: 'menu.form.group',
@@ -116,11 +120,13 @@ export const globalRoutes: IRoute[] = [
       {
         name: 'menu.profile',
         key: 'profile',
+        ignore: true,
         children: [{ name: 'menu.profile.basic', key: 'profile/basic' }],
       },
       {
         name: 'menu.result',
         key: 'result',
+        ignore: true,
         children: [
           { name: 'menu.result.success', key: 'result/success', breadcrumb: false },
           { name: 'menu.result.error', key: 'result/error', breadcrumb: false },
@@ -129,6 +135,7 @@ export const globalRoutes: IRoute[] = [
       {
         name: 'menu.exception',
         key: 'exception',
+        ignore: true,
         children: [
           { name: 'menu.exception.403', key: 'exception/403' },
           { name: 'menu.exception.404', key: 'exception/404' },
@@ -138,6 +145,7 @@ export const globalRoutes: IRoute[] = [
       {
         name: 'menu.user',
         key: 'user',
+        ignore: true,
         children: [
           { name: 'menu.user.info', key: 'user/info' },
           { name: 'menu.user.setting', key: 'user/setting' },
