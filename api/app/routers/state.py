@@ -145,7 +145,14 @@ def put_state(body: dict, user: User = Depends(current_user), db: Session = Depe
         old_ids = db.scalars(select(Voucher.id).where(Voucher.enterprise_id == ent.id)).all()
         if old_ids:
             db.execute(delete(VoucherEntry).where(VoucherEntry.voucher_id.in_(old_ids)))
+        db.execute(delete(Invoice).where(Invoice.enterprise_id == ent.id))
         db.execute(delete(Voucher).where(Voucher.enterprise_id == ent.id))
+
+        number_to_voucher: dict[str, Voucher] = {}
+        invoice_to_number: dict[str, str] = {}
+        for v in data.get("vouchers") or []:
+            for inv_id in v.get("invoiceIds") or []:
+                invoice_to_number[inv_id] = v.get("number") or ""
         for v in data.get("vouchers") or []:
             number = v.get("number") or v.get("id") or ""
             if not number:
@@ -177,5 +184,32 @@ def put_state(body: dict, user: User = Depends(current_user), db: Session = Depe
                     )
                 )
             written += 1
+            number_to_voucher[number] = voucher
+
+        # 发票：按「凭证的 invoiceIds」回填 voucher_id，凭证册据此成组
+        for inv in data.get("invoices") or []:
+            inv_id = inv.get("id") or ""
+            if not inv_id:
+                continue
+            vnum = invoice_to_number.get(inv_id) or ""
+            link = number_to_voucher.get(vnum)
+            db.add(
+                Invoice(
+                    id=inv_id,
+                    enterprise_id=ent.id,
+                    number=inv.get("number") or "",
+                    code=inv.get("code") or "",
+                    direction=inv.get("direction") or "input",
+                    issue_date=inv.get("date") or "",
+                    counterparty=inv.get("counterparty") or "",
+                    amount=inv.get("amount") or 0,
+                    tax=inv.get("tax") or 0,
+                    total=inv.get("total") or 0,
+                    tax_rate=inv.get("taxRate") or 0,
+                    status=inv.get("status") or "pending",
+                    template_name=inv.get("templateName") or "",
+                    voucher_id=link.id if link else None,
+                )
+            )
     db.commit()
     return {"ok": True, "vouchers": written, "updatedAt": datetime.now().isoformat(timespec="seconds")}

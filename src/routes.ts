@@ -57,6 +57,7 @@ export const enterpriseRoutes: IRoute[] = [
           { name: '票据凭证模板', key: 'bookkeeping/ticket-templates' },
           { name: '现金流量项目', key: 'bookkeeping/cashflow' },
           { name: '凭证回收站', key: 'bookkeeping/recycle' },
+          { name: '附件管理', key: 'bookkeeping/attachments' },
         ],
       },
       userSettingGroup(),
