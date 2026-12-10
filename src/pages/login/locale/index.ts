@@ -1,6 +1,6 @@
 const i18n = {
   'zh-CN': {
-    'login.form.title': '登录账板正',
+    'login.form.title': '登录账账包',
     'login.form.subTitle': '为代账而生的新一代账务系统',
     'login.form.userName.errMsg': '用户名不能为空',
     'login.form.password.errMsg': '密码不能为空',

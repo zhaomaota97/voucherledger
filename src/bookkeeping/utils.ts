@@ -1,4 +1,4 @@
-﻿import type { Invoice, Voucher, VoucherEntry } from './types';
+import type { Invoice, Voucher, VoucherEntry } from './types';
 
 export const formatMoney = (value: number, digits = 2) =>
   new Intl.NumberFormat('zh-CN', {
@@ -41,9 +41,20 @@ export const entry = (
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
 const inferInputTemplate = (description: string) => {
-  if (/云|服务器|软件|技术/.test(description)) return '进项费用—云服务';
-  if (/办公|耗材|打印纸/.test(description)) return '进项费用—办公用品';
-  if (/差旅|住宿|交通/.test(description)) return '待确认—差旅服务';
+  if (/云|服务器|软件|技术|信息服务/.test(description)) return '进项费用—云服务';
+  if (/办公|耗材|打印纸|文具/.test(description)) return '进项费用—办公用品';
+  // 铁路/航空客票、住宿、打车等真实票据都归到差旅，不需要人工确认
+  if (
+    /铁路|客票|机票|航空|住宿|酒店|客房|差旅|交通|客运|打车|网约车|出租汽车|过路|通行费|停车/.test(
+      description
+    )
+  ) {
+    return '进项费用—差旅费';
+  }
+  if (/快递|物流|运输|货运/.test(description)) return '进项费用—运费';
+  if (/餐饮|餐费|食品|饮料|咖啡/.test(description)) return '进项费用—业务招待费';
+  if (/房租|租金|物业|水电|电费|水费/.test(description)) return '进项费用—水电物业';
+  if (/通信|电话|话费|宽带/.test(description)) return '进项费用—通信费';
   if (/外包|制作|印刷|物料/.test(description)) return '进项成本—制作费';
   return '进项费用—其他';
 };
@@ -71,6 +82,10 @@ const buildEntries = (group: Invoice[], voucherId: string): VoucherEntry[] => {
   if (template.includes('云服务')) debitAccount = { code: '660203', name: '管理费用—云服务费' };
   if (template.includes('办公')) debitAccount = { code: '660201', name: '管理费用—办公费' };
   if (template.includes('差旅')) debitAccount = { code: '660204', name: '管理费用—差旅费' };
+  if (template.includes('运费')) debitAccount = { code: '660205', name: '管理费用—运费' };
+  if (template.includes('业务招待')) debitAccount = { code: '660206', name: '管理费用—业务招待费' };
+  if (template.includes('水电物业')) debitAccount = { code: '660207', name: '管理费用—水电物业费' };
+  if (template.includes('通信')) debitAccount = { code: '660208', name: '管理费用—通信费' };
   if (template.includes('制作') || template.includes('外包')) debitAccount = { code: '6401', name: '主营业务成本—制作费' };
 
   return [

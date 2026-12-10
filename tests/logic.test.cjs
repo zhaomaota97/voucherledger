@@ -102,6 +102,7 @@ function runAll(buildDir) {
   const closing = load('closing.js');
   const accounts = load('accounts.js');
   const invoiceRows = load('invoiceRows.js');
+  const utils = load('utils.js');
   const importPlan = load('importPlan.js');
   const exportMod = load('export.js');
   const statements = load('statements.js');
@@ -251,6 +252,48 @@ function runAll(buildDir) {
   check('8 位日期解析', single.date === '2026-11-05', single.date);
   check('整数税率解析', Math.abs(single.taxRate - 0.13) < 0.0001, String(single.taxRate));
   check('缺价税合计时补算', Math.abs(single.total - 3000) < 0.005, String(single.total));
+
+  // ---- 真实税务导出文件特征（回归用）----
+  // 数电票：发票号码列存在但为空，真号在「数电发票号码」
+  const digitalRows = [
+    ['序号', '发票号码', '数电发票号码', '销方名称', '购方名称', '开票日期', '货物或应税劳务名称', '金额', '税额', '价税合计', '税率'],
+    ['1', '', '26212000001659068761', '沈阳鑫轩鸿农牧科技有限公司', '沈阳市于洪区靠谱信息咨询中心（个体工商户）', '2026-10-27 17:03:10', '*生产生活服务*代办费', '396.04', '3.96', '400.0', '1%'],
+    ['2', '', '26212000001661593756', '沈阳知恒控股有限公司', '沈阳市于洪区靠谱信息咨询中心（个体工商户）', '2026-10-27 17:02:43', '*生产生活服务*代办费', '297.03', '2.97', '300.0', '1%'],
+  ];
+  const digitalParsed = invoiceRows.parseInvoiceRows(digitalRows, '沈阳市于洪区靠谱信息咨询中心（个体工商户）');
+  check('数电票用「数电发票号码」取号', digitalParsed.length === 2, String(digitalParsed.length));
+  check('取到的是 20 位真号', digitalParsed[0].number === '26212000001659068761', digitalParsed[0].number);
+  check('购方是本公司 → 进项', digitalParsed.every((item) => item.direction === 'input'));
+  check('带时分秒的日期截断', digitalParsed[0].date === '2026-10-27', digitalParsed[0].date);
+
+  // 同地区同类公司名不能误判方向（真实文件里大量「沈阳市于…」的餐饮票）
+  const sameAreaRows = [
+    ['数电发票号码', '销方名称', '购方名称', '开票日期', '货物或应税劳务名称', '金额', '税额', '价税合计'],
+    ['26212000001691635456', '沈阳市于洪区聚鑫凉皮快餐店', '沈阳市于洪区靠谱信息咨询中心（个体工商户）', '2026-10-31', '*生产生活服务*快餐', '9.8', '0', '9.8'],
+    ['26212000001699999999', '沈阳市于洪区靠谱信息咨询中心（个体工商户）', '沈阳某客户有限公司', '2026-10-30', '*生产生活服务*代办费', '100', '1', '101'],
+  ];
+  const sameArea = invoiceRows.parseInvoiceRows(sameAreaRows, '沈阳市于洪区靠谱信息咨询中心（个体工商户）');
+  check('销方同名片段不误判为销项', sameArea.find((i) => i.number.endsWith('5456')).direction === 'input');
+  check('销方是本公司 → 销项', sameArea.find((i) => i.number.endsWith('9999')).direction === 'output');
+
+  // 模板推断：真实票面项目名不能落到「待确认」
+  const templateCases = [
+    ['*运输服务*铁路电子客票', '进项费用—差旅费'],
+    ['*住宿服务*住宿费', '进项费用—差旅费'],
+    ['*运输服务*客运服务费', '进项费用—差旅费'],
+    ['*餐饮服务*餐费', '进项费用—业务招待费'],
+    ['*信息技术服务*云服务费', '进项费用—云服务'],
+    ['*办公用品*打印纸', '进项费用—办公用品'],
+    ['*物流辅助服务*快递费', '进项费用—运费'],
+  ];
+  templateCases.forEach(([description, expected]) => {
+    const got = utils.inferInvoiceTemplate('input', description);
+    check(`模板推断 ${description} → ${expected}`, got === expected, got);
+  });
+  const anyReview = ['*运输服务*铁路电子客票', '*住宿服务*住宿费', '*餐饮服务*餐费', '*办公用品*打印纸']
+    .map((d) => utils.inferInvoiceTemplate('input', d))
+    .filter((name) => name.startsWith('待确认'));
+  check('常见票据不再落到待确认', anyReview.length === 0, anyReview.join(','));
 
   // ---------------- 导入计划 ----------------
   section('导入计划');

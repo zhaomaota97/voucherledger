@@ -28,16 +28,34 @@ export const normalize = (value: Cell) =>
     .replace(/\s+/g, '')
     .replace(/[：:]/g, '');
 
+/**
+ * 按别名取单元格。
+ *
+ * 现实中的导出文件常有「同名但整列为空」的情况：
+ * 例如数电发票的「发票号码」列存在但全为空，真正的号码在「数电发票号码」。
+ * 所以先按列名匹配出一组候选列，再取**第一个本行有值的**，最后才退化到第一列。
+ */
 const pick = (row: Row, headers: string[], keys: string[]) => {
-  for (const key of keys) {
+  const isEmpty = (value: Cell) =>
+    value === null || value === undefined || String(value).trim() === '';
+
+  const exact: number[] = [];
+  keys.forEach((key) => {
     const index = headers.findIndex((header) => header === normalize(key));
-    if (index >= 0) return { index, value: row[index] };
-  }
-  for (const key of keys) {
+    if (index >= 0) exact.push(index);
+  });
+  const fuzzy: number[] = [];
+  keys.forEach((key) => {
     const index = headers.findIndex((header) => header.includes(normalize(key)));
-    if (index >= 0) return { index, value: row[index] };
-  }
-  return { index: -1, value: undefined };
+    if (index >= 0) fuzzy.push(index);
+  });
+
+  const candidates = [...exact, ...fuzzy.filter((index) => !exact.includes(index))];
+  if (!candidates.length) return { index: -1, value: undefined };
+
+  const filled = candidates.find((index) => !isEmpty(row[index]));
+  const index = filled === undefined ? candidates[0] : filled;
+  return { index, value: row[index] };
 };
 
 /** '1,234.56' / '¥1234.56' / '1234.56元' → 1234.56 */
@@ -129,6 +147,30 @@ export function parseInvoiceRows(rows: Cell[][], companyName: string): Invoice[]
   const companyKeyword = companyName.slice(0, 4);
   const grouped = new Map<string, Invoice>();
 
+  /**
+   * 判断这张票是销项还是进项。
+   *
+   * 只看「销方是否包含本公司关键字」会误判：同一地区很多公司名都以「沈阳市于」开头。
+   * 所以先看购方/销方谁**完整包含本公司名称**，再退化到关键字命中次数，
+   * 最后才用「方向」列或默认进项。
+   */
+  const directionOf = (seller: string, buyer: string, directionText: string): InvoiceDirection => {
+    const fullName = companyName.trim();
+    const byBuyer = fullName.length > 4 && buyer.includes(fullName);
+    const bySeller = fullName.length > 4 && seller.includes(fullName);
+    if (byBuyer && !bySeller) return 'input';
+    if (bySeller && !byBuyer) return 'output';
+
+    const buyerHit = companyKeyword ? buyer.split(companyKeyword).length - 1 : 0;
+    const sellerHit = companyKeyword ? seller.split(companyKeyword).length - 1 : 0;
+    if (buyerHit > sellerHit) return 'input';
+    if (sellerHit > buyerHit) return 'output';
+
+    if (/销项|销售/.test(directionText)) return 'output';
+    if (/进项|采购/.test(directionText)) return 'input';
+    return 'input';
+  };
+
   rows.slice(headerIndex + 1).forEach((row, rowIndex) => {
     const numberCell = pick(row, headers, aliases.number).value;
     const number = String(numberCell ?? '').replace(/\s/g, '');
@@ -139,13 +181,7 @@ export function parseInvoiceRows(rows: Cell[][], companyName: string): Invoice[]
     const seller = String(pick(row, headers, aliases.seller).value ?? '');
     const buyer = String(pick(row, headers, aliases.buyer).value ?? '');
     const directionText = String(pick(row, headers, aliases.direction).value ?? '');
-    const direction: InvoiceDirection = /销项|销售/.test(directionText)
-      ? 'output'
-      : /进项|采购/.test(directionText)
-        ? 'input'
-        : companyKeyword && seller.includes(companyKeyword)
-          ? 'output'
-          : 'input';
+    const direction: InvoiceDirection = directionOf(seller, buyer, directionText);
     const counterparty = direction === 'output' ? buyer || '未知购方' : seller || '未知销方';
 
     const amount = numberValue(pick(row, headers, aliases.amount).value);
