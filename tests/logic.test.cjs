@@ -501,6 +501,70 @@ function runAll(buildDir) {
   check('计划：科目自动反推', plan1.accountsDerived === true);
   check('计划：未提供期初有提示', plan1.issues.some((x) => /期初/.test(x)));
 
+  // ---------------- 银行对账 ----------------
+  section('银行对账');
+  const bank = load('bankStatement.js');
+
+  // 真实结构：首行节标记，第二行才是表头，日期倒序
+  const bankRows = [
+    ['[HISTORYDETAIL]'],
+    ['交易时间', '借贷标志', '对方单位', '转入金额', '转出金额', '余额', '摘要', '附言'],
+    ['2026-10-31 19:02:05', '贷', '沈阳滕康曾刘建筑规划设计有限公司', '1,200.00', '', '13,202.98', '往来款', '往来款'],
+    ['2026-10-30 15:56:57', '贷', '沈阳品金馨服饰有限公司', '7,800.00', '', '12,002.98', '咨询费', '咨询费'],
+    ['2026-10-26 10:00:00', '借', '待报解预算收入', '', '2,054.72', '4,202.98', '缴税', ''],
+    ['2026-10-26 10:00:01', '借', '待报解预算收入', '', '1,000.00', '3,202.98', '缴税', ''],
+  ];
+  const parsedBank = bank.parseBankStatement(bankRows);
+  check('跳过节标记并解析 4 笔', parsedBank.length === 4, String(parsedBank.length));
+  check('金额去千分位', parsedBank.find((t) => t.amount === 1200) !== undefined);
+  check('借贷标志转方向', parsedBank.filter((t) => t.direction === 'out').length === 2);
+  check('按日期升序排列', parsedBank[0].date === '2026-10-26' && parsedBank[parsedBank.length - 1].date === '2026-10-31');
+  check('期末余额取最新一笔', (() => {
+    const withBal = parsedBank.filter((t) => typeof t.balance === 'number');
+    return withBal[withBal.length - 1].balance === 13202.98;
+  })(), String(parsedBank[parsedBank.length - 1].balance));
+
+  // 匹配：金额命中（注意把凭证日期放到 10 月，跨月会超出匹配窗口）
+  const octVoucher = (number, entries, templateName) => ({
+    ...voucher(number, 'manual', entries, templateName),
+    date: '2026-10-30',
+  });
+  const bankVouchers = [
+    octVoucher('记-B-001', [entry('1002', '银行存款', 1200, 0), entry('1122', '应收账款', 0, 1200)]),
+    octVoucher('记-B-002', [entry('1002', '银行存款', 7800, 0), entry('1122', '应收账款', 0, 7800)]),
+    octVoucher('记-B-003', [
+      entry('6602', '管理费用', 3054.72, 0),
+      entry('1002', '银行存款', 0, 3054.72),
+    ]),
+  ];
+  const bankResult = bank.matchBankTransactions(parsedBank, bankVouchers);
+  check('金额匹配 2 笔', bankResult.matched.filter((m) => m.matchType === 'amount').length >= 2,
+    String(bankResult.matched.length));
+  check('同日多笔合并成一张凭证也能匹配', bankResult.matched.some((m) => m.voucherNumber === '记-B-003' && m.amount === 2054.72));
+  check('全部流水都有凭证', bankResult.bankOnly.length === 0, String(bankResult.bankOnly.length));
+  check('账面全部被匹配', bankResult.bookOnly.length === 0, bankResult.bookOnly.join(','));
+
+  // 只按对方单位匹配（金额被合并，摘要里写了对方单位）
+  const nameMatchVouchers = [
+    {
+      ...octVoucher('记-B-010', [entry('1002', '银行存款', 999, 0), entry('1122', '应收账款', 0, 999)]),
+      summary: '收客户款/沈阳品金馨服饰有限公司2026-10-30',
+    },
+  ];
+  const nameResult = bank.matchBankTransactions(
+    [parsedBank.find((t) => t.counterparty.includes('品金馨'))],
+    nameMatchVouchers
+  );
+  check('按对方单位兜底匹配', nameResult.matched.length === 1 && nameResult.matched[0].matchType === 'counterparty',
+    JSON.stringify(nameResult.matched.map((m) => m.matchType)));
+
+  // 现金科目不参与银行对账
+  const cashVoucher = [
+    voucher('记-B-020', 'manual', [entry('1001', '库存现金', 500, 0), entry('1122', '应收账款', 0, 500)]),
+  ];
+  const cashResult = bank.matchBankTransactions([], cashVoucher);
+  check('现金凭证不计入银行对账', cashResult.bookOnly.length === 0, cashResult.bookOnly.join(','));
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

@@ -11,7 +11,7 @@ export type IRoute = AuthParams & {
   ignore?: boolean;
 };
 
-/** 工作空间：账套级（某家客户的账） / 机构级（全局配置） */
+/** 工作空间：账套级（某家客户的账） / 工作台（机构级，管理全部客户） */
 export type WorkspaceScope = 'enterprise' | 'global';
 
 /** 账套级菜单：跟着企业切换走，只放这家客户的业务 */
@@ -20,29 +20,129 @@ export const enterpriseRoutes: IRoute[] = [
     name: '代账工作台',
     key: 'bookkeeping',
     children: [
-      { name: '业务全景', key: 'bookkeeping/blueprint' },
+      { name: '财务台账', key: 'bookkeeping/ledger' },
+      { name: '发票与归组', key: 'bookkeeping/invoices' },
+      { name: '银行对账', key: 'bookkeeping/bank' },
       { name: '期初余额', key: 'bookkeeping/opening' },
       { name: '科目表', key: 'bookkeeping/accounts' },
-      { name: '发票与归组', key: 'bookkeeping/invoices' },
-      { name: '财务台账', key: 'bookkeeping/ledger' },
       { name: '结转结账', key: 'bookkeeping/closing' },
       { name: '账簿报表', key: 'bookkeeping/reports' },
     ],
   },
 ];
 
-/** 机构级菜单：与具体客户无关的全局配置页 */
+/** 工作台（机构级）：与具体客户无关，管理客户与系统配置 */
 export const globalRoutes: IRoute[] = [
   {
-    name: '全局配置',
+    name: '工作台',
     key: 'global',
     children: [
-      { name: '客户总览', key: 'bookkeeping/clients' },
-      { name: '凭证模板', key: 'bookkeeping/templates' },
       { name: '新建客户', key: 'bookkeeping/enterprise' },
+      { name: '客户总览', key: 'bookkeeping/clients' },
       { name: '导入外部账套', key: 'bookkeeping/migrate' },
+      { name: '凭证模板', key: 'bookkeeping/templates' },
       { name: '数据管理', key: 'bookkeeping/data' },
       { name: '操作日志', key: 'bookkeeping/audit' },
+      {
+        name: 'menu.dashboard',
+        key: 'dashboard',
+        children: [
+          { name: 'menu.dashboard.workplace', key: 'dashboard/workplace' },
+          {
+            name: 'menu.dashboard.monitor',
+            key: 'dashboard/monitor',
+            requiredPermissions: [
+              { resource: 'menu.dashboard.monitor', actions: ['write'] },
+            ],
+          },
+        ],
+      },
+      {
+        name: 'menu.visualization',
+        key: 'visualization',
+        children: [
+          {
+            name: 'menu.visualization.dataAnalysis',
+            key: 'visualization/data-analysis',
+            requiredPermissions: [
+              { resource: 'menu.visualization.dataAnalysis', actions: ['read'] },
+            ],
+          },
+          {
+            name: 'menu.visualization.multiDimensionDataAnalysis',
+            key: 'visualization/multi-dimension-data-analysis',
+            requiredPermissions: [
+              {
+                resource: 'menu.visualization.dataAnalysis',
+                actions: ['read', 'write'],
+              },
+              {
+                resource: 'menu.visualization.multiDimensionDataAnalysis',
+                actions: ['write'],
+              },
+            ],
+            oneOfPerm: true,
+          },
+        ],
+      },
+      {
+        name: 'menu.list',
+        key: 'list',
+        children: [
+          { name: 'menu.list.searchTable', key: 'list/search-table' },
+          { name: 'menu.list.cardList', key: 'list/card' },
+        ],
+      },
+      {
+        name: 'menu.form',
+        key: 'form',
+        children: [
+          {
+            name: 'menu.form.group',
+            key: 'form/group',
+            requiredPermissions: [
+              { resource: 'menu.form.group', actions: ['read', 'write'] },
+            ],
+          },
+          {
+            name: 'menu.form.step',
+            key: 'form/step',
+            requiredPermissions: [
+              { resource: 'menu.form.step', actions: ['read'] },
+            ],
+          },
+        ],
+      },
+      {
+        name: 'menu.profile',
+        key: 'profile',
+        children: [{ name: 'menu.profile.basic', key: 'profile/basic' }],
+      },
+      {
+        name: 'menu.result',
+        key: 'result',
+        children: [
+          { name: 'menu.result.success', key: 'result/success', breadcrumb: false },
+          { name: 'menu.result.error', key: 'result/error', breadcrumb: false },
+        ],
+      },
+      {
+        name: 'menu.exception',
+        key: 'exception',
+        children: [
+          { name: 'menu.exception.403', key: 'exception/403' },
+          { name: 'menu.exception.404', key: 'exception/404' },
+          { name: 'menu.exception.500', key: 'exception/500' },
+        ],
+      },
+      {
+        name: 'menu.user',
+        key: 'user',
+        children: [
+          { name: 'menu.user.info', key: 'user/info' },
+          { name: 'menu.user.setting', key: 'user/setting' },
+        ],
+      },
     ],
   },
 ];
@@ -52,7 +152,7 @@ export const getRoutes = (scope: WorkspaceScope = 'enterprise'): IRoute[] =>
 
 /** 默认落地页：每个空间各有一个 */
 export const defaultKeyOf = (scope: WorkspaceScope): string =>
-  scope === 'global' ? 'bookkeeping/templates' : 'bookkeeping/blueprint';
+  scope === 'global' ? 'bookkeeping/enterprise' : 'bookkeeping/ledger';
 
 // 兼容旧引用
 export const routes: IRoute[] = enterpriseRoutes;

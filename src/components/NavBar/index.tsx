@@ -31,6 +31,7 @@ import { GlobalContext } from '@/context';
 import useLocale from '@/utils/useLocale';
 import Logo from '@/assets/logo.svg';
 import IconButton from './IconButton';
+import MessageBox from '@/components/MessageBox';
 import Settings from '../Settings';
 import styles from './style/index.module.less';
 import useStorage from '@/utils/useStorage';
@@ -44,7 +45,6 @@ function Navbar({ show }: { show: boolean }) {
   const { enterprises, enterprise, setEnterpriseId, scope, setScope, period, availablePeriods, setPeriodLabel } = useEnterprise();
   const history = useHistory();
   const GLOBAL_KEY = '__global__';
-  const NEW_ENTERPRISE_KEY = '__new_enterprise__';
   const { userInfo, userLoading } = useSelector((state: GlobalState) => state);
   const dispatch = useDispatch();
 
@@ -158,12 +158,8 @@ function Navbar({ show }: { show: boolean }) {
           value={scope === 'global' ? GLOBAL_KEY : enterprise.id}
           options={[
             {
-              label: '全局配置（机构级）',
+              label: '工作台（全部客户）',
               value: GLOBAL_KEY,
-            },
-            {
-              label: '＋ 新建客户',
-              value: NEW_ENTERPRISE_KEY,
             },
             ...enterprises.map((item) => ({
               label: item.name,
@@ -172,9 +168,6 @@ function Navbar({ show }: { show: boolean }) {
           ]}
           onChange={(value) => {
             if (value === GLOBAL_KEY) {
-              setScope('global');
-              history.push('/bookkeeping/templates');
-            } else if (value === NEW_ENTERPRISE_KEY) {
               setScope('global');
               history.push('/bookkeeping/enterprise');
             } else {

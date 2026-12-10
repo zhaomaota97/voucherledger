@@ -184,7 +184,9 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
     );
   };
 
-  // 启动时先向本地服务要一次存档；服务器上的更新则覆盖本地
+  // 启动时先向本地服务要一次存档。
+  // 服务端是唯一事实来源：只要服务可达就以它为准，
+  // 否则「浏览器里的旧存档」会把已经删除的客户又写回去（时间戳谁新并不可靠）。
   useEffect(() => {
     let cancelled = false;
     void pullRemoteState().then((remote) => {
@@ -192,25 +194,24 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
       if (remote?.dataByEnterprise) {
         setStorageMode('remote');
         const remoteSaved = remote.savedAt || '';
-        const localSaved = restored?.savedAt || '';
-        if (remoteSaved > localSaved) {
-          const list = remote.enterprises && remote.enterprises.length ? remote.enterprises : [starterEnterprise()];
-          const next: Record<string, BookkeepingData> = {};
-          list.forEach((item) => {
-            next[item.id] = remote.dataByEnterprise[item.id] ?? emptyData();
-          });
-          setEnterpriseList(list);
-          setDataByEnterprise(next);
-          if (list.some((item) => item.id === remote.enterpriseId)) {
-            setEnterpriseIdState(remote.enterpriseId);
-          }
-          // 直接打开某个页面时，以路径所在的空间为准，不套用存档里的工作空间
-          const pathScope = scopeFromPath();
-          if (pathScope) setScope(pathScope);
-          else if (remote.scope) setScope(remote.scope);
-          setSavedAt(remoteSaved);
-          if (Array.isArray(remote.audit)) setAudit(remote.audit);
+        const list = remote.enterprises && remote.enterprises.length ? remote.enterprises : [starterEnterprise()];
+        const next: Record<string, BookkeepingData> = {};
+        list.forEach((item) => {
+          next[item.id] = remote.dataByEnterprise[item.id] ?? emptyData();
+        });
+        setEnterpriseList(list);
+        setDataByEnterprise(next);
+        if (list.some((item) => item.id === remote.enterpriseId)) {
+          setEnterpriseIdState(remote.enterpriseId);
+        } else {
+          setEnterpriseIdState(list[0].id);
         }
+        // 直接打开某个页面时，以路径所在的空间为准，不套用存档里的工作空间
+        const pathScope = scopeFromPath();
+        if (pathScope) setScope(pathScope);
+        else if (remote.scope) setScope(remote.scope);
+        setSavedAt(remoteSaved);
+        if (Array.isArray(remote.audit)) setAudit(remote.audit);
       }
       setReady(true);
     });
