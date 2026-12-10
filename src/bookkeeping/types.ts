@@ -56,6 +56,19 @@ export interface VoucherEntry {
   credit: number;
 }
 
+/** 凭证附件：原始凭证影像（发票、回单、合同等） */
+export interface VoucherAttachment {
+  id: string;
+  name: string;
+  /** MIME 类型，如 image/png、application/pdf */
+  mime: string;
+  /** 字节数 */
+  size: number;
+  /** data URL（图片可直接预览） */
+  dataUrl: string;
+  uploadedAt: string;
+}
+
 export interface Voucher {
   id: string;
   number: string;
@@ -67,4 +80,6 @@ export interface Voucher {
   invoiceIds: string[];
   entries: VoucherEntry[];
   createdAt: string;
+  /** 原始凭证影像 */
+  attachments?: VoucherAttachment[];
 }

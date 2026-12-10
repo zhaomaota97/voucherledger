@@ -565,6 +565,29 @@ function runAll(buildDir) {
   const cashResult = bank.matchBankTransactions([], cashVoucher);
   check('现金凭证不计入银行对账', cashResult.bookOnly.length === 0, cashResult.bookOnly.join(','));
 
+  // ---------------- 凭证附件 ----------------
+  section('凭证附件');
+  const att = load('attachments.js');
+  check('图片与 PDF 可作附件', att.isSupportedAttachment({ type: 'image/png', name: 'a.png' }) &&
+    att.isSupportedAttachment({ type: 'application/pdf', name: 'a.pdf' }));
+  check('拒绝 exe', !att.isSupportedAttachment({ type: 'application/x-msdownload', name: 'a.exe' }));
+  check('按扩展名兜底识别', att.isSupportedAttachment({ type: '', name: 'invoice.JPG' }));
+  check('体积格式化', att.formatBytes(0) === '0 B' && att.formatBytes(2048) === '2 KB' && att.formatBytes(3 * 1024 * 1024) === '3.00 MB',
+    `${att.formatBytes(2048)} / ${att.formatBytes(3 * 1024 * 1024)}`);
+
+  const madeAttachment = att.makeAttachment({ name: 'x.png', mime: 'image/png', size: 100, dataUrl: 'data:image/png;base64,AAA' });
+  check('附件带 id 与上传时间', Boolean(madeAttachment.id) && Boolean(madeAttachment.uploadedAt));
+  check('图片可内联预览', att.isImageAttachment(madeAttachment));
+  check('PDF 不内联预览', !att.isImageAttachment({ ...madeAttachment, name: 'a.pdf', mime: 'application/pdf' }));
+
+  const budgetVouchers = [
+    { attachments: [{ size: 1000 }, { size: 2000 }] },
+    { attachments: [{ size: 500 }] },
+    {},
+  ];
+  check('附件总量统计', att.totalAttachmentBytes(budgetVouchers) === 3500, String(att.totalAttachmentBytes(budgetVouchers)));
+  check('无附件凭证不报错', att.totalAttachmentBytes([{}]) === 0);
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

@@ -18,14 +18,29 @@ import {
   Typography,
 } from '@arco-design/web-react';
 import type { TableColumnProps } from '@arco-design/web-react';
-import { IconDownload, IconPlus, IconPrinter, IconUpload } from '@arco-design/web-react/icon';
+import {
+  IconAttachment,
+  IconDelete,
+  IconDownload,
+  IconPlus,
+  IconPrinter,
+  IconUpload,
+} from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { VoucherPrint, VoucherBatchPrint } from '@/components/VoucherPrint';
+import {
+  ATTACHMENT_BUDGET_BYTES,
+  formatBytes,
+  isImageAttachment,
+  makeAttachment,
+  readFileAsAttachment,
+  totalAttachmentBytes,
+} from '@/bookkeeping/attachments';
 import { ImportPreviewModal } from '@/components/ImportPreview';
 import { buildImportPlan, commitImportPlan, type ImportPlan } from '@/bookkeeping/importPlan';
 import { buildVoucherEntriesCsv, downloadCsv } from '@/bookkeeping/export';
 import { parseInvoiceFile } from '@/bookkeeping/importInvoices';
-import type { Invoice, Voucher, VoucherEntry } from '@/bookkeeping/types';
+import type { Invoice, Voucher, VoucherAttachment, VoucherEntry } from '@/bookkeeping/types';
 import {
   createManualVoucher,
   formatDate,
@@ -90,6 +105,8 @@ export default function LedgerPage() {
   const { enterprise, data, updateData, locked, log } = useEnterprise();
   const [importing, setImporting] = useState(false);
   const [printing, setPrinting] = useState<Voucher | null>(null);
+  const [attaching, setAttaching] = useState<string | null>(null);
+  const attachRef = useRef<HTMLInputElement>(null);
   const [batchPrinting, setBatchPrinting] = useState(false);
   const [plan, setPlan] = useState<ImportPlan | null>(null);
 
@@ -149,6 +166,49 @@ export default function LedgerPage() {
     }
   };
 
+  /** 当前正在管理附件的凭证（从最新数据里取，避免用过期快照） */
+  const attachVoucher = useMemo(
+    () => data.vouchers.find((voucher) => voucher.id === attaching) || null,
+    [data.vouchers, attaching]
+  );
+
+  const uploadAttachments = async (files: FileList | null) => {
+    if (!files || !files.length || !attaching) return;
+    const added: VoucherAttachment[] = [];
+    const errors: string[] = [];
+    for (const file of Array.from(files)) {
+      try {
+        added.push(makeAttachment(await readFileAsAttachment(file)));
+      } catch (error) {
+        errors.push(error instanceof Error ? error.message : '读取失败');
+      }
+    }
+    if (added.length) {
+      updateData((current) => ({
+        ...current,
+        vouchers: current.vouchers.map((voucher) =>
+          voucher.id === attaching
+            ? { ...voucher, attachments: [...(voucher.attachments || []), ...added] }
+            : voucher
+        ),
+      }));
+      log('上传凭证附件', `${added.length} 个文件`);
+      Message.success(`已添加 ${added.length} 个附件`);
+    }
+    if (errors.length) Message.error(errors[0]);
+  };
+
+  const removeAttachment = (attachmentId: string) => {
+    if (!attaching) return;
+    updateData((current) => ({
+      ...current,
+      vouchers: current.vouchers.map((voucher) =>
+        voucher.id === attaching
+          ? { ...voucher, attachments: (voucher.attachments || []).filter((item) => item.id !== attachmentId) }
+          : voucher
+      ),
+    }));
+  };
   const confirmImport = () => {
     if (!plan) return;
     updateData((current) => commitImportPlan(current, plan));
@@ -234,6 +294,23 @@ export default function LedgerPage() {
       render: (status: Voucher['status']) => (
         <Tag color={statusColor[status]}>{voucherStatusText[status]}</Tag>
       ),
+    },
+    {
+      title: '附件',
+      width: 96,
+      render: (_: unknown, voucher: Voucher) => {
+        const count = (voucher.attachments || []).length;
+        return (
+          <Button
+            size="mini"
+            type={count ? 'secondary' : 'text'}
+            icon={<IconAttachment />}
+            onClick={() => setAttaching(voucher.id)}
+          >
+            {count ? `${count} 张` : '添加'}
+          </Button>
+        );
+      },
     },
   ];
 
@@ -533,6 +610,95 @@ export default function LedgerPage() {
         />
       )}
 
+      <Modal
+        visible={Boolean(attaching)}
+        title={`凭证附件 · ${attachVoucher ? attachVoucher.number : ''}`}
+        onCancel={() => setAttaching(null)}
+        footer={null}
+        style={{ width: 760 }}
+      >
+        <input
+          ref={attachRef}
+          type="file"
+          accept="image/*,.pdf"
+          multiple
+          style={{ display: 'none' }}
+          onChange={(event) => {
+            void uploadAttachments(event.target.files);
+            event.target.value = '';
+          }}
+        />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+          <Button type="primary" icon={<IconUpload />} onClick={() => attachRef.current?.click()}>
+            上传原始凭证
+          </Button>
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            支持图片与 PDF，单个不超过 3MB。账套附件合计 {formatBytes(totalAttachmentBytes(data.vouchers))}
+            {totalAttachmentBytes(data.vouchers) > ATTACHMENT_BUDGET_BYTES ? '（已偏大，建议压缩）' : ''}
+          </Text>
+        </div>
+
+        {!attachVoucher || !(attachVoucher.attachments || []).length ? (
+          <Text type="secondary">还没有附件。把发票、银行回单、合同的照片或扫描件传进来，做账留痕更清楚。</Text>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {(attachVoucher.attachments || []).map((attachment) => (
+              <div
+                key={attachment.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 12,
+                  border: '1px solid var(--color-border-2)',
+                  borderRadius: 4,
+                  padding: 8,
+                }}
+              >
+                {isImageAttachment(attachment) ? (
+                  <img
+                    src={attachment.dataUrl}
+                    alt={attachment.name}
+                    style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 4 }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      width: 56,
+                      height: 56,
+                      borderRadius: 4,
+                      background: 'var(--color-fill-2)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: 11,
+                      color: 'var(--color-text-3)',
+                    }}
+                  >
+                    PDF
+                  </div>
+                )}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {attachment.name}
+                  </div>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    {formatBytes(attachment.size)} · {new Date(attachment.uploadedAt).toLocaleString('zh-CN')}
+                  </Text>
+                </div>
+                <a href={attachment.dataUrl} target="_blank" rel="noreferrer">
+                  <Button size="mini">查看</Button>
+                </a>
+                <Button
+                  size="mini"
+                  status="danger"
+                  icon={<IconDelete />}
+                  onClick={() => removeAttachment(attachment.id)}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
       <ImportPreviewModal plan={plan} onConfirm={confirmImport} onCancel={() => setPlan(null)} />
     </>
   );
