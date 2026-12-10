@@ -182,6 +182,8 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
   const [storageMode, setStorageMode] = useState<'local' | 'remote'>('local');
   const [audit, setAudit] = useState<AuditEntry[]>(restored?.audit ?? []);
   const [ready, setReady] = useState(false);
+  // 只有成功从服务端拉到状态后才允许回写，避免把本地默认账套推给服务端
+  const [remoteReady, setRemoteReady] = useState(false);
   const pushTimer = useRef<number | undefined>(undefined);
 
   const enterprise = enterpriseList.find((item) => item.id === enterpriseId) || enterpriseList[0];
@@ -214,6 +216,7 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
       if (cancelled) return;
       if (remote?.dataByEnterprise) {
         setStorageMode('remote');
+        setRemoteReady(true);
         const remoteSaved = remote.savedAt || '';
         const list = remote.enterprises && remote.enterprises.length ? remote.enterprises : [starterEnterprise()];
         const next: Record<string, BookkeepingData> = {};
@@ -222,11 +225,12 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
         });
         setEnterpriseList(list);
         setDataByEnterprise(next);
-        if (list.some((item) => item.id === remote.enterpriseId)) {
-          setEnterpriseIdState(remote.enterpriseId);
-        } else {
-          setEnterpriseIdState(list[0].id);
-        }
+        // 服务端有账套时，必须落到真实账套，不能停留在本地默认账套
+        const preferred =
+          remote.enterpriseId && list.some((item) => item.id === remote.enterpriseId)
+            ? remote.enterpriseId
+            : list[0].id;
+        setEnterpriseIdState(preferred);
         // 直接打开某个页面时，以路径所在的空间为准，不套用存档里的工作空间
         const pathScope = scopeFromPath();
         if (pathScope) setScope(pathScope);
@@ -241,7 +245,7 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
     };
   }, []);
 
-  // 本地即时存档 + 防抖镜像到 SQLite
+  // 本地即时存档 + 防抖镜像到服务端
   useEffect(() => {
     if (!ready) return;
     const stamp = new Date().toISOString();
@@ -249,6 +253,8 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
     setCacheStatus(saveState(cache));
     setCacheBytes(estimateStateBytes(cache));
     setSavedAt(stamp);
+    // 没拿到过服务端状态时不回写，避免本地默认账套覆盖服务端
+    if (!remoteReady) return;
     const payload: StoredState = {
       version: 1,
       scope,
@@ -265,7 +271,7 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
         if (ok) setStorageMode('remote');
       });
     }, 800);
-  }, [ready, scope, enterpriseId, dataByEnterprise, enterpriseList, audit]);
+  }, [ready, remoteReady, scope, enterpriseId, dataByEnterprise, enterpriseList, audit]);
 
   const value = useMemo<EnterpriseContextValue>(
     () => ({

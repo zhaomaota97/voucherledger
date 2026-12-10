@@ -2,7 +2,8 @@ import type { StoredState } from './storage';
 import { getToken } from '@/utils/auth';
 
 const ENDPOINT = '/api/state';
-const TIMEOUT = 5000;
+// 账套大时整包序列化较慢（1062 张凭证约需数秒），超时给足
+const TIMEOUT = 30000;
 
 const authHeaders = (extra?: HeadersInit): HeadersInit => {
   const token = getToken();
