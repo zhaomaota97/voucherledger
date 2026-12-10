@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import get_settings
-from .routers import admin, audit, auth, cashflow, enterprises, recycle, state, templates
+from .routers import admin, audit, auth, book, cashflow, enterprises, recycle, state, templates
 
 settings = get_settings()
 
@@ -30,6 +30,7 @@ app.include_router(templates.router, prefix="/api/enterprises/{eid}", tags=["tem
 app.include_router(cashflow.router, prefix="/api/enterprises/{eid}", tags=["cashflow"])
 app.include_router(recycle.router, prefix="/api/enterprises/{eid}", tags=["recycle"])
 app.include_router(audit.router, prefix="/api/enterprises/{eid}", tags=["audit"])
+app.include_router(book.router, prefix="/api/enterprises/{eid}", tags=["book"])
 app.include_router(state.router, prefix="/api", tags=["state"])
 
 

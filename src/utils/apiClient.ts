@@ -78,4 +78,19 @@ export const enterpriseApi = {
   restore: (id: number) => request(`/recycle/${id}/restore`, { method: 'POST' }),
   purge: (id: number) => request(`/recycle/${id}`, { method: 'DELETE' }),
   audit: (limit = 100) => request<{ items: any[] }>(`/audit?limit=${limit}`),
+  book: (period?: string) =>
+    request<{ groups: any[]; count: number }>(`/book${period ? `?period=${encodeURIComponent(period)}` : ''}`),
+  attachments: () => request<{ items: any[] }>('/attachments'),
+  uploadAttachment: async (voucherId: number, file: File) => {
+    const token = getToken();
+    const form = new FormData();
+    form.append('file', file);
+    const res = await fetch(`/api/enterprises/${EID}/vouchers/${voucherId}/attachments`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: form,
+    });
+    if (!res.ok) throw new Error((await res.text()) || `上传失败 ${res.status}`);
+    return res.json();
+  },
 };

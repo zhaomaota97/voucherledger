@@ -141,6 +141,10 @@ def put_state(body: dict, user: User = Depends(current_user), db: Session = Depe
         if ent is None or ent.id not in ids:
             continue
 
+        # 先删分录再删凭证：SQLite 默认不启用外键级联，否则会留下孤儿分录
+        old_ids = db.scalars(select(Voucher.id).where(Voucher.enterprise_id == ent.id)).all()
+        if old_ids:
+            db.execute(delete(VoucherEntry).where(VoucherEntry.voucher_id.in_(old_ids)))
         db.execute(delete(Voucher).where(Voucher.enterprise_id == ent.id))
         for v in data.get("vouchers") or []:
             number = v.get("number") or v.get("id") or ""
