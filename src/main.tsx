@@ -1,11 +1,10 @@
-﻿import './style/global.less';
+import './style/global.less';
 import React, { useEffect } from 'react';
 import ReactDOM from 'react-dom';
 import { createStore } from 'redux';
 import { Provider } from 'react-redux';
 import { ConfigProvider } from '@arco-design/web-react';
 import zhCN from '@arco-design/web-react/es/locale/zh-CN';
-import enUS from '@arco-design/web-react/es/locale/en-US';
 import { BrowserRouter, Switch, Route } from 'react-router-dom';
 import axios from 'axios';
 import rootReducer from './store';
@@ -21,19 +20,7 @@ import { EnterpriseProvider } from './bookkeeping/enterprise';
 const store = createStore(rootReducer);
 
 function Index() {
-  const [lang, setLang] = useStorage('arco-lang', 'zh-CN');
   const [theme, setTheme] = useStorage('arco-theme', 'light');
-
-  function getArcoLocale() {
-    switch (lang) {
-      case 'zh-CN':
-        return zhCN;
-      case 'en-US':
-        return enUS;
-      default:
-        return zhCN;
-    }
-  }
 
   function fetchUserInfo() {
     store.dispatch({
@@ -61,8 +48,7 @@ function Index() {
   }, [theme]);
 
   const contextValue = {
-    lang,
-    setLang,
+    lang: 'zh-CN',
     theme,
     setTheme,
   };
@@ -70,7 +56,7 @@ function Index() {
   return (
     <BrowserRouter>
       <ConfigProvider
-        locale={getArcoLocale()}
+        locale={zhCN}
         componentConfig={{
           Card: {
             bordered: false,

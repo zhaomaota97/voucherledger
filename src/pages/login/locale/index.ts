@@ -1,26 +1,4 @@
 const i18n = {
-  'en-US': {
-    'login.form.title': 'Login to Voucher Ledger',
-    'login.form.subTitle': 'Bookkeeping workbench for accounting firms',
-    'login.form.userName.errMsg': 'Username cannot be empty',
-    'login.form.password.errMsg': 'Password cannot be empty',
-    'login.form.login.errMsg': 'Login error, please refresh and try again',
-    'login.form.userName.placeholder': 'Username: admin',
-    'login.form.password.placeholder': 'Password: admin',
-    'login.form.rememberPassword': 'Remember password',
-    'login.form.forgetPassword': 'Forgot password',
-    'login.form.login': 'login',
-    'login.form.register': 'register account',
-    'login.banner.slogan1': 'One bookkeeper, dozens of ledgers',
-    'login.banner.subSlogan1':
-      'Collect invoices, post vouchers, close the period, produce statements — one pipeline',
-    'login.banner.slogan2': 'Invoices in, vouchers out',
-    'login.banner.subSlogan2':
-      'One invoice number is one invoice; multi-line details merge automatically',
-    'login.banner.slogan3': 'Month-end close without memorising rules',
-    'login.banner.subSlogan3':
-      'Five closing steps in order, with a checklist that catches errors',
-  },
   'zh-CN': {
     'login.form.title': '登录账页',
     'login.form.subTitle': '代账工作台 · 请用会计账号登录',

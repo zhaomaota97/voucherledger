@@ -1,26 +1,4 @@
 const i18n = {
-  'en-US': {
-    'menu.visualization': 'Data Visualization',
-    'menu.visualization.multiDimensionDataAnalysis': 'Multi-D Analysis',
-    'multiDAnalysis.card.title.activeContributors': 'Active Contributors',
-    'multiDAnalysis.unit': 'times',
-    'multiDAnalysis.card.title.officeVisitors': 'Office Visitors',
-    'multiDAnalysis.card.title.downloads': 'Downloads',
-    'multiDAnalysis.card.title.dataOverview': 'Overview',
-    'multiDAnalysis.card.title.todayActivity':
-      'Today\'s Likes and Comments Statistics',
-    'multiDAnalysis.card.title.contentTheme': 'Content theme distribution',
-    'multiDAnalysis.card.title.contentSource': 'Content publishing source',
-    'multiDAnalysis.dataOverview.contentProduction': 'Content production',
-    'multiDAnalysis.dataOverview.contentClicks': 'Content clicks',
-    'multiDAnalysis.dataOverview.contextExposure': 'Content exposure',
-    'multiDAnalysis.dataOverview.activeUsers': 'Active users',
-    'multiDAnalysis.cardList.userRetentionTrend': 'User retention trends',
-    'multiDAnalysis.cardList.userRetention': 'User retention',
-    'multiDAnalysis.cardList.contentConsumptionTrend':
-      'Content consumption trends',
-    'multiDAnalysis.cardList.contentConsumption': 'Content consumption',
-  },
   'zh-CN': {
     'menu.visualization': '数据可视化',
     'menu.visualization.multiDimensionDataAnalysis': '多维数据分析',

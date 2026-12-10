@@ -1,15 +1,4 @@
 const i18n = {
-  'en-US': {
-    'menu.user': 'Personal Center',
-    'menu.user.info': 'User Center',
-    'userInfo.title.project': 'My project',
-    'userInfo.title.news': 'Latest News',
-    'userInfo.title.team': 'My team',
-    'userInfo.title.notice': 'In-site Notification',
-    'userInfo.btn.more': 'More',
-    'userInfo.btn.all': 'All',
-    'userInfo.notice.empty': 'No Data',
-  },
   'zh-CN': {
     'menu.user': '个人中心',
     'menu.user.info': '用户中心',
