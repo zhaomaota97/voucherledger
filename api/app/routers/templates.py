@@ -127,6 +127,53 @@ def list_ticket_templates(
     }
 
 
+class TicketTemplateIn(BaseModel):
+    ticket_type: str
+    seq: int = 1
+    settle_type: str = ""
+    biz_type: str = ""
+    summary_template: str = ""
+    entries: list = []
+
+
+@router.post("/ticket-templates")
+def create_ticket_template(
+    eid: str, data: TicketTemplateIn, user: User = Depends(current_user), db: Session = Depends(get_db)
+) -> dict:
+    ent = resolve_enterprise(db, user, eid)
+    row = TicketVoucherTemplate(
+        enterprise_id=ent.id,
+        ticket_type=data.ticket_type,
+        seq=data.seq,
+        settle_type=data.settle_type,
+        biz_type=data.biz_type,
+        summary_template=data.summary_template,
+        entries=data.entries,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {"ok": True, "id": row.id}
+
+
+@router.put("/ticket-templates/{tid}")
+def update_ticket_template(
+    eid: str, tid: int, data: TicketTemplateIn, user: User = Depends(current_user), db: Session = Depends(get_db)
+) -> dict:
+    ent = resolve_enterprise(db, user, eid)
+    row = db.get(TicketVoucherTemplate, tid)
+    if row is None or row.enterprise_id != ent.id:
+        raise HTTPException(404, "模板不存在")
+    row.ticket_type = data.ticket_type
+    row.seq = data.seq
+    row.settle_type = data.settle_type
+    row.biz_type = data.biz_type
+    row.summary_template = data.summary_template
+    row.entries = data.entries
+    db.commit()
+    return {"ok": True}
+
+
 @router.delete("/ticket-templates/{tid}")
 def delete_ticket_template(
     eid: str, tid: int, user: User = Depends(current_user), db: Session = Depends(get_db)

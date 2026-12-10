@@ -20,7 +20,7 @@ import qs from 'query-string';
 import NProgress from 'nprogress';
 import Navbar from './components/NavBar';
 import Tour, { TourStep } from './components/Tour';
-import { getUser } from '@/utils/auth';
+import { getUser, getToken } from '@/utils/auth';
 import Footer from './components/Footer';
 import useRoute, { IRoute } from '@/routes';
 import { useEnterprise } from '@/bookkeeping/enterprise';
@@ -144,15 +144,20 @@ function PageLayout() {
   const [openKeys, setOpenKeys] = useState<string[]>(defaultOpenKeys);
   const [tourVisible, setTourVisible] = useState(false);
 
-  // 新手引导：首次进入自动播放一次，顶栏按钮可随时重看（按账号记住）
+  // 新手引导：只有该账号「从未看过」时才自动播放；看过就只保留顶栏入口
   useEffect(() => {
-    const account = getUser()?.account || 'guest';
-    const doneKey = `vl_tour_v1_${account}`;
     const start = () => setTourVisible(true);
     window.addEventListener('vl-start-tour', start);
     let timer = 0;
-    if (!userLoading && !localStorage.getItem(doneKey)) {
-      timer = window.setTimeout(() => setTourVisible(true), 1800);
+    if (!userLoading) {
+      fetch('/api/auth/me', { headers: { Authorization: `Bearer ${getToken()}` } })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((me) => {
+          if (me && !me.tour_done) {
+            timer = window.setTimeout(() => setTourVisible(true), 1500);
+          }
+        })
+        .catch(() => undefined);
     }
     return () => {
       window.clearTimeout(timer);
@@ -161,9 +166,11 @@ function PageLayout() {
   }, [userLoading]);
 
   const closeTour = () => {
-    const account = getUser()?.account || 'guest';
-    localStorage.setItem(`vl_tour_v1_${account}`, '1');
     setTourVisible(false);
+    fetch('/api/auth/tour-done', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${getToken()}` },
+    }).catch(() => undefined);
   };
 
   const routeMap = useRef<Map<string, React.ReactNode[]>>(new Map());  const menuMap = useRef<

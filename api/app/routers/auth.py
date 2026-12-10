@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import AuditLog, User, UserEnterprise
+from ..models import AppSetting, AuditLog, User, UserEnterprise
 from ..security import create_access_token, current_user, hash_password, verify_password
 
 router = APIRouter()
@@ -75,6 +75,7 @@ def login(data: LoginIn, db: Session = Depends(get_db)) -> TokenOut:
 @router.get("/me")
 def me(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     grants = db.scalars(select(UserEnterprise.enterprise_id).where(UserEnterprise.user_id == user.id)).all()
+    tour = db.get(AppSetting, f"tour_done:{user.id}")
     return {
         "id": user.id,
         "account": user.account,
@@ -82,7 +83,20 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dic
         "role": user.role,
         "status": user.status,
         "enterprise_ids": list(grants),
+        "tour_done": bool(tour and (tour.value or {}).get("done")),
     }
+
+
+@router.post("/tour-done")
+def tour_done(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    key = f"tour_done:{user.id}"
+    row = db.get(AppSetting, key)
+    if row is None:
+        db.add(AppSetting(key=key, value={"done": True}, note=f"新手引导已完成 user={user.account}"))
+    else:
+        row.value = {"done": True}
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("/logout")
