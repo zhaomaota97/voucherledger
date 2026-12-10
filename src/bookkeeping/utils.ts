@@ -63,6 +63,19 @@ const inferInputTemplate = (description: string) => {
 export const inferInvoiceTemplate = (direction: Invoice['direction'], description: string) =>
   direction === 'output' ? '销项服务收入' : inferInputTemplate(description);
 
+/** 按名称 + 类别挑一个科目，取不到就用兜底 */
+const accountsPick = (
+  accounts: AccountRow[] | undefined,
+  pattern: RegExp,
+  category: string,
+  fallback: { code: string; name: string }
+) => {
+  if (!accounts || !accounts.length) return fallback;
+  const hits = accounts.filter((row) => pattern.test(row.name) && row.category === category);
+  if (!hits.length) return fallback;
+  const best = [...hits].sort((left, right) => left.code.length - right.code.length)[0];
+  return { code: best.code, name: best.name };
+};
 /** 发票生成凭证时用到的「角色科目」 */
 const resolveInvoiceRoles = (accounts?: AccountRow[]) => {
   const find = (pattern: RegExp, category: string, fallback: { code: string; name: string }) => {
@@ -202,50 +215,81 @@ export const quickEntryLabels: Record<QuickEntryType, string> = {
   reimburse: '员工报销',
 };
 
+/**
+ * 口头记账用的快捷凭证。
+ *
+ * 科目按当前账套的科目表解析（支持 5xxx / 6xxx），凭证号按业务日期的月份生成，
+ * 序号取该月已有凭证的最大序号 +1——早期版本把月份和科目都写死了，
+ * 换到别的月份会重号、换到 5xxx 账套会挂到不存在的科目上。
+ */
 export const createManualVoucher = (
   type: QuickEntryType,
   amount: number,
   summary: string,
   date: string,
   existingVouchers: Voucher[],
+  options: { accounts?: AccountRow[]; periodKey?: string } = {}
 ): Voucher => {
-  const sequence = existingVouchers.length + 1;
+  const monthTag = (options.periodKey || date.slice(0, 7)).replace('-', '');
+  const prefix = `记-${monthTag}-`;
+  const maxSequence = existingVouchers
+    .filter((voucher) => voucher.number.startsWith(prefix))
+    .reduce((max, voucher) => {
+      const tail = Number(voucher.number.slice(prefix.length));
+      return Number.isFinite(tail) && tail > max ? tail : max;
+    }, 0);
+  const sequence = maxSequence + 1;
   const id = `v-manual-${Date.now()}`;
+
+  const roles = resolveInvoiceRoles(options.accounts);
+  const text = summary || quickEntryLabels[type];
   let entries: VoucherEntry[] = [];
   let templateName = '';
 
   if (type === 'salary') {
     templateName = '工资计提';
+    const payroll = accountsPick(options.accounts, /职工薪酬|应付工资/, 'liability', {
+      code: '2211',
+      name: '应付职工薪酬',
+    });
+    // 没有科目表时沿用标准编码，保持与旧版本一致
+    const salaryExpense =
+      options.accounts && options.accounts.length
+        ? roles.expense('工资')
+        : { code: '6602', name: '管理费用—工资' };
+
     entries = [
-      entry(`${id}-1`, summary || '计提员工工资', '6602', '管理费用—工资', amount, 0),
-      entry(`${id}-2`, summary || '计提员工工资', '2211', '应付职工薪酬', 0, amount),
+      entry(`${id}-1`, text || '计提员工工资', salaryExpense.code, salaryExpense.name, amount, 0),
+      entry(`${id}-2`, text || '计提员工工资', payroll.code, payroll.name, 0, amount),
     ];
   }
   if (type === 'bank_fee') {
     templateName = '银行手续费';
+    const finance = accountsPick(options.accounts, /财务费用/, 'profit', { code: '6603', name: '财务费用' });
     entries = [
-      entry(`${id}-1`, summary || '银行手续费', '6603', '财务费用—手续费', amount, 0),
-      entry(`${id}-2`, summary || '银行手续费', '1002', '银行存款', 0, amount),
+      entry(`${id}-1`, text || '银行手续费', finance.code, finance.name, amount, 0),
+      entry(`${id}-2`, text || '银行手续费', roles.bank.code, roles.bank.name, 0, amount),
     ];
   }
   if (type === 'tax') {
     templateName = '税费缴纳';
+    const taxPayable = accountsPick(options.accounts, /应交税费/, 'liability', { code: '2221', name: '应交税费' });
     entries = [
-      entry(`${id}-1`, summary || '缴纳税费', '2221', '应交税费', amount, 0),
-      entry(`${id}-2`, summary || '缴纳税费', '1002', '银行存款', 0, amount),
+      entry(`${id}-1`, text || '缴纳税费', taxPayable.code, taxPayable.name, amount, 0),
+      entry(`${id}-2`, text || '缴纳税费', roles.bank.code, roles.bank.name, 0, amount),
     ];
   }
   if (type === 'reimburse') {
     templateName = '员工报销';
     entries = [
-      entry(`${id}-1`, summary || '员工报销', '660299', '管理费用—其他', amount, 0),
-      entry(`${id}-2`, summary || '员工报销', '1002', '银行存款', 0, amount),
+      entry(`${id}-1`, text || '员工报销', roles.expense('其他').code, roles.expense('其他').name, amount, 0),
+      entry(`${id}-2`, text || '员工报销', roles.bank.code, roles.bank.name, 0, amount),
     ];
   }
 
   return {
     id,
-    number: `记-202611-${String(sequence).padStart(3, '0')}`,
+    number: `${prefix}${String(sequence).padStart(3, '0')}`,
     date,
     summary: summary || quickEntryLabels[type],
     status: 'posted',

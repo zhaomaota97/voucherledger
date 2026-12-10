@@ -1476,6 +1476,57 @@ function runAll(buildDir) {
     artClosed.checks.find((c) => c.key === 'sheet-balanced').level === 'pass',
     artClosed.checks.find((c) => c.key === 'sheet-balanced').detail);
 
+  // ---------------- 口头记账（快捷凭证） ----------------
+  section('口头记账');
+  const manualChart = [
+    { code: '1002', name: '银行存款', category: 'asset', direction: 'debit', enabled: true },
+    { code: '2211', name: '应付职工薪酬', category: 'liability', direction: 'credit', enabled: true },
+    { code: '2221', name: '应交税费', category: 'liability', direction: 'credit', enabled: true },
+    { code: '5602', name: '管理费用', category: 'profit', direction: 'debit', enabled: true },
+    { code: '5603', name: '财务费用', category: 'profit', direction: 'debit', enabled: true },
+  ];
+  const manualExisting = [
+    { number: '记-202610-001', entries: [] },
+    { number: '记-202610-003', entries: [] },
+    { number: '记-202611-007', entries: [] },
+  ];
+
+  const salaryVoucher = utils.createManualVoucher('salary', 81000, '', '2026-10-31', manualExisting, {
+    accounts: manualChart,
+    periodKey: '2026-10',
+  });
+  check('凭证号按月份生成并取最大序号+1', salaryVoucher.number === '记-202610-004', salaryVoucher.number);
+  check('日期取传入日期', salaryVoucher.date === '2026-10-31');
+  check('工资借记当前账套的管理费用', salaryVoucher.entries[0].accountCode === '5602',
+    salaryVoucher.entries[0].accountCode);
+  check('工资贷记应付职工薪酬', salaryVoucher.entries[1].accountCode === '2211');
+  check('口头记账凭证借贷平衡', (() => {
+    const debit = salaryVoucher.entries.reduce((sum, line) => sum + line.debit, 0);
+    const credit = salaryVoucher.entries.reduce((sum, line) => sum + line.credit, 0);
+    return Math.abs(debit - credit) < 0.005;
+  })());
+
+  const feeVoucher = utils.createManualVoucher('bank_fee', 12.5, '', '2026-10-31', manualExisting, {
+    accounts: manualChart,
+    periodKey: '2026-10',
+  });
+  check('手续费用财务费用 + 银行存款',
+    feeVoucher.entries[0].accountCode === '5603' && feeVoucher.entries[1].accountCode === '1002',
+    feeVoucher.entries.map((line) => line.accountCode).join(','));
+
+  // 不传科目表时沿用标准编码，但编号仍按业务月份
+  const legacyManual = utils.createManualVoucher('salary', 100, '', '2026-12-31', []);
+  check('无科目表时编号仍按月份', legacyManual.number === '记-202612-001', legacyManual.number);
+  check('无科目表时工资沿用 6602', legacyManual.entries[0].accountCode === '6602',
+    legacyManual.entries[0].accountCode);
+
+  // 同月连续记账不重号
+  const secondManual = utils.createManualVoucher('tax', 300, '', '2026-10-31', [...manualExisting, salaryVoucher], {
+    accounts: manualChart,
+    periodKey: '2026-10',
+  });
+  check('同月连续记账不重号', secondManual.number === '记-202610-005', secondManual.number);
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

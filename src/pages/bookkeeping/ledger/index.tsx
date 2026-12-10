@@ -268,13 +268,23 @@ export default function LedgerPage() {
     setPlan(null);
   };
 
+  /** 当前期间月末，作为口头记账的默认日期 */
+  const periodEndOfDate = () => {
+    const [year, month] = period.key.split('-').map(Number);
+    const lastDay = new Date(year, month, 0).getDate();
+    return `${period.key}-${String(lastDay).padStart(2, '0')}`;
+  };
+
   const openManual = () => {
     setManualType('salary');
     setManualAmount(undefined);
     setManualSummary('');
-    setManualDate('2026-11-30');
+    // 默认用当前期间的月末，而不是写死某一天
+    setManualDate(periodEndOfDate());
     setManualOpen(true);
   };
+
+  const allVouchersForManual = data.vouchers;
 
   const submitManual = () => {
     if (!manualAmount || manualAmount <= 0) {
@@ -285,8 +295,9 @@ export default function LedgerPage() {
       manualType,
       manualAmount,
       manualSummary.trim(),
-      manualDate || '2026-11-30',
-      data.vouchers,
+      manualDate || periodEndOfDate(),
+      allVouchersForManual,
+      { accounts, periodKey: period.key },
     );
     updateData((current) => ({ ...current, vouchers: [voucher, ...current.vouchers] }));
     setManualOpen(false);
