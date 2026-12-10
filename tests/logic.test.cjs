@@ -420,6 +420,77 @@ function runAll(buildDir) {
   const openingRow = legacySheet.assets.find((row) => row.code === '1002');
   check('期初列回填', openingRow && Math.abs(openingRow.opening - 10000) < 0.005, openingRow ? String(openingRow.opening) : 'missing');
 
+  // ---------------- 外部账套导入（金蝶格式） ----------------
+  section('外部账套导入');
+  const migrate = load('kingdeeImport.js');
+
+  const kdVoucherRows = [
+    ['日期', '凭证字', '凭证号', '附件数', '分录序号', '摘要', '科目代码', '科目名称', '借方金额', '贷方金额', '币别'],
+    ['2026-10-31', '记', '1', '2', '1', '收客户款', '1002001', '银行存款_基本户', '4000', '', 'RMB'],
+    ['2026-10-31', '记', '1', '2', '2', '收客户款', '1122035', '应收账款_某客户', '', '4000', 'RMB'],
+    ['2026-10-31', '记', '2', '0', '1', '计提工资', '5602001', '管理费用_工资', '5000', '', 'RMB'],
+    ['2026-10-31', '记', '2', '0', '2', '计提工资', '2211001', '应付职工薪酬_工资', '', '5000', 'RMB'],
+    ['合计', '', '', '', '', '', '', '', '9000', '9000', ''],
+    ['2026-11-05', '记', '1', '0', '1', '付房租', '5602', '管理费用', '3000', '', 'RMB'],
+    ['2026-11-05', '记', '1', '0', '2', '付房租', '1002', '银行存款', '', '3000', 'RMB'],
+  ];
+  const vResult = migrate.parseKingdeeVouchers(kdVoucherRows);
+  check('按凭证号合并：3 张', vResult.vouchers.length === 3, String(vResult.vouchers.length));
+  check('分录数 6 条', vResult.lines === 6, String(vResult.lines));
+  check('合计行被跳过', vResult.skipped >= 1, String(vResult.skipped));
+  check('无不平凭证', vResult.unbalanced.length === 0, vResult.unbalanced.join(','));
+  check('识别 2 个期间', vResult.periods.join(',') === '2026-10,2026-11', vResult.periods.join(','));
+  check('凭证号规范化', vResult.vouchers[0].number === '记-202610-001', vResult.vouchers[0].number);
+  check('摘要取首行', vResult.vouchers[0].summary === '收客户款');
+
+  // 不平衡凭证要被识别出来
+  const badRows = [
+    ['日期', '凭证号', '摘要', '科目代码', '借方金额', '贷方金额'],
+    ['2026-10-31', '9', '不平', '1001', '100', '80'],
+  ];
+  const badResult = migrate.parseKingdeeVouchers(badRows);
+  check('识别借贷不平', badResult.unbalanced.length === 1, badResult.unbalanced.join(','));
+
+  // 科目表解析 + 类别推断
+  const kdAccounts = migrate.parseKingdeeAccounts([
+    ['科目编码', '科目名称', '类别', '方向'],
+    ['1001', '库存现金', '资产', '借'],
+    ['2202', '应付账款', '负债', '贷'],
+    ['5001', '主营业务收入', '损益', '贷'],
+    ['5602', '管理费用', '损益', '借'],
+    ['1122001', '应收账款_某客户', '', ''],
+  ]);
+  check('科目解析 5 个', kdAccounts.length === 5, String(kdAccounts.length));
+  check('5xxx 收入为贷方', kdAccounts.find((a) => a.code === '5001').direction === 'credit');
+  check('缺类别时按编码推断', kdAccounts.find((a) => a.code === '1122001').category === 'asset');
+  check('明细科目带上级与级次',
+    kdAccounts.find((a) => a.code === '1122001').level === 2 &&
+      kdAccounts.find((a) => a.code === '1122001').parent === '1122');
+
+  // 只给凭证时反推科目表
+  const derived = migrate.deriveAccountsFromVouchers(vResult.vouchers);
+  check('从凭证反推科目', derived.length >= 5, String(derived.length));
+  check('反推包含明细科目', derived.some((a) => a.code === '1002001'));
+
+  // 期初解析（含负数与方向列）
+  const openingOut = migrate.parseKingdeeOpening([
+    ['科目编码', '科目名称', '方向', '期初余额'],
+    ['1001', '库存现金', '借', '47068.93'],
+    ['2221', '应交税费', '贷', '850.93'],
+    ['1122', '应收账款', '', '-11650.00'],
+  ]);
+  check('期初解析 3 行', openingOut.rows.length === 3, String(openingOut.rows.length));
+  check('按方向拆借贷', openingOut.rows.find((r) => r.code === '2221').credit === 850.93);
+  check('负余额自动转方向', openingOut.rows.find((r) => r.code === '1122').credit === 11650);
+  check('期初合计', openingOut.debit === 47068.93 && openingOut.credit === 12500.93,
+    `${openingOut.debit}/${openingOut.credit}`);
+
+  // 迁移计划：只给凭证
+  const plan1 = migrate.buildMigrationPlan({ voucherRows: kdVoucherRows });
+  check('计划：凭证 3 张', plan1.vouchers.length === 3);
+  check('计划：科目自动反推', plan1.accountsDerived === true);
+  check('计划：未提供期初有提示', plan1.issues.some((x) => /期初/.test(x)));
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

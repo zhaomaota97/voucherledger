@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { initialInvoices, initialVouchers } from './mockData';
-import type { Enterprise, TaxpayerType } from './types';
+import type { Enterprise, TaxpayerType, Voucher } from './types';
 import { generateVouchers } from './utils';
 import { loadState, saveState, clearState, type DataSet } from './storage';
 import { defaultOpeningRows, emptyOpeningRows, resolveOpening, openingFromEnding, type OpeningRow } from './opening';
@@ -101,6 +101,7 @@ const GLOBAL_PREFIXES = [
   '/bookkeeping/templates',
   '/bookkeeping/data',
   '/bookkeeping/enterprise',
+  '/bookkeeping/migrate',
   '/bookkeeping/audit',
 ];
 
@@ -133,6 +134,20 @@ export interface NewEnterpriseInput {
   opening?: OpeningRow[];
 }
 
+/** 导入外部账套时的完整数据 */
+export interface ImportEnterpriseInput {
+  name: string;
+  shortName: string;
+  taxNo: string;
+  taxpayerType: TaxpayerType;
+  standard: string;
+  period: string;
+  vouchers: Voucher[];
+  accounts: AccountRow[];
+  /** 按期间存储的期初，键为 YYYY-MM */
+  openings?: Record<string, OpeningRow[]>;
+}
+
 interface EnterpriseContextValue {
   enterprises: Enterprise[];
   enterprise: Enterprise;
@@ -155,6 +170,8 @@ interface EnterpriseContextValue {
   setAccounts: (rows: AccountRow[]) => void;
   /** 新建客户（建账） */
   addEnterprise: (input: NewEnterpriseInput) => Enterprise;
+  /** 导入外部账套：一次性创建客户并写入凭证、科目表、期初 */
+  importEnterprise: (input: ImportEnterpriseInput) => Enterprise;
   /** 账套级 / 机构级 */
   scope: WorkspaceScope;
   setScope: (scope: WorkspaceScope) => void;
@@ -297,6 +314,36 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
       setEnterpriseId: (id: string) => {
         setEnterpriseIdState(id);
         setScope('enterprise');
+      },
+      importEnterprise: (input: ImportEnterpriseInput) => {
+        const id = `mig-${Date.now().toString(36)}`;
+        const created: Enterprise = {
+          id,
+          name: input.name.trim(),
+          shortName: input.shortName.trim() || input.name.trim().slice(0, 8),
+          taxNo: input.taxNo.trim(),
+          period: input.period,
+          standard: input.standard,
+          taxpayerType: input.taxpayerType,
+        };
+        setEnterpriseList((current) => [...current, created]);
+        setDataByEnterprise((current) => ({
+          ...current,
+          [id]: {
+            invoices: [],
+            vouchers: input.vouchers,
+            accounts: input.accounts,
+            openings: input.openings ?? {},
+          },
+        }));
+        setEnterpriseIdState(id);
+        setScope('enterprise');
+        log(
+          '导入外部账套',
+          `${created.name}：${input.vouchers.length} 张凭证、${input.accounts.length} 个科目`,
+          { id, name: created.name }
+        );
+        return created;
       },
       addEnterprise: (input: NewEnterpriseInput) => {
         const id = `ent-${Date.now().toString(36)}`;
