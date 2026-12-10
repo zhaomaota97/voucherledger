@@ -8,6 +8,7 @@ import { computeBalanceSheet, computeTrialBalance } from '@/bookkeeping/statemen
 import { resolveOpening } from '@/bookkeeping/opening';
 import { parsePeriod, slicePeriod } from '@/bookkeeping/period';
 import { buildAllLedgerCsv, downloadCsv } from '@/bookkeeping/export';
+import { createBackup } from '@/bookkeeping/remote';
 import { buildAllStatementExports } from '@/bookkeeping/statementExport';
 import { formatMoney } from '@/bookkeeping/utils';
 import { buildPortalUrl, createShareLink, describeExpiry, isShareLinkValid } from '@/bookkeeping/shareLink';
@@ -109,7 +110,9 @@ export default function ClientsPage() {
     Message.success(`已导出 ${target.title}（${target.rows.length} 行）`);
   };
 
-  const runBatchNext = () => {
+  const runBatchNext = async () => {
+    // 批量翻月会生成下期期初，先留一份快照
+    await createBackup();
     const result = batchNextPeriod();
     if (result.advanced.length) {
       Message.success(`已翻月 ${result.advanced.length} 户：${result.advanced.join('、')}`);
@@ -118,7 +121,9 @@ export default function ClientsPage() {
     }
   };
 
-  const runBatchClose = () => {
+  const runBatchClose = async () => {
+    // 批量结账会写入结转凭证，先留一份快照
+    await createBackup();
     setClosing(true);
     try {
       const result = batchClose();

@@ -120,10 +120,22 @@ def list_backups():
             stat = os.stat(full)
         except OSError:
             continue
+        summary = {'enterprises': 0, 'vouchers': 0}
+        try:
+            with open(full, encoding='utf-8') as handle:
+                snapshot = json.load(handle)
+            summary['enterprises'] = len(snapshot.get('enterprises') or [])
+            for data in (snapshot.get('dataByEnterprise') or {}).values():
+                summary['vouchers'] += len(data.get('vouchers') or [])
+        except (OSError, ValueError):
+            summary['broken'] = True
         items.append({
             'name': name,
             'bytes': stat.st_size,
             'createdAt': datetime.fromtimestamp(stat.st_mtime).isoformat(timespec='seconds'),
+            'enterprises': summary['enterprises'],
+            'vouchers': summary['vouchers'],
+            'broken': summary.get('broken', False),
         })
     return items
 
@@ -159,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self.send_response(204)
         self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Methods', 'GET, PUT, OPTIONS')
+        self.send_header('Access-Control-Allow-Methods', 'GET, PUT, POST, OPTIONS')
         self.send_header('Access-Control-Allow-Headers', 'Content-Type')
         self.end_headers()
 
@@ -212,6 +224,22 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(400, {'ok': False, 'error': str(error)})
             return
         self._send_json(200, {'ok': True, 'updatedAt': updated_at})
+
+    def do_POST(self):
+        """手动立即备份：POST /api/backups（不节流，返回新备份信息）"""
+        if not self.path.startswith('/api/backups'):
+            self._send_json(404, {'ok': False, 'error': 'not found'})
+            return
+        try:
+            state = read_state()
+            if not state:
+                self._send_json(400, {'ok': False, 'error': '还没有存档可以备份'})
+                return
+            path = backup_state(state['payload'], force=True)
+        except Exception as error:  # noqa: BLE001
+            self._send_json(500, {'ok': False, 'error': str(error)})
+            return
+        self._send_json(200, {'ok': True, 'name': os.path.basename(path) if path else None, 'backups': list_backups()})
 
     # ---------- 静态文件 ----------
     def _serve_static(self):

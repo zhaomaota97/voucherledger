@@ -15,6 +15,7 @@ import { IconCheckCircle, IconClockCircle } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { buildClosingPlan, buildPeriodClosing } from '@/bookkeeping/closing';
 import { computeIncomeByAccounts } from '@/bookkeeping/statements';
+import { createBackup } from '@/bookkeeping/remote';
 import { computeTrialBalance } from '@/bookkeeping/statements';
 import { openingFromEnding } from '@/bookkeeping/opening';
 import { nextPeriod } from '@/bookkeeping/period';
@@ -147,12 +148,21 @@ export default function ClosingPage() {
     },
   ];
 
-  const runClosing = () => {
+  /** 写操作前先留一份快照，出问题可一键回退 */
+  const snapshot = async (action: string) => {
+    const name = await createBackup();
+    if (!name) console.warn(`[${action}] 操作前备份失败，继续执行`);
+    return name;
+  };
+
+  const runClosing = async () => {
     const created = buildPeriodClosing(vouchers, { accounts, opening, periodKey: period.key });
     if (!created.length) {
       Message.info('本期没有可结转的金额');
       return;
     }
+    // 结账会写入凭证，先留一份操作前快照
+    await snapshot('执行结账');
     updateData((current) => ({
       ...current,
       vouchers: [...current.vouchers.filter((voucher) => voucher.source !== 'closing'), ...created],
@@ -166,7 +176,8 @@ export default function ClosingPage() {
   };
 
   /** 结账后进入下一期：把本期期末余额转成下期期初 */
-  const goNextPeriod = () => {
+  const goNextPeriod = async () => {
+    await snapshot('进入下一期');
     const rows = computeTrialBalance(data.vouchers, opening);
     const nextOpening = openingFromEnding(rows);
     const target = nextPeriod(enterprise.period);
@@ -316,7 +327,8 @@ export default function ClosingPage() {
             {completed && (
               <Button
                 status="warning"
-                onClick={() => {
+                onClick={async () => {
+                  await snapshot('反结账');
                   unlockPeriod();
                   Message.success('已反结账：结转凭证已撤销，本期恢复可编辑');
                 }}

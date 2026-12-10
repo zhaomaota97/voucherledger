@@ -47,6 +47,12 @@ export interface BackupInfo {
   name: string;
   bytes: number;
   createdAt: string;
+  /** 备份内容摘要：客户数 */
+  enterprises?: number;
+  /** 备份内容摘要：凭证总数 */
+  vouchers?: number;
+  /** 文件损坏或无法解析 */
+  broken?: boolean;
 }
 
 /** 读取服务端的自动备份列表 */
@@ -80,6 +86,27 @@ export async function fetchBackup(name: string): Promise<StoredState | null> {
       const data = await response.json();
       if (!data?.ok || !data.payload?.dataByEnterprise) return null;
       return data.payload as StoredState;
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 立即生成一份备份（服务端不节流）。
+ * 结账、恢复、批量操作等写操作之前调用，出问题可以一键回到操作前。
+ */
+export async function createBackup(): Promise<string | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT);
+    try {
+      const response = await fetch('/api/backups', { method: 'POST', signal: controller.signal });
+      if (!response.ok) return null;
+      const data = await response.json();
+      return data?.name ?? null;
     } finally {
       clearTimeout(timer);
     }

@@ -4,7 +4,8 @@ import { IconDownload, IconRefresh, IconUpload } from '@arco-design/web-react/ic
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { exportStateText, importStateText, stateSummary } from '@/bookkeeping/storage';
 import { backupFileName, downloadText } from '@/bookkeeping/export';
-import { fetchBackup, listBackups, type BackupInfo } from '@/bookkeeping/remote';
+import { IconHistory } from '@arco-design/web-react/icon';
+import { createBackup, fetchBackup, listBackups, type BackupInfo } from '@/bookkeeping/remote';
 
 const { Title, Text } = Typography;
 const { Row, Col: ColItem } = Grid;
@@ -26,6 +27,24 @@ export default function DataPage() {
   const summary = useMemo(() => stateSummary({ ...state, version: 1, savedAt }), [state, savedAt]);
 
   const [backups, setBackups] = useState<BackupInfo[]>([]);
+  const [backingUp, setBackingUp] = useState(false);
+
+  /** 立即生成一份备份（服务端不节流） */
+  const manualBackup = async () => {
+    setBackingUp(true);
+    try {
+      const name = await createBackup();
+      if (!name) {
+        Message.error('备份失败：请确认本地服务在运行');
+        return;
+      }
+      Message.success(`已生成备份 ${name}`);
+      const items = await listBackups();
+      setBackups(items);
+    } finally {
+      setBackingUp(false);
+    }
+  };
 
   const restoreBackup = (name: string) => {
     Modal.confirm({
@@ -35,6 +54,8 @@ export default function DataPage() {
       cancelText: '取消',
       okButtonProps: { status: 'danger' },
       onOk: async () => {
+        // 恢复是覆盖性操作，先给当前数据留一份快照
+        await createBackup();
         const snapshot = await fetchBackup(name);
         if (!snapshot?.dataByEnterprise) {
           Message.error('备份读取失败，文件可能已损坏或被删除');
@@ -180,9 +201,14 @@ export default function DataPage() {
         style={{ marginTop: 16 }}
         title="自动备份"
         extra={
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            {storageMode === 'remote' ? '服务端每 5 分钟最多一份，保留最近 30 份' : '需要启动本地服务'}
-          </Text>
+          <Space>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              {storageMode === 'remote' ? '服务端每 5 分钟最多一份，保留最近 30 份' : '需要启动本地服务'}
+            </Text>
+            <Button size="small" icon={<IconHistory />} loading={backingUp} onClick={manualBackup} disabled={storageMode !== 'remote'}>
+              {backingUp ? '备份中' : '立即备份'}
+            </Button>
+          </Space>
         }
       >
         {backups.length ? (
@@ -192,8 +218,23 @@ export default function DataPage() {
             pagination={false}
             data={backups.slice(0, 8)}
             columns={[
-              { title: '备份文件', dataIndex: 'name' },
-              { title: '时间', dataIndex: 'createdAt', width: 200 },
+              {
+                title: '备份内容',
+                dataIndex: 'name',
+                render: (name: string, item: BackupInfo) =>
+                  item.broken ? (
+                    <span>{name}（文件损坏）</span>
+                  ) : (
+                    <span>{name}</span>
+                  ),
+              },
+              { title: '时间', dataIndex: 'createdAt', width: 190 },
+              {
+                title: '客户 / 凭证',
+                width: 130,
+                render: (_: unknown, item: BackupInfo) =>
+                  item.broken ? '—' : `${item.enterprises ?? 0} 户 / ${item.vouchers ?? 0} 张`,
+              },
               {
                 title: '大小',
                 dataIndex: 'bytes',
