@@ -1,0 +1,94 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 构建前端
+        env:
+          HUSKY: '0'
+        run: |
+          npm install --legacy-peer-deps --no-audit --no-fund
+          npm run build
+
+      - name: 准备 SSH
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: 上传代码
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          PATH_REMOTE: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+          # 保留一份可直接回滚的快照
+          ssh -o BatchMode=yes "$USER@$HOST" "mkdir -p $PATH_REMOTE/current $PATH_REMOTE/shared && \
+            if [ -d $PATH_REMOTE/current/api ]; then \
+              tar -czf $PATH_REMOTE/shared/last-good.tgz -C $PATH_REMOTE/current api dist 2>/dev/null || true; \
+            fi"
+          rsync -az --delete --exclude '.venv' --exclude 'dev.db' --exclude '__pycache__' --exclude '.env' \
+            api "$USER@$HOST:$PATH_REMOTE/current/"
+          rsync -az --delete dist "$USER@$HOST:$PATH_REMOTE/current/"
+
+      - name: 迁移并重启
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          PATH_REMOTE: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+          ssh -o BatchMode=yes "$USER@$HOST" 'bash -s' <<REMOTE
+          set -euo pipefail
+          cd "$PATH_REMOTE/current/api"
+          [ -d .venv ] || python3 -m venv .venv
+          ./.venv/bin/pip install --quiet --upgrade pip
+          ./.venv/bin/pip install --quiet -r requirements.txt
+          ./.venv/bin/alembic upgrade head
+          systemctl restart voucherledger-api
+          sleep 4
+          curl -fsS --max-time 10 http://127.0.0.1:8789/api/health
+          REMOTE
+
+      - name: 健康检查失败则回滚
+        if: failure()
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          PATH_REMOTE: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          ssh -o BatchMode=yes "$USER@$HOST" "set -e; \
+            if [ -f $PATH_REMOTE/shared/last-good.tgz ]; then \
+              tar -xzf $PATH_REMOTE/shared/last-good.tgz -C $PATH_REMOTE/current; \
+              systemctl restart voucherledger-api; sleep 3; \
+              curl -fsS --max-time 10 http://127.0.0.1:8789/api/health || true; \
+              echo '已回滚到上一版本'; \
+            else echo '没有可回滚的快照'; fi"
+
+      - name: 线上验证
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          ssh -o BatchMode=yes "$USER@$HOST" \
+            "curl -s --resolve zzb.focus.beer:443:127.0.0.1 https://zzb.focus.beer/api/health; echo; \
+             systemctl is-active voucherledger-api nginx"
