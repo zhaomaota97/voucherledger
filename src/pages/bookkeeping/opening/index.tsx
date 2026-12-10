@@ -13,7 +13,6 @@ import {
   Typography,
 } from '@arco-design/web-react';
 import { IconDelete, IconDownload, IconPlus, IconRefresh, IconUpload } from '@arco-design/web-react/icon';
-import readXlsxFile from 'read-excel-file/browser';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { defaultOpeningRows, openingTotals } from '@/bookkeeping/opening';
 import type { OpeningRow } from '@/bookkeeping/opening';
@@ -22,7 +21,8 @@ import {
   parseOpeningRows,
   OPENING_TEMPLATE_HEADERS,
 } from '@/bookkeeping/openingImport';
-import { splitCsv, type Cell } from '@/bookkeeping/invoiceRows';
+import type { Cell } from '@/bookkeeping/invoiceRows';
+import { readTableFile } from '@/bookkeeping/readTable';
 import { downloadCsv } from '@/bookkeeping/export';
 import { formatMoney } from '@/bookkeeping/utils';
 
@@ -69,10 +69,7 @@ export default function OpeningPage() {
   const importFile = async (file: File) => {
     setImporting(true);
     try {
-      const isCsv = file.name.toLowerCase().endsWith('.csv');
-      const tableRows = isCsv
-        ? splitCsv(await file.text())
-        : ((await readXlsxFile(file)) as unknown as Cell[][]);
+      const tableRows = await readTableFile(file);
       const result = parseOpeningRows(tableRows);
       const base = rows.map(({ _key, ...row }) => row);
       setRows(toEditable(mergeOpeningRows(base, result.rows)));

@@ -15,10 +15,10 @@ import {
   Typography,
 } from '@arco-design/web-react';
 import { IconCheckCircle, IconUpload } from '@arco-design/web-react/icon';
-import readXlsxFile from 'read-excel-file/browser';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { buildMigrationPlan, type MigrationPlan } from '@/bookkeeping/kingdeeImport';
-import { splitCsv, type Cell } from '@/bookkeeping/invoiceRows';
+import { readTableFile } from '@/bookkeeping/readTable';
+import type { Cell } from '@/bookkeeping/invoiceRows';
 import { formatMoney } from '@/bookkeeping/utils';
 import type { TaxpayerType } from '@/bookkeeping/types';
 
@@ -44,12 +44,7 @@ const LABELS: Record<FileKind, { title: string; hint: string; required: boolean 
   },
 };
 
-async function readTable(file: File): Promise<Cell[][]> {
-  const name = file.name.toLowerCase();
-  if (name.endsWith('.csv')) return splitCsv(await file.text());
-  const rows = (await readXlsxFile(file)) as unknown as Cell[][];
-  return rows;
-}
+
 
 export default function MigratePage() {
   const { enterprises, importEnterprise } = useEnterprise();
@@ -87,7 +82,7 @@ export default function MigratePage() {
       const names: string[] = [];
       // 凭证明细可能是多个月份的多个文件，合并到一起（只保留一份表头）
       for (const file of Array.from(files)) {
-        const table = await readTable(file);
+        const table = await readTableFile(file);
         names.push(file.name);
         if (kind === 'voucher' && rows.length) rows.push(...table.slice(1));
         else rows.push(...table);

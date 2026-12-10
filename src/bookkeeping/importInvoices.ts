@@ -1,6 +1,6 @@
-import readXlsxFile from 'read-excel-file/browser';
 import type { Invoice } from './types';
-import { parseInvoiceRows, splitCsv, type Row } from './invoiceRows';
+import { parseInvoiceRows, type Row } from './invoiceRows';
+import { readTableFile } from './readTable';
 
 export { parseInvoiceRows, splitCsv } from './invoiceRows';
 
@@ -9,10 +9,6 @@ export { parseInvoiceRows, splitCsv } from './invoiceRows';
  * 解析逻辑在 invoiceRows.ts 里，这里只负责「把文件变成行」。
  */
 export const parseInvoiceFile = async (file: File, companyName: string): Promise<Invoice[]> => {
-  const isCsv = file.name.toLowerCase().endsWith('.csv');
-  const rows = isCsv
-    ? splitCsv(await file.text())
-    : ((await readXlsxFile(file)) as unknown as Row[]);
-
+  const rows = (await readTableFile(file)) as Row[];
   return parseInvoiceRows(rows, companyName);
 };

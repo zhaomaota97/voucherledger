@@ -1,7 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Alert, Button, Card, Grid, Message, Space, Table, Tag, Typography } from '@arco-design/web-react';
 import { IconRefresh, IconUpload } from '@arco-design/web-react/icon';
-import readXlsxFile from 'read-excel-file/browser';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import {
   matchBankTransactions,
@@ -9,7 +8,7 @@ import {
   type BankMatchResult,
   type BankTxn,
 } from '@/bookkeeping/bankStatement';
-import { splitCsv, type Cell } from '@/bookkeeping/invoiceRows';
+import { readTableFile } from '@/bookkeeping/readTable';
 import { computeTrialBalance, aggregateTrialByLevel } from '@/bookkeeping/statements';
 import { formatMoney } from '@/bookkeeping/utils';
 
@@ -19,11 +18,7 @@ const { Row, Col } = Grid;
 const money = (value: number | undefined) =>
   typeof value === 'number' ? <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatMoney(value)}</span> : '—';
 
-async function readTable(file: File): Promise<Cell[][]> {
-  const name = file.name.toLowerCase();
-  if (name.endsWith('.csv')) return splitCsv(await file.text());
-  return (await readXlsxFile(file)) as unknown as Cell[][];
-}
+
 
 export default function BankPage() {
   const { enterprise, data, opening } = useEnterprise();
@@ -59,12 +54,14 @@ export default function BankPage() {
   const upload = async (file: File) => {
     setLoading(true);
     try {
-      const rows = await readTable(file);
+      const rows = await readTableFile(file);
       const parsed = parseBankStatement(rows);
       setTxns(parsed);
       setFileName(file.name);
       Message.success(`已读入 ${parsed.length} 笔流水`);
     } catch (error) {
+      // 保留原始堆栈，便于定位文件格式问题
+      console.error('[银行对账] 解析失败', error);
       Message.error(error instanceof Error ? error.message : '解析失败，请检查文件格式');
     } finally {
       setLoading(false);
