@@ -839,6 +839,54 @@ function runAll(buildDir) {
   );
   check('我方多出的非零科目被识别', onlyMineResult.onlyMine === 1, String(onlyMineResult.onlyMine));
 
+  // ---------------- 结转引擎支持任意科目体系 ----------------
+  section('结转支持任意科目体系');
+  const legacyChart = [
+    { code: '1002', name: '银行存款', category: 'asset', direction: 'debit', enabled: true },
+    { code: '5001', name: '主营业务收入', category: 'profit', direction: 'credit', enabled: true },
+    { code: '5403', name: '税金及附加', category: 'profit', direction: 'debit', enabled: true },
+    { code: '5602', name: '管理费用', category: 'profit', direction: 'debit', enabled: true },
+    { code: '5701', name: '所得税费用', category: 'profit', direction: 'debit', enabled: true },
+    { code: '3103', name: '本年利润', category: 'equity', direction: 'credit', enabled: true },
+    { code: '2221001', name: '应交税费—应交增值税（销项税额）', category: 'liability', direction: 'credit', enabled: true },
+    { code: '2221002', name: '应交税费—应交增值税（进项税额）', category: 'liability', direction: 'debit', enabled: true },
+    { code: '2221008', name: '应交税费—未交增值税', category: 'liability', direction: 'credit', enabled: true },
+    { code: '2221009', name: '应交税费—城建税及教育费附加', category: 'liability', direction: 'credit', enabled: true },
+  ];
+  const legacyClosingVouchers = [
+    voucher('记-L2-001', 'manual', [
+      entry('1002', '银行存款', 10600, 0),
+      entry('5001', '主营业务收入', 0, 10000),
+      entry('2221001', '应交税费—应交增值税（销项税额）', 0, 600),
+    ]),
+    voucher('记-L2-002', 'manual', [
+      entry('5602', '管理费用', 3000, 0),
+      entry('1002', '银行存款', 0, 3000),
+    ]),
+  ];
+  const legacyPlan = closing.buildClosingPlan(legacyClosingVouchers, legacyChart);
+  check('5xxx 账套：结转账套收入科目取自实际分录',
+    legacyPlan[2].lines.some((line) => line.accountCode === '5001'));
+  check('5xxx 账套：本年利润按名称解析为 3103',
+    legacyPlan[2].lines.some((line) => line.accountCode === '3103'));
+  check('5xxx 账套：附加税对方科目为应交税费而非损益科目', (() => {
+    const line = legacyPlan[1].lines.find((item) => item.credit > 0);
+    return line && line.accountCode === '2221009';
+  })(), JSON.stringify(legacyPlan[1].lines.map((l) => l.accountCode)));
+  check('5xxx 账套：所得税用 5701', legacyPlan[3].lines.some((line) => line.accountCode === '5701'));
+
+  const legacyClosingDocs = closing.buildClosingVouchers(legacyClosingVouchers, legacyPlan);
+  check('5xxx 账套：结转账套生成 5 张凭证', legacyClosingDocs.length === 5, String(legacyClosingDocs.length));
+  check('5xxx 账套：所有结转凭证借贷平衡', legacyClosingDocs.every((item) => {
+    const debit = item.entries.reduce((sum, line) => sum + line.debit, 0);
+    const credit = item.entries.reduce((sum, line) => sum + line.credit, 0);
+    return Math.abs(debit - credit) < 0.005;
+  }));
+
+  // 不传科目表时保持原 6xxx 行为（向后兼容）
+  const defaultPlan = closing.buildClosingPlan(legacyClosingVouchers);
+  check('不传科目表时回落标准编码', defaultPlan[2].lines.some((line) => line.accountCode === '4103'));
+
   // ---------------- 操作留痕 ----------------
   section('操作留痕');
   const audit = load('audit.js');

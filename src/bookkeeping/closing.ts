@@ -1,4 +1,5 @@
 import type { Voucher, VoucherEntry } from './types';
+import type { AccountRow } from './accounts';
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
@@ -60,12 +61,12 @@ const netOf = (entries: EntryRef[], prefixes: string[], side: 'debit' | 'credit'
 /** 按科目汇聚损益发生额：返回 code → { 名称, 净额 } */
 const groupByAccount = (
   entries: EntryRef[],
-  match: (code: string) => boolean,
+  match: (row: { code: string; name: string }) => boolean,
   side: 'debit' | 'credit'
 ) => {
   const map = new Map<string, { name: string; amount: number }>();
   entries
-    .filter((entry) => match(entry.accountCode))
+    .filter((entry) => match({ code: entry.accountCode, name: entry.accountName }))
     .forEach((entry) => {
       const current = map.get(entry.accountCode) || { name: entry.accountName, amount: 0 };
       current.amount += side === 'debit' ? entry.debit - entry.credit : entry.credit - entry.debit;
@@ -77,6 +78,66 @@ const groupByAccount = (
     .filter((item) => item.amount > 0);
 };
 
+
+/**
+ * 结转要用到的「角色科目」：不同账套的科目编码体系不同（6xxx / 5xxx），
+ * 所以先按名称在科目表里找，找不到再退回标准编码。
+ */
+interface ClosingRoles {
+  /** 收入类 / 成本费用类判定 */
+  isRevenue: (row: { code: string; name: string }) => boolean;
+  isExpense: (row: { code: string; name: string }) => boolean;
+  profitThisYear: { code: string; name: string };
+  incomeTax: { code: string; name: string };
+  surchargeTax: { code: string; name: string };
+  vatOutput: { code: string; name: string };
+  vatInput: { code: string; name: string };
+  vatTransferOut: { code: string; name: string };
+  vatUnpaid: { code: string; name: string };
+  localTax: { code: string; name: string };
+}
+
+const pickBy = (
+  accounts: AccountRow[] | undefined,
+  pattern: RegExp,
+  fallback: { code: string; name: string },
+  category?: 'asset' | 'liability' | 'equity' | 'cost' | 'profit'
+): { code: string; name: string } => {
+  if (!accounts || !accounts.length) return fallback;
+  const hit = accounts.find(
+    (account) => pattern.test(account.name) && (!category || account.category === category)
+  );
+  return hit ? { code: hit.code, name: hit.name } : fallback;
+};
+
+const resolveClosingRoles = (accounts?: AccountRow[]): ClosingRoles => {
+  const byCategory = (category: string, direction: string) => (row: { code: string }) => {
+    if (!accounts || !accounts.length) return false;
+    const found = accounts.find((account) => account.code === row.code);
+    return Boolean(found) && found.category === category && found.direction === direction;
+  };
+
+  return {
+    isRevenue: accounts && accounts.length
+      ? byCategory('profit', 'credit')
+      : (row) => /^(60|61|63)/.test(row.code),
+    isExpense: accounts && accounts.length
+      ? byCategory('profit', 'debit')
+      : (row) => /^(64|66|67)/.test(row.code),
+    profitThisYear: pickBy(accounts, /本年利润/, { code: '4103', name: '本年利润' }, 'equity'),
+    incomeTax: pickBy(accounts, /所得税/, { code: '6801', name: '所得税费用' }, 'profit'),
+    surchargeTax: pickBy(accounts, /税金及附加/, { code: '6403', name: '税金及附加' }, 'profit'),
+    vatOutput: pickBy(accounts, /销项税额/, { code: '22210105', name: '应交税费—应交增值税（销项税额）' }, 'liability'),
+    vatInput: pickBy(accounts, /进项税额/, { code: '22210101', name: '应交税费—应交增值税（进项税额）' }, 'liability'),
+    vatTransferOut: pickBy(accounts, /转出未交增值税/, {
+      code: '22210106',
+      name: '应交税费—应交增值税（转出未交增值税）',
+    }),
+    vatUnpaid: pickBy(accounts, /未交增值税/, { code: '222102', name: '应交税费—未交增值税' }, 'liability'),
+    localTax: pickBy(accounts, /城建税|教育费附加|地方教育/, { code: '222103', name: '应交税费—城建税及教育费附加' }, 'liability'),
+  };
+};
+
 const isRevenue = (code: string) => /^(60|61|63)/.test(code);
 const isExpense = (code: string) => /^(64|66|67)/.test(code);
 
@@ -85,26 +146,27 @@ const isExpense = (code: string) => /^(64|66|67)/.test(code);
  * 口径：先转出未交增值税（销项 − 进项），再按应交增值税计提附加税，
  * 然后结转损益（收入与费用分别结平），计提所得税，最后把所得税费用再结转一次。
  */
-export function buildClosingPlan(vouchers: Voucher[]): ClosingStep[] {
+export function buildClosingPlan(vouchers: Voucher[], accounts?: AccountRow[]): ClosingStep[] {
   const entries = collectEntries(vouchers);
+  const roles = resolveClosingRoles(accounts);
 
   // 销项与进项分别取，不能再互相抵扣两次
-  const outputVat = Math.max(netOf(entries, ['22210105'], 'credit'), 0);
-  const inputVat = Math.max(netOf(entries, ['22210101'], 'debit'), 0);
+  const outputVat = Math.max(netOf(entries, [roles.vatOutput.code], 'credit'), 0);
+  const inputVat = Math.max(netOf(entries, [roles.vatInput.code], 'debit'), 0);
   const payableVat = round2(Math.max(outputVat - inputVat, 0));
   const surcharge = round2(payableVat * VAT_RATE);
 
-  const revenueAccounts = groupByAccount(entries, isRevenue, 'credit');
-  const baseExpenseAccounts = groupByAccount(entries, isExpense, 'debit');
+  const revenueAccounts = groupByAccount(entries, (row) => roles.isRevenue(row), 'credit');
+  const baseExpenseAccounts = groupByAccount(entries, (row) => roles.isExpense(row), 'debit');
   // 第 2 步计提的附加税本身就是本期费用，必须并入结转损益，否则利润总额会少减这一笔
   const expenseAccounts = (() => {
     const list = baseExpenseAccounts.map((item) => ({ ...item }));
     if (surcharge > 0) {
-      const hit = list.find((item) => item.code === '6403');
+      const hit = list.find((item) => item.code === roles.surchargeTax.code);
       if (hit) {
         hit.amount = round2(hit.amount + surcharge);
       } else {
-        list.push({ code: '6403', name: '税金及附加', amount: surcharge });
+        list.push({ code: roles.surchargeTax.code, name: roles.surchargeTax.name, amount: surcharge });
       }
     }
     return list;
@@ -124,15 +186,15 @@ export function buildClosingPlan(vouchers: Voucher[]): ClosingStep[] {
       summary: '结转收入类科目',
     })),
     {
-      accountCode: '4103',
-      accountName: '本年利润',
+      accountCode: roles.profitThisYear.code,
+      accountName: roles.profitThisYear.name,
       debit: 0,
       credit: revenueTotal,
       summary: '结转本期收入',
     },
     {
-      accountCode: '4103',
-      accountName: '本年利润',
+      accountCode: roles.profitThisYear.code,
+      accountName: roles.profitThisYear.name,
       debit: expenseTotal,
       credit: 0,
       summary: '结转本期成本费用',
@@ -146,7 +208,7 @@ export function buildClosingPlan(vouchers: Voucher[]): ClosingStep[] {
     })),
   ];
 
-  return [
+  const steps: ClosingStep[] = [
     {
       step: 1,
       key: 'vat-transfer',
@@ -207,8 +269,8 @@ export function buildClosingPlan(vouchers: Voucher[]): ClosingStep[] {
       title: '结转损益',
       debitCode: '6001',
       debitName: '主营业务收入等收入类科目',
-      creditCode: '4103',
-      creditName: '本年利润（成本费用转入借方）',
+      creditCode: roles.profitThisYear.code,
+      creditName: `${roles.profitThisYear.name}（成本费用转入借方）`,
       amount: profit,
       summary: '结转本期收入与成本费用至本年利润',
       lines: profitTransferLines,
@@ -244,8 +306,8 @@ export function buildClosingPlan(vouchers: Voucher[]): ClosingStep[] {
       step: 5,
       key: 'profit-transfer-2',
       title: '再结转损益',
-      debitCode: '4103',
-      debitName: '本年利润',
+      debitCode: roles.profitThisYear.code,
+      debitName: roles.profitThisYear.name,
       creditCode: '6801',
       creditName: '所得税费用',
       amount: incomeTax,
@@ -268,6 +330,35 @@ export function buildClosingPlan(vouchers: Voucher[]): ClosingStep[] {
       ],
     },
   ];
+
+  // 统一把标准编码改写为当前账套的角色科目（支持 5xxx 等非标准编码体系）
+  const codeToRole = new Map<string, { code: string; name: string }>([
+    ['4103', roles.profitThisYear],
+    ['22210106', roles.vatTransferOut],
+    ['222102', roles.vatUnpaid],
+    ['6403', roles.surchargeTax],
+    ['222103', roles.localTax],
+    ['6801', roles.incomeTax],
+    ['222104', pickBy(accounts, /应交所得税/, { code: '222104', name: '应交税费—应交企业所得税' })],
+  ]);
+
+  const remap = (code: string, name: string) => {
+    const role = codeToRole.get(code);
+    return role && role.code !== code ? role : { code, name };
+  };
+
+  return steps.map((step) => ({
+    ...step,
+    ...(() => {
+      const debit = remap(step.debitCode, step.debitName);
+      const credit = remap(step.creditCode, step.creditName);
+      return { debitCode: debit.code, debitName: debit.name, creditCode: credit.code, creditName: credit.name };
+    })(),
+    lines: step.lines.map((line) => {
+      const target = remap(line.accountCode, line.accountName);
+      return { ...line, accountCode: target.code, accountName: target.name };
+    }),
+  }));
 }
 
 /** 期间是否已结账锁定：只要存在结转凭证就算已结账 */

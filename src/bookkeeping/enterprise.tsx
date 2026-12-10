@@ -407,7 +407,7 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
             skipped.push(item.name);
             return;
           }
-          const created = buildClosingVouchers(view.vouchers, buildClosingPlan(view.vouchers));
+          const created = buildClosingVouchers(view.vouchers, buildClosingPlan(view.vouchers, raw.accounts));
           if (!created.length) {
             skipped.push(item.name);
             return;
