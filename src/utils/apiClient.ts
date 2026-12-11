@@ -107,6 +107,9 @@ export const enterpriseApi = {
     request('/periods/close', { method: 'POST', body: JSON.stringify({ period }) }),
   unclosePeriod: (period: string) =>
     request('/periods/unclose', { method: 'POST', body: JSON.stringify({ period }) }),
+  currencies: () => request<{ items: any[] }>('/currencies'),
+  saveCurrencies: (items: any[]) =>
+    request<{ items: any[] }>('/currencies', { method: 'PUT', body: JSON.stringify({ items }) }),
   voucherWords: () => request<{ items: any[] }>('/voucher-words'),
   saveVoucherWords: (items: any[]) =>
     request<{ items: any[] }>('/voucher-words', { method: 'PUT', body: JSON.stringify({ items }) }),

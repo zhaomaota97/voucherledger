@@ -71,6 +71,7 @@ export const enterpriseRoutes: IRoute[] = [
           { name: '凭证回收站', key: 'bookkeeping/recycle' },
           { name: '附件管理', key: 'bookkeeping/attachments' },
           { name: '凭证字', key: 'bookkeeping/voucher-words' },
+          { name: '币别', key: 'bookkeeping/currency' },
           { name: '系统参数', key: 'bookkeeping/system-params' },
           { name: '备份与恢复', key: 'bookkeeping/backup' },
         ],

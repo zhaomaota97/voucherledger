@@ -386,3 +386,36 @@ def put_voucher_words(
     db.add(AuditLog(user_id=user.id, enterprise_id=ent.id, action="voucher_words.update", target=str(len(data.items))))
     db.commit()
     return {"ok": True, "items": data.items}
+
+# ------------------------------------------------------------------ 币别
+
+@router.get("/currencies")
+def get_currencies(eid: str, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    from ..models import AppSetting
+
+    ent = resolve_enterprise(db, user, eid)
+    row = db.get(AppSetting, f"currencies:{ent.id}")
+    items = (row.value or {}).get("items") if row else None
+    if not items:
+        items = [{"code": "RMB", "name": "人民币", "rate": 1, "base": True}]
+    return {"ok": True, "items": items}
+
+
+@router.put("/currencies")
+def put_currencies(
+    eid: str, data: VoucherWordIn, user: User = Depends(current_user), db: Session = Depends(get_db)
+) -> dict:
+    from ..models import AppSetting
+
+    ent = resolve_enterprise(db, user, eid)
+    if not any(c.get("base") for c in data.items):
+        raise HTTPException(400, "必须保留一个本位币")
+    key = f"currencies:{ent.id}"
+    row = db.get(AppSetting, key)
+    if row is None:
+        db.add(AppSetting(key=key, value={"items": data.items}, note="币别"))
+    else:
+        row.value = {"items": data.items}
+    db.add(AuditLog(user_id=user.id, enterprise_id=ent.id, action="currencies.update", target=str(len(data.items))))
+    db.commit()
+    return {"ok": True, "items": data.items}
