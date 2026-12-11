@@ -351,3 +351,38 @@ def list_attachments(eid: str, user: User = Depends(current_user), db: Session =
             for a in rows
         ],
     }
+
+# ------------------------------------------------------------------ 凭证字
+
+class VoucherWordIn(BaseModel):
+    items: list[dict]
+
+
+@router.get("/voucher-words")
+def get_voucher_words(eid: str, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    from ..models import AppSetting
+
+    ent = resolve_enterprise(db, user, eid)
+    row = db.get(AppSetting, f"voucher_words:{ent.id}")
+    items = (row.value or {}).get("items") if row else None
+    if not items:
+        items = [{"name": "记", "title": "记账凭证", "default": True}]
+    return {"ok": True, "items": items}
+
+
+@router.put("/voucher-words")
+def put_voucher_words(
+    eid: str, data: VoucherWordIn, user: User = Depends(current_user), db: Session = Depends(get_db)
+) -> dict:
+    from ..models import AppSetting
+
+    ent = resolve_enterprise(db, user, eid)
+    key = f"voucher_words:{ent.id}"
+    row = db.get(AppSetting, key)
+    if row is None:
+        db.add(AppSetting(key=key, value={"items": data.items}, note="凭证字"))
+    else:
+        row.value = {"items": data.items}
+    db.add(AuditLog(user_id=user.id, enterprise_id=ent.id, action="voucher_words.update", target=str(len(data.items))))
+    db.commit()
+    return {"ok": True, "items": data.items}

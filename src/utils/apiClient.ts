@@ -95,6 +95,9 @@ export const enterpriseApi = {
   },
   attachments: () => request<{ items: any[] }>('/attachments'),
   cloudReports: () => request<{ items: Record<string, any> }>('/cloud-reports'),
+  voucherWords: () => request<{ items: any[] }>('/voucher-words'),
+  saveVoucherWords: (items: any[]) =>
+    request<{ items: any[] }>('/voucher-words', { method: 'PUT', body: JSON.stringify({ items }) }),
   uploadAttachment: async (voucherId: number, file: File) => {
     const token = getToken();
     const form = new FormData();
