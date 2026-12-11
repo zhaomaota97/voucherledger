@@ -80,6 +80,7 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dic
         "id": user.id,
         "account": user.account,
         "display_name": user.display_name,
+        "avatar": user.avatar or "",
         "role": user.role,
         "status": user.status,
         "enterprise_ids": list(grants),
@@ -107,6 +108,7 @@ def logout(_: User = Depends(current_user)) -> dict:
 
 class ProfileIn(BaseModel):
     display_name: str = Field(default="", max_length=64)
+    avatar: str | None = Field(default=None, max_length=400000)
 
 
 class PasswordIn(BaseModel):
@@ -116,7 +118,13 @@ class PasswordIn(BaseModel):
 
 @router.put("/profile")
 def update_profile(data: ProfileIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
-    user.display_name = data.display_name.strip()
+    if data.display_name.strip():
+        user.display_name = data.display_name.strip()
+    if data.avatar is not None:
+        # 只接受 data URL 或空字符串，避免存入任意 URL
+        if data.avatar and not data.avatar.startswith('data:image/'):
+            raise HTTPException(400, '头像格式不正确')
+        user.avatar = data.avatar
     db.add(AuditLog(user_id=user.id, action="user.profile", target=user.account))
     db.commit()
     return {
@@ -125,6 +133,7 @@ def update_profile(data: ProfileIn, user: User = Depends(current_user), db: Sess
             "id": user.id,
             "account": user.account,
             "display_name": user.display_name,
+            "avatar": user.avatar or "",
             "role": user.role,
             "status": user.status,
         },

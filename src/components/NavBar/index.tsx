@@ -212,7 +212,7 @@ function Navbar({ show }: { show: boolean }) {
                 {userLoading ? (
                   <IconLoading />
                 ) : (
-                  <img alt="avatar" src={defaultAvatar} />
+                  <img alt="avatar" src={(authUser as any)?.avatar || defaultAvatar} />
                 )}
               </Avatar>
             </Dropdown>

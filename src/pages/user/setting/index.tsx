@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  Avatar,
   Button,
   Card,
   Divider,
@@ -46,6 +47,8 @@ export default function UserSetting() {
   const [saving, setSaving] = useState(false);
   const [changing, setChanging] = useState(false);
   const [me, setMe] = useState(() => getUser());
+  const [uploading, setUploading] = useState(false);
+  const fileRef = React.useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     call<any>('/me')
@@ -77,6 +80,74 @@ export default function UserSetting() {
       Message.error(String((e as Error).message));
     } finally {
       setSaving(false);
+    }
+  };
+
+  /** 选图 → 居中裁剪成 200×200 → data URL 存到账号 */
+  const uploadAvatar = async (file?: File | null) => {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
+      Message.error('只支持 JPG / PNG / WEBP');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      Message.error('图片不要超过 5MB');
+      return;
+    }
+    setUploading(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const size = 200;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              reject(new Error('浏览器不支持 canvas'));
+              return;
+            }
+            const side = Math.min(img.width, img.height);
+            ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+            resolve(canvas.toDataURL('image/jpeg', 0.85));
+          };
+          img.onerror = () => reject(new Error('图片读取失败'));
+          img.src = String(reader.result);
+        };
+        reader.onerror = () => reject(new Error('文件读取失败'));
+        reader.readAsDataURL(file);
+      });
+
+      const res = await call<{ user: any }>('/profile', {
+        method: 'PUT',
+        body: JSON.stringify({ display_name: me?.display_name || '', avatar: dataUrl }),
+      });
+      setUser(res.user);
+      setMe(res.user);
+      Message.success('头像已更新');
+      window.setTimeout(() => window.location.reload(), 400);
+    } catch (e) {
+      Message.error(String((e as Error).message));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const removeAvatar = async () => {
+    try {
+      const res = await call<{ user: any }>('/profile', {
+        method: 'PUT',
+        body: JSON.stringify({ display_name: me?.display_name || '', avatar: '' }),
+      });
+      setUser(res.user);
+      setMe(res.user);
+      Message.success('已恢复默认头像');
+      window.setTimeout(() => window.location.reload(), 400);
+    } catch (e) {
+      Message.error(String((e as Error).message));
     }
   };
 
@@ -112,6 +183,32 @@ export default function UserSetting() {
       </Typography.Text>
 
       <Card style={{ marginTop: 16 }} title="账号信息">
+        <Space align="center" style={{ marginBottom: 16 }}>
+          <Avatar size={64} style={{ background: '#165dff' }}>
+            {(me as any)?.avatar ? <img alt="avatar" src={(me as any).avatar} /> : (me?.display_name || me?.account || 'U').slice(0, 1)}
+          </Avatar>
+          <Space direction="vertical" size={4}>
+            <Space>
+              <Button size="small" onClick={() => fileRef.current?.click()} loading={uploading}>
+                更换头像
+              </Button>
+              {(me as any)?.avatar && (
+                <Button size="small" type="text" onClick={() => removeAvatar()}>
+                  恢复默认
+                </Button>
+              )}
+            </Space>
+            <span style={{ color: '#86909c', fontSize: 12 }}>支持 JPG/PNG，会自动裁剪成方形，建议 200×200</span>
+          </Space>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            style={{ display: 'none' }}
+            onChange={(e) => uploadAvatar(e.target.files?.[0])}
+          />
+        </Space>
+        <Divider style={{ margin: '4px 0 16px' }} />
         <Row gutter={16}>
           <Col span={8}>
             <div style={{ color: '#86909c', fontSize: 12 }}>登录账号</div>

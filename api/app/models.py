@@ -51,6 +51,8 @@ class User(Base, TimestampMixin):
     account: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     display_name: Mapped[str] = mapped_column(String(64), default="")
+    # 头像：存 data URL（base64），限制大小
+    avatar: Mapped[str] = mapped_column(Text, default="")
     # admin = 管理员；user = 普通用户
     role: Mapped[str] = mapped_column(String(16), default="user", index=True)
     # active / disabled
