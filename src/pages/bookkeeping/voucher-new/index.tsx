@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom';
 import { Button, DatePicker, Dropdown, Input, Menu, Message, Modal, Select, Switch, Tag } from '@arco-design/web-react';
 import { IconDown } from '@arco-design/web-react/icon';
+import moneyRp from '@/assets/money_rp.png';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { createCustomVoucher, voucherStatusText } from '@/bookkeeping/utils';
 import { getUser } from '@/utils/auth';
@@ -118,7 +119,7 @@ function AmountCell({
       colSpan={11}
       onClick={() => inputRef.current?.focus()}
     >
-      <div className="digits">
+      <div className="digits" style={{ backgroundImage: `url(${moneyRp})` }}>
         {cells.map((d, i) => (
           <span key={i} className={i >= 9 ? 'dec' : ''}>
             {d}
@@ -380,6 +381,20 @@ export default function VoucherNewPage() {
     setRows((cur) => cur.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
   const cellId = (rowKey: string, field: string) => `${rowKey}:${field}`;
+
+  /** 金蝶行首 ± 按钮：增加/删除分录 */
+  const addRowAfter = (key: string) => {
+    setRows((cur) => {
+      const idx = cur.findIndex((r) => r.key === key);
+      const next = [...cur];
+      next.splice(idx + 1, 0, emptyRow());
+      return next;
+    });
+  };
+
+  const deleteRow = (key: string) => {
+    setRows((cur) => (cur.length > 1 ? cur.filter((r) => r.key !== key) : [emptyRow()]));
+  };
 
   const focusCell = (rowKey: string, field: string) => {
     const el = inputRefs.current[cellId(rowKey, field)];
@@ -828,6 +843,7 @@ export default function VoucherNewPage() {
 
         <table className="vp-table">
           <colgroup>
+            <col style={{ width: 26 }} />
             <col style={{ width: extras === 'none' ? '27%' : '20%' }} />
             <col style={{ width: extras === 'none' ? '27%' : '20%' }} />
             {extras === 'qty' && (
@@ -844,44 +860,57 @@ export default function VoucherNewPage() {
               </>
             )}
             {Array.from({ length: 11 }).map((_, i) => (
-              <col key={`dc-${i}`} style={{ width: extras === 'none' ? '2.09%' : '1.68%' }} />
+              <col key={`dc-${i}`} style={{ width: 20 }} />
             ))}
             {Array.from({ length: 11 }).map((_, i) => (
-              <col key={`cc-${i}`} style={{ width: extras === 'none' ? '2.09%' : '1.68%' }} />
+              <col key={`cc-${i}`} style={{ width: 20 }} />
             ))}
           </colgroup>
           <thead>
             <tr>
-              <th rowSpan={2}>摘要</th>
-              <th rowSpan={2}>会计科目</th>
+              <th className="col_operate" />
+              <th>摘要</th>
+              <th>会计科目</th>
               {extras === 'qty' && (
                 <>
-                  <th rowSpan={2}>数量</th>
-                  <th rowSpan={2}>单价</th>
+                  <th>数量</th>
+                  <th>单价</th>
                 </>
               )}
               {extras === 'fx' && (
                 <>
-                  <th rowSpan={2}>币别</th>
-                  <th rowSpan={2}>原币金额</th>
-                  <th rowSpan={2}>汇率</th>
+                  <th>币别</th>
+                  <th>原币金额</th>
+                  <th>汇率</th>
                 </>
               )}
-              <th colSpan={11}>借方金额</th>
-              <th colSpan={11}>贷方金额</th>
-            </tr>
-            <tr>
-              {AMT_COLS.map((c, i) => (
-                <th key={`d-${i}`} className="digit-head">{c}</th>
-              ))}
-              {AMT_COLS.map((c, i) => (
-                <th key={`c-${i}`} className="digit-head">{c}</th>
-              ))}
+              <th colSpan={11} className="col_money">
+                <strong className="tit">借方金额</strong>
+                <div className="money_unit">
+                  {AMT_COLS.map((c, i) => (
+                    <span key={`dh-${i}`} className={i === 10 ? 'last' : ''}>{c}</span>
+                  ))}
+                </div>
+              </th>
+              <th colSpan={11} className="col_money col_credit">
+                <strong className="tit">贷方金额</strong>
+                <div className="money_unit">
+                  {AMT_COLS.map((c, i) => (
+                    <span key={`ch-${i}`} className={i === 10 ? 'last' : ''}>{c}</span>
+                  ))}
+                </div>
+              </th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.key}>
+                <td className="col_operate">
+                  <div className="operate">
+                    <a title="增加分录" className="add" onClick={() => addRowAfter(r.key)}>+</a>
+                    <a title="删除分录" className="del" onClick={() => deleteRow(r.key)}>−</a>
+                  </div>
+                </td>
                 <td className="text-cell summary-cell">
                   {!currentVoucher && (
                   <span
@@ -1015,19 +1044,20 @@ export default function VoucherNewPage() {
           </tbody>
           <tfoot>
             <tr>
+              <td className="col_operate" />
               <td className="total-label" colSpan={extras === 'none' ? 2 : extras === 'qty' ? 4 : 5}>
                 合计：{debitTotal > 0 ? amountToChinese(debitTotal) : ''}
                 {!balanced && <span className="bad">（差额 {diff.toFixed(2)}）</span>}
               </td>
               <td className="amt-cell total" colSpan={11}>
-                <div className="digits">
+                <div className="digits" style={{ backgroundImage: `url(${moneyRp})` }}>
                   {digitCells(debitTotal ? debitTotal.toFixed(2) : '').map((d, i) => (
                     <span key={i} className={i >= 9 ? 'dec' : ''}>{d}</span>
                   ))}
                 </div>
               </td>
               <td className="amt-cell total" colSpan={11}>
-                <div className="digits">
+                <div className="digits" style={{ backgroundImage: `url(${moneyRp})` }}>
                   {digitCells(creditTotal ? creditTotal.toFixed(2) : '').map((d, i) => (
                     <span key={i} className={i >= 9 ? 'dec' : ''}>{d}</span>
                   ))}
@@ -1211,7 +1241,7 @@ const styles = `
 .vp-toolbar .left { display: flex; gap: 8px; }
 .vp-toolbar .right { display: flex; gap: 8px; align-items: center; }
 .attach-icon { font-size: 16px; cursor: pointer; }
-.vp-sheet { background: #fff; border-radius: 2px; padding: 18px 26px 14px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.vp-sheet { background: #fff; border: 1px solid #cfcfcf; border-radius: 0; padding: 15px 45px; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
 .vp-head { display: flex; align-items: center; justify-content: space-between; position: relative; margin-bottom: 10px; }
 .head-left { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #333; }
 .head-center { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: baseline; gap: 10px; }
@@ -1220,20 +1250,32 @@ const styles = `
 .head-right { font-size: 13px; color: #333; }
 .field { display: inline-flex; align-items: center; gap: 6px; }
 .vp-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.vp-table th, .vp-table td { border: 1px solid #666; height: 40px; font-size: 12px; font-family: "Microsoft Yahei", 微软雅黑, Tahoma, Arial, Helvetica, STHeiti; }
+.vp-table { border-collapse: collapse; margin: 0 0 10px; }
+.vp-table th, .vp-table td { border: 1px solid #666; font-family: "Microsoft Yahei", 微软雅黑, Tahoma, Arial, Helvetica, STHeiti; }
+.vp-table thead th { border-top-width: 2px; height: 48px; color: #555; font-size: 14px; font-weight: bold; }
+.vp-table tfoot td { border-bottom-width: 2px; }
+.vp-table th:first-child, .vp-table td:first-child { border-left-width: 2px; }
+.vp-table th:last-child, .vp-table td:last-child { border-right-width: 2px; }
+.vp-table td { height: 60px; }
+.col_operate { width: 26px; text-align: center; border: 1px solid #fff; border-right: 1px solid #ccc; }
+.col_operate .operate a { display: block; width: 16px; height: 16px; line-height: 14px; margin: 0 auto; color: #666; font-size: 14px; cursor: pointer; }
+.col_operate .operate a:hover { color: #0089bd; }
+.col_operate .operate .del { margin-top: 4px; }
 .vp-table thead th { background: #fff; font-weight: 600; color: #555; border-color: #666; }
 .vp-table tbody td { border-color: #cfd4da; }
-.digit-head { font-size: 12px; font-weight: 400 !important; color: #555; text-align: center; border-color: #cfd4da !important; }
+.col_money .tit { display: block; height: 25px; line-height: 25px; }
+.money_unit { height: 22px; line-height: 22px; font-weight: normal; border-top: 1px solid #dadada; display: flex; justify-content: flex-end; padding-right: 1px; }
+.money_unit span { width: 19px; height: 100%; margin-right: 1px; background-color: #fff; text-align: center; font-weight: normal; font-size: 12px; color: #555; }
+.money_unit span.last { margin-right: 0; width: 18px; }
 .thead-money-block th.digit-head:first-of-type { border-left-color: #666 !important; }
 .text-cell { padding: 0; position: relative; }
 .cell-input { width: 100%; height: 100%; border: 0; outline: none; padding: 0 8px; font-size: 13px; background: transparent; }
 .cell-input:focus, .amt-cell.active { background: #f2f8ff; }
 .cell-input.num { text-align: right; }
 .amt-cell { position: relative; padding: 0; cursor: text; }
-.amt-cell .digits { display: flex; height: 100%; }
-.amt-cell .digits { display: flex; height: 100%; }
-.amt-cell .digits span { flex: 1 1 0; min-width: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 13px; border-right: 1px solid #cfd4da; }
-.amt-cell .digits span:last-child { border-right: 0; }
+.amt-cell .digits { display: flex; height: 100%; width: 220px; margin-left: auto; background-repeat: repeat-y; background-position: right top; }
+.amt-cell .digits span { flex: 1 1 0; min-width: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 13px; border-right: 0; }
+
 .amt-cell .digits span.dec { color: #333; }
 .amt-input { position: absolute; inset: 0; color: transparent; caret-color: #165dff; background: transparent; border: 0; outline: none; width: 100%; cursor: text; text-align: right; box-sizing: border-box; padding-right: 4px; }
 .total-label { text-align: right; padding-right: 8px; font-weight: 600; }
