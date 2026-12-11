@@ -17,6 +17,8 @@ import {
   Typography,
 } from '@arco-design/web-react';
 import { enterpriseApi, VoucherTemplateRow } from '@/utils/apiClient';
+import { readTableFile } from '@/bookkeeping/readTable';
+import { normalize } from '@/bookkeeping/invoiceRows';
 
 const AMOUNT_SOURCES = [
   { label: '手工录入金额', value: 0 },
@@ -57,6 +59,87 @@ export default function TemplatesPage() {
     () => Array.from(new Set(rows.map((r) => r.category).filter(Boolean))),
     [rows]
   );
+
+  const tplFileRef = React.useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+  const [importPlan, setImportPlan] = useState<any[] | null>(null);
+
+  /** 从 Excel 导入凭证模板：列 = 模板名 / 摘要 / 科目编码 / 科目名称 / 借贷方向 */
+  const importTemplates = async (file?: File | null) => {
+    if (!file) return;
+    setImporting(true);
+    try {
+      const table = await readTableFile(file);
+      const headerIndex = table.findIndex(
+        (row) => row.some((cell) => normalize(cell).includes('科目')) && row.some((cell) => normalize(cell).includes('模板'))
+      );
+      const headers = (table[headerIndex >= 0 ? headerIndex : 0] || []).map((cell) => normalize(cell));
+      const start = headerIndex >= 0 ? headerIndex + 1 : 1;
+      const col = (names: string[]) => {
+        for (const name of names) {
+          const index = headers.findIndex((header) => header.includes(normalize(name)));
+          if (index >= 0) return index;
+        }
+        return -1;
+      };
+      const iName = col(['模板名', '模板名称', '名称']);
+      const iSummary = col(['摘要']);
+      const iCode = col(['科目编码', '科目代码', '编码']);
+      const iAccName = col(['科目名称', '科目']);
+      const iDir = col(['方向', '借贷']);
+
+      const groups = new Map<string, any>();
+      for (let r = start; r < table.length; r += 1) {
+        const row = table[r] || [];
+        const cell = (i: number) => String(i >= 0 ? row[i] ?? '' : '').trim();
+        const name = cell(iName);
+        const code = cell(iCode);
+        if (!name || !code) continue;
+        if (!groups.has(name)) {
+          groups.set(name, { name, category: '日常支出', summary: cell(iSummary) || name, entries: [] });
+        }
+        const rawDir = cell(iDir);
+        groups.get(name).entries.push({
+          fabstract: cell(iSummary) || name,
+          accountNumber: code,
+          accountName: cell(iAccName),
+          direction: rawDir.includes('贷') ? 'credit' : 'debit',
+        });
+      }
+
+      const plan = Array.from(groups.values());
+      if (!plan.length) {
+        Message.warning('没读到模板行，请确认表头有「模板名 / 科目编码」');
+        return;
+      }
+      setImportPlan(plan);
+    } catch (e) {
+      Message.error(String((e as Error).message));
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const confirmImportTemplates = async () => {
+    if (!importPlan) return;
+    let ok = 0;
+    for (const tpl of importPlan) {
+      try {
+        await enterpriseApi.createVoucherTemplate({
+          name: tpl.name,
+          category: tpl.category,
+          summary_template: tpl.summary,
+          entries: tpl.entries,
+        });
+        ok += 1;
+      } catch (e) {
+        Message.error(`「${tpl.name}」导入失败：${String((e as Error).message)}`);
+      }
+    }
+    Message.success(`已导入 ${ok} 套模板`);
+    setImportPlan(null);
+    load();
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -172,6 +255,16 @@ export default function TemplatesPage() {
           <Button type="primary" onClick={openCreate}>
             新增模板
           </Button>
+          <Button onClick={() => tplFileRef.current?.click()} loading={importing}>
+            从 Excel 导入
+          </Button>
+          <input
+            ref={tplFileRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            style={{ display: 'none' }}
+            onChange={(e) => importTemplates(e.target.files?.[0])}
+          />
           <Tag color="arcoblue">共 {rows.length} 条</Tag>
           <Tag color={rows.filter((r) => (r.entries || []).length).length ? 'green' : 'orange'}>
             已配分录 {rows.filter((r) => (r.entries || []).length).length} 条
@@ -179,6 +272,36 @@ export default function TemplatesPage() {
         </Space>
         <Table rowKey="id" loading={loading} columns={columns} data={rows} pagination={{ pageSize: 10 }} />
       </Card>
+
+      <Modal
+        visible={!!importPlan}
+        title="确认导入凭证模板"
+        onCancel={() => setImportPlan(null)}
+        onOk={confirmImportTemplates}
+        okText={`导入 ${(importPlan || []).length} 套模板`}
+        style={{ width: 760 }}
+      >
+        <Table
+          rowKey="name"
+          size="small"
+          pagination={false}
+          data={importPlan || []}
+          columns={[
+            { title: '模板名', dataIndex: 'name', width: 180 },
+            { title: '摘要', dataIndex: 'summary', ellipsis: true },
+            { title: '分录数', render: (_: any, r: any) => r.entries.length, width: 90 },
+            {
+              title: '分录预览',
+              render: (_: any, r: any) =>
+                r.entries.map((e: any, i: number) => (
+                  <div key={i} style={{ fontSize: 12, color: '#4e5969' }}>
+                    {e.direction === 'debit' ? '借' : '贷'} {e.accountNumber} {e.accountName}
+                  </div>
+                )),
+            },
+          ]}
+        />
+      </Modal>
 
       <Modal
         title={editing ? '编辑凭证模板' : '新增凭证模板'}

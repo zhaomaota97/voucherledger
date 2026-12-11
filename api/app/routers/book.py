@@ -556,3 +556,50 @@ def put_summaries(
     db.add(AuditLog(user_id=user.id, enterprise_id=ent.id, action="summaries.update", target=str(len(items))))
     db.commit()
     return {"ok": True, "items": items}
+
+# ------------------------------------------------------------------ 结算模板（银行流水 → 凭证）
+
+DEFAULT_SETTLE_TEMPLATES = [
+    {"name": "收到货款", "direction": "in", "keywords": ["货款", "销售", "收款", "回款"],
+     "debitCode": "1002", "debitName": "银行存款", "creditCode": "1122", "creditName": "应收账款"},
+    {"name": "收到利息", "direction": "in", "keywords": ["利息", "结息"],
+     "debitCode": "1002", "debitName": "银行存款", "creditCode": "6603", "creditName": "财务费用"},
+    {"name": "支付工资", "direction": "out", "keywords": ["工资", "薪酬", "奖金", "社保", "公积金"],
+     "debitCode": "2211", "debitName": "应付职工薪酬", "creditCode": "1002", "creditName": "银行存款"},
+    {"name": "缴纳税费", "direction": "out", "keywords": ["税", "税款", "扣税"],
+     "debitCode": "2221", "debitName": "应交税费", "creditCode": "1002", "creditName": "银行存款"},
+    {"name": "支付货款", "direction": "out", "keywords": ["货款", "采购", "材料", "供应商"],
+     "debitCode": "2202", "debitName": "应付账款", "creditCode": "1002", "creditName": "银行存款"},
+    {"name": "银行手续费", "direction": "out", "keywords": ["手续费", "服务费", "工本费", "结算费"],
+     "debitCode": "6602", "debitName": "管理费用", "creditCode": "1002", "creditName": "银行存款"},
+]
+
+
+@router.get("/settle-templates")
+def get_settle_templates(eid: str, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    from ..models import AppSetting
+
+    ent = resolve_enterprise(db, user, eid)
+    row = db.get(AppSetting, f"settle_templates:{ent.id}")
+    items = (row.value or {}).get("items") if row else None
+    if not items:
+        items = DEFAULT_SETTLE_TEMPLATES
+    return {"ok": True, "items": items}
+
+
+@router.put("/settle-templates")
+def put_settle_templates(
+    eid: str, data: VoucherWordIn, user: User = Depends(current_user), db: Session = Depends(get_db)
+) -> dict:
+    from ..models import AppSetting
+
+    ent = resolve_enterprise(db, user, eid)
+    key = f"settle_templates:{ent.id}"
+    row = db.get(AppSetting, key)
+    if row is None:
+        db.add(AppSetting(key=key, value={"items": data.items}, note="结算模板"))
+    else:
+        row.value = {"items": data.items}
+    db.add(AuditLog(user_id=user.id, enterprise_id=ent.id, action="settle_templates.update", target=str(len(data.items))))
+    db.commit()
+    return {"ok": True, "items": data.items}

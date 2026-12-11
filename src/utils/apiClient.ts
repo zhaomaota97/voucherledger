@@ -118,6 +118,9 @@ export const enterpriseApi = {
   printTemplates: () => request<{ config: any }>('/print-templates'),
   savePrintTemplates: (config: any) =>
     request<{ config: any }>('/print-templates', { method: 'PUT', body: JSON.stringify({ items: [config] }) }),
+  settleTemplates: () => request<{ items: any[] }>('/settle-templates'),
+  saveSettleTemplates: (items: any[]) =>
+    request<{ items: any[] }>('/settle-templates', { method: 'PUT', body: JSON.stringify({ items }) }),
   currencies: () => request<{ items: any[] }>('/currencies'),
   saveCurrencies: (items: any[]) =>
     request<{ items: any[] }>('/currencies', { method: 'PUT', body: JSON.stringify({ items }) }),

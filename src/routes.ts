@@ -91,6 +91,7 @@ export const enterpriseRoutes: IRoute[] = [
           { name: '凭证模板', key: 'bookkeeping/templates' },
           { name: '票据凭证模板', key: 'bookkeeping/ticket-templates' },
           { name: '现金流量项目', key: 'bookkeeping/cashflow' },
+          { name: '结算模板', key: 'bookkeeping/settle-templates' },
           { name: '凭证字', key: 'bookkeeping/voucher-words' },
           { name: '币别', key: 'bookkeeping/currency' },
           { name: '套打模版', key: 'bookkeeping/print-templates' },
