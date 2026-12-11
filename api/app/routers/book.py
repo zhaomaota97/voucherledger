@@ -209,17 +209,30 @@ def cloud_reports(eid: str, user: User = Depends(current_user), db: Session = De
     return {"ok": True, "items": _json.loads(path.read_text(encoding="utf-8"))}
 
 
+
+def _voucher_by_ref(db: Session, ent, ref) -> "Voucher | None":
+    """凭证定位：支持数字 id 或凭证字号（记-202610-001）"""
+    if ref is None:
+        return None
+    text = str(ref).strip()
+    if text.isdigit():
+        v = db.get(Voucher, int(text))
+        return v if v is not None and v.enterprise_id == ent.id else None
+    return db.scalar(
+        select(Voucher).where(Voucher.enterprise_id == ent.id, Voucher.number == text)
+    )
+
 @router.post("/vouchers/{vid}/attachments")
 async def upload_attachment(
     eid: str,
-    vid: int,
+    vid: str,
     file: UploadFile = File(...),
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ) -> dict:
     ent = resolve_enterprise(db, user, eid)
-    v = db.get(Voucher, vid)
-    if v is None or v.enterprise_id != ent.id:
+    v = _voucher_by_ref(db, ent, vid)
+    if v is None:
         raise HTTPException(404, "凭证不存在")
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in ALLOWED:
