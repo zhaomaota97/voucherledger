@@ -119,7 +119,7 @@ function KdBalanceSheet({
     ['应交税费', ['2221'], 36],
     ['其他应付款', ['2241'], 39],
   ];
-  const trialPick = (prefixes: string[], key: 'end' | 'begin') => {
+  const trialPick = (prefixes: string[], key: 'end' | 'begin', side: 'debit' | 'credit' = 'credit') => {
     let credit = 0;
     let debit = 0;
     (trial || []).forEach((r: any) => {
@@ -133,7 +133,7 @@ function KdBalanceSheet({
         debit += Number(r.openingDebit ?? r.beginDebit ?? 0) || 0;
       }
     });
-    return credit - debit;
+    return side === 'debit' ? debit - credit : credit - debit;
   };
 
   const EQUITY: [string, string[], number][] = [
@@ -149,8 +149,8 @@ function KdBalanceSheet({
 
   const hasTrial = (trial || []).length > 0;
   const assetLines = ASSETS.map(([name, codes, no]) => {
-    const e = hasTrial ? trialPick(codes, 'end') : pick(assets, codes, 'ending');
-    const o = hasTrial ? trialPick(codes, 'begin') : pick(assets, codes, 'opening');
+    const e = hasTrial ? trialPick(codes, 'end', 'debit') : pick(assets, codes, 'ending');
+    const o = hasTrial ? trialPick(codes, 'begin', 'debit') : pick(assets, codes, 'opening');
     return { name, no, ending: e, opening: o };
   });
   const reclassInto = (codes: string[], key: 'ending' | 'opening') =>
