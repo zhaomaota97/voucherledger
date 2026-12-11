@@ -137,6 +137,36 @@ export default function LedgerQueryPage() {
     ];
   }, [tab, columns]);
 
+  const exportTrial = () => {
+    if (!rows.length) {
+      Message.info('没有可导出的数据哦！');
+      return;
+    }
+    const head = ['科目编码', '科目名称', '期初借方', '期初贷方', '本期借方', '本期贷方', '本年累计借方', '本年累计贷方', '期末借方', '期末贷方'];
+    const lines = [
+      head.join(','),
+      ...rows.map((r: any) =>
+        [
+          r.number,
+          `"${r.name}"`,
+          (r.beginDebit || 0).toFixed(2),
+          (r.beginCredit || 0).toFixed(2),
+          (r.debit || 0).toFixed(2),
+          (r.credit || 0).toFixed(2),
+          (r.ytdDebit || 0).toFixed(2),
+          (r.ytdCredit || 0).toFixed(2),
+          (r.endDebit || 0).toFixed(2),
+          (r.endCredit || 0).toFixed(2),
+        ].join(',')
+      ),
+    ];
+    const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `科目余额表-${periodKey}.csv`;
+    a.click();
+  };
+
   const exportGeneral = () => {
     if (!rows.length) {
       Message.info('没有可导出的数据哦！');
@@ -172,7 +202,63 @@ export default function LedgerQueryPage() {
 
       {error && <Alert type="error" content={error} style={{ marginBottom: 8 }} />}
 
-      {tab === 'general' ? (
+      {tab === 'trial' ? (
+        <div className="lq-wrap">
+          <div className="lq-toolbar">
+            <div className="left">
+              <Select size="small" value={periodKey} onChange={(v) => setPeriodKey(String(v))} options={monthOptions} style={{ width: 130 }} />
+              <span style={{ fontSize: 12, color: '#86909c' }}>级次</span>
+              <Select size="small" value={level} onChange={setLevel} options={[{ label: '一级', value: 1 }, { label: '明细', value: 2 }]} style={{ width: 90 }} />
+              <Button size="small" onClick={load} loading={loading}>刷新</Button>
+            </div>
+            <div className="right">
+              <Button type="primary" size="small" onClick={() => window.print()}>打印</Button>
+              <Button size="small" onClick={exportTrial}>导出</Button>
+            </div>
+          </div>
+          <table className="lq-table lq-trial">
+            <thead>
+              <tr>
+                <th rowSpan={2} style={{ width: 105 }}>科目编码</th>
+                <th rowSpan={2} style={{ width: 355 }}>科目名称</th>
+                <th colSpan={2} style={{ width: 210 }}>期初余额</th>
+                <th colSpan={2} style={{ width: 210 }}>本期发生额</th>
+                <th colSpan={2} style={{ width: 210 }}>本年累计发生额</th>
+                <th colSpan={2} style={{ width: 210 }}>期末余额</th>
+              </tr>
+              <tr>
+                <th style={{ width: 105 }}>借方</th>
+                <th style={{ width: 105 }}>贷方</th>
+                <th style={{ width: 105 }}>借方</th>
+                <th style={{ width: 105 }}>贷方</th>
+                <th style={{ width: 105 }}>借方</th>
+                <th style={{ width: 105 }}>贷方</th>
+                <th style={{ width: 105 }}>借方</th>
+                <th style={{ width: 105 }}>贷方</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r: any) => (
+                <tr key={r.number}>
+                  <td>{r.number}</td>
+                  <td>{r.name}</td>
+                  <td className="num">{r.beginDebit ? money(r.beginDebit) : ''}</td>
+                  <td className="num">{r.beginCredit ? money(r.beginCredit) : ''}</td>
+                  <td className="num">{r.debit ? money(r.debit) : ''}</td>
+                  <td className="num">{r.credit ? money(r.credit) : ''}</td>
+                  <td className="num">{r.ytdDebit ? money(r.ytdDebit) : ''}</td>
+                  <td className="num">{r.ytdCredit ? money(r.ytdCredit) : ''}</td>
+                  <td className="num">{r.endDebit ? money(r.endDebit) : ''}</td>
+                  <td className="num">{r.endCredit ? money(r.endCredit) : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="lq-footer">
+            <span>共 {rows.length} 个科目</span>
+          </div>
+        </div>
+      ) : tab === 'general' ? (
         <div className="lq-wrap">
           <div className="lq-toolbar">
             <div className="left">
