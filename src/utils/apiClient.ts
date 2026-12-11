@@ -73,6 +73,14 @@ export const enterpriseApi = {
   deleteTicketTemplate: (id: number) => request(`/ticket-templates/${id}`, { method: 'DELETE' }),
   ticketTypes: () => request<{ items: { code: string; category: string; name: string }[] }>('/ticket-types'),
   cashflowItems: () => request<{ items: CashflowItemRow[] }>('/cashflow/items'),
+  summaries: () => request<{ items: string[] }>('/summaries'),
+  saveSummaries: (items: string[], append = false) =>
+    request<{ items: string[] }>('/summaries', { method: 'PUT', body: JSON.stringify({ items, append }) }),
+  nextVoucherNumber: (period: string, word = '记') =>
+    request<{ next: number; prefix: string }>(
+      `/vouchers/next-number?period=${period}&word=${encodeURIComponent(word)}`
+    ),
+  cashflowItemNames: () => request<{ items: { name: string; group: string; dc: number }[] }>('/cashflow/item-names'),
   cashflowOpening: () => request<{ items: { item: string; row_no: string; amount: number }[] }>('/cashflow/opening'),
   recycle: () => request<{ items: RecycleRow[] }>('/recycle'),
   restore: (id: number) => request(`/recycle/${id}/restore`, { method: 'POST' }),

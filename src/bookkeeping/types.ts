@@ -48,6 +48,8 @@ export interface Invoice {
 }
 
 export interface VoucherEntry {
+  /** 手工指定的现金流量项目（优先于按科目推断） */
+  cashflowItem?: string;
   id: string;
   summary: string;
   accountCode: string;

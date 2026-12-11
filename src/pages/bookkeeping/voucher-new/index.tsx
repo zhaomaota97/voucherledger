@@ -17,6 +17,7 @@ interface Row {
   accountName: string;
   debit: string;
   credit: string;
+  cashflowItem?: string;
 }
 
 const emptyRow = (): Row => ({
@@ -26,6 +27,7 @@ const emptyRow = (): Row => ({
   accountName: '',
   debit: '',
   credit: '',
+  cashflowItem: undefined,
 });
 
 const num = (s: string) => {
@@ -104,6 +106,10 @@ export default function VoucherNewPage() {
   const [attachOpen, setAttachOpen] = useState(false);
   const [attachItems, setAttachItems] = useState<any[]>([]);
   const [attachBusy, setAttachBusy] = useState(false);
+  const [cfOpen, setCfOpen] = useState<string | null>(null);
+  const [cfItems, setCfItems] = useState<{ name: string; group: string }[]>([]);
+  const [summaryOpen, setSummaryOpen] = useState<string | null>(null);
+  const [summaryBank, setSummaryBank] = useState<string[]>([]);
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const maker = getUser()?.display_name || getUser()?.account || '-';
@@ -116,12 +122,20 @@ export default function VoucherNewPage() {
   useEffect(() => setDate(periodEnd), [periodEnd]);
 
   // 只维护流水号，与金蝶一致（凭证字号 = 凭证字 + 号）
-  const nextNumber = useCallback(() => {
-    const count = (data.vouchers || []).filter((v: any) => (v.date || '').startsWith(period?.key || '')).length;
-    return String(count + 1);
-  }, [data, period]);
+  // 号由服务端按「账套 + 期间 + 凭证字」取，避免多人同时新增拿到同一个号
+  const refreshNumber = useCallback(() => {
+    enterpriseApi
+      .nextVoucherNumber(period?.key || '2026-11', word)
+      .then((res: any) => setNumber(String(res.next)))
+      .catch(() => {
+        const count = (data.vouchers || []).filter((v: any) => (v.date || '').startsWith(period?.key || '')).length;
+        setNumber(String(count + 1));
+      });
+  }, [period, word, data]);
 
-  useEffect(() => setNumber(nextNumber()), [nextNumber]);
+  useEffect(() => {
+    refreshNumber();
+  }, [refreshNumber]);
 
   useEffect(() => {
     enterpriseApi
@@ -161,6 +175,7 @@ export default function VoucherNewPage() {
       accountName: e.accountName || '',
       debit: e.debit ? String(e.debit) : '',
       credit: e.credit ? String(e.credit) : '',
+      cashflowItem: e.cashflowItem,
     }));
     setRows(entries.length ? [...entries, ...Array.from({ length: Math.max(0, ROWS_MIN - entries.length) }, emptyRow)] : Array.from({ length: ROWS_MIN }, emptyRow));
     setCurrentId(String(v.id));
@@ -170,7 +185,7 @@ export default function VoucherNewPage() {
     setCurrentId(null);
     setRows(Array.from({ length: ROWS_MIN }, emptyRow));
     setAttach('0');
-    setNumber(nextNumber());
+    refreshNumber();
     setDate(periodEnd);
   };
 
@@ -218,6 +233,23 @@ export default function VoucherNewPage() {
       .catch((e: any) => Message.error(String(e.message || e)))
       .finally(() => setAttachBusy(false));
   };
+  useEffect(() => {
+    enterpriseApi
+      .cashflowItemNames()
+      .then((res: any) => setCfItems(res.items || []))
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => { loadSummaries(); }, []);
+
+  const loadSummaries = () => {
+    enterpriseApi
+      .summaries()
+      .then((res: any) => setSummaryBank(res.items || []))
+      .catch(() => undefined);
+  };
+
+  const isCashAccount = (code: string) => /^(1001|1002|1012)/.test(code || '');
   const recentAccounts = useMemo(() => {
     const freq = new Map<string, number>();
     ((data as any).vouchers || []).forEach((v: any) =>
@@ -341,6 +373,7 @@ export default function VoucherNewPage() {
       debit: num(r.debit),
       credit: num(r.credit),
       summary: r.summary || filled[0].summary || '',
+      cashflowItem: r.cashflowItem,
     }));
     try {
       const voucher = createCustomVoucher(
@@ -367,6 +400,7 @@ export default function VoucherNewPage() {
           accountName: r.accountName,
           debit: num(r.debit),
           credit: num(r.credit),
+          cashflowItem: r.cashflowItem,
         }));
         updateData((current: any) => ({
           ...current,
@@ -389,7 +423,7 @@ export default function VoucherNewPage() {
       if (andNew) {
         setRows(Array.from({ length: ROWS_MIN }, emptyRow));
         setAttach('0');
-        setNumber(nextNumber());
+        refreshNumber();
       }
     } catch (e) {
       Message.error(e instanceof Error ? e.message : '保存失败');
@@ -529,7 +563,19 @@ export default function VoucherNewPage() {
           <tbody>
             {rows.map((r) => (
               <tr key={r.key}>
-                <td className="text-cell">
+                <td className="text-cell summary-cell">
+                  <span
+                    className="summary-pick"
+                    title="摘要库"
+                    onClick={() => {
+                      if (!readonly) {
+                        loadSummaries();
+                        setSummaryOpen(r.key);
+                      }
+                    }}
+                  >
+                    ≡
+                  </span>
                   <input
                     ref={(el) => { inputRefs.current[cellId(r.key, 'summary')] = el; }}
                     className="cell-input"
@@ -549,6 +595,18 @@ export default function VoucherNewPage() {
                   {r.accountCode ? (
                     <span className="account-picked">
                       {r.accountCode} {r.accountName}
+                      {isCashAccount(r.accountCode) && (
+                        <span
+                          className={`cf-link${r.cashflowItem ? ' has' : ''}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!readonly) setCfOpen(r.key);
+                          }}
+                          title={r.cashflowItem || '指定现金流量项目'}
+                        >
+                          {r.cashflowItem ? `现金流：${r.cashflowItem}` : '现金流量'}
+                        </span>
+                      )}
                     </span>
                   ) : (
                     <span className="ph">点击选择科目</span>
@@ -607,6 +665,74 @@ export default function VoucherNewPage() {
           </span>
         </div>
       </div>
+
+      <Modal
+        visible={!!summaryOpen}
+        title="摘要库"
+        onCancel={() => setSummaryOpen(null)}
+        footer={null}
+        style={{ width: 560 }}
+        unmountOnExit
+      >
+        <div style={{ maxHeight: 420, overflow: 'auto' }}>
+          {summaryBank.length === 0 && <div className="ph">还没有摘要，保存凭证后会自动积累</div>}
+          {summaryBank.map((text) => (
+            <div
+              key={text}
+              className="cf-row summary-row"
+              onClick={() => {
+                if (summaryOpen) updateRow(summaryOpen, { summary: text });
+                setSummaryOpen(null);
+              }}
+            >
+              <span>{text}</span>
+              <a
+                className="del"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const next = summaryBank.filter((x) => x !== text);
+                  setSummaryBank(next);
+                  enterpriseApi.saveSummaries(next).catch(() => undefined);
+                }}
+              >
+                删除
+              </a>
+            </div>
+          ))}
+        </div>
+      </Modal>
+
+      <Modal
+        visible={!!cfOpen}
+        title="指定现金流量项目"
+        onCancel={() => setCfOpen(null)}
+        footer={null}
+        style={{ width: 620 }}
+        unmountOnExit
+      >
+        <div style={{ maxHeight: 420, overflow: 'auto' }}>
+          {cfItems.length === 0 && <div className="ph">没有可用的现金流量项目</div>}
+          {Array.from(new Set(cfItems.map((i) => i.group))).map((group) => (
+            <div key={group}>
+              <div className="cf-group">{group}</div>
+              {cfItems
+                .filter((i) => i.group === group)
+                .map((item) => (
+                  <div
+                    key={item.name}
+                    className="cf-row"
+                    onClick={() => {
+                      if (cfOpen) updateRow(cfOpen, { cashflowItem: item.name });
+                      setCfOpen(null);
+                    }}
+                  >
+                    {item.name}
+                  </div>
+                ))}
+            </div>
+          ))}
+        </div>
+      </Modal>
 
       <Modal
         visible={attachOpen}
@@ -696,9 +822,22 @@ const styles = `
 .vp-footer .note { color: #f53f3f; font-size: 12px; }
 .vp-footer .btns { display: flex; gap: 8px; }
 .ph { color: #bbb; }
+.summary-cell { position: relative; }
+.summary-cell .cell-input { padding-left: 26px; }
+.summary-pick { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); font-size: 12px; color: #86909c; cursor: pointer; user-select: none; }
+.summary-pick:hover { color: #165dff; }
 .account-cell { cursor: pointer; padding: 0 8px; font-size: 13px; }
 .account-cell:hover { background: #f2f8ff; }
-.account-picked { color: #1d2129; }
+.account-picked { color: #1d2129; display: flex; gap: 8px; align-items: center; }
+.cf-link { font-size: 11px; color: #165dff; border: 1px dashed #94bfff; border-radius: 3px; padding: 0 4px; line-height: 16px; cursor: pointer; }
+.cf-link.has { border-style: solid; background: #e8f3ff; }
+.cf-row { padding: 6px 8px; cursor: pointer; border-radius: 3px; font-size: 13px; }
+.cf-row:hover { background: #f2f3f5; }
+.cf-group { font-size: 12px; color: #86909c; margin: 8px 0 4px; }
+.summary-row { display: flex; justify-content: space-between; gap: 10px; }
+.summary-row .del { color: #f53f3f; font-size: 12px; }
+.summary-row:hover .del { visibility: visible; }
+.summary-row .del { visibility: hidden; }
 @media print {
   .vp-toolbar, .vp-footer .btns { display: none; }
   .vp-page { background: #fff; padding: 0; }

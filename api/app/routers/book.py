@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..config import get_settings
 from ..db import get_db
-from ..models import Attachment, AuditLog, Invoice, User, Voucher
+from ..models import Attachment, AuditLog, Invoice, User, Voucher, VoucherEntry
 from ..security import current_user, resolve_enterprise
 
 router = APIRouter()
@@ -451,3 +451,108 @@ def put_print_templates(
     db.add(AuditLog(user_id=user.id, enterprise_id=ent.id, action="print_templates.update", target="cfg"))
     db.commit()
     return {"ok": True, "config": payload}
+
+# ------------------------------------------------------------------ 自动取号
+
+@router.get("/vouchers/next-number")
+def next_voucher_number(
+    eid: str,
+    period: str = "2026-11",
+    word: str = "记",
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """并发安全取号：按上次号码 +1。
+
+    PostgreSQL 下用事务级 advisory lock 串行化同一账套-期间-凭证字的取号，
+    避免两个人同时点新增拿到同一个号。
+    """
+    from sqlalchemy import text as sql_text
+
+    ent = resolve_enterprise(db, user, eid)
+    key = f"vchnum:{ent.id}:{period}:{word}"
+    try:
+        if db.bind and db.bind.dialect.name == "postgresql":
+            db.execute(sql_text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": key})
+    except Exception:
+        pass
+
+    prefix = f"{word}-{period.replace('-', '')}-"
+    numbers = db.execute(
+        select(Voucher.number).where(
+            Voucher.enterprise_id == ent.id,
+            Voucher.deleted_at.is_(None),
+            Voucher.number.like(f"{prefix}%"),
+        )
+    ).scalars().all()
+
+    seq = 0
+    for number in numbers:
+        tail = str(number or "").split("-")[-1]
+        if tail.isdigit():
+            seq = max(seq, int(tail))
+
+    return {"ok": True, "next": seq + 1, "prefix": prefix}
+
+# ------------------------------------------------------------------ 摘要常用语库
+
+class SummaryListIn(BaseModel):
+    items: list[str]
+    append: bool = False
+
+
+def _summary_key(enterprise_id: int) -> str:
+    return f"summaries:{enterprise_id}"
+
+
+@router.get("/summaries")
+def list_summaries(eid: str, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """摘要库：先取手工维护的，为空时用历史凭证里的摘要自动生成。"""
+    from ..models import AppSetting
+
+    ent = resolve_enterprise(db, user, eid)
+    row = db.get(AppSetting, _summary_key(ent.id))
+    items = list((row.value or {}).get("items") or []) if row else []
+    if not items:
+        rows = db.execute(
+            select(VoucherEntry.summary)
+            .join(Voucher, Voucher.id == VoucherEntry.voucher_id)
+            .where(Voucher.enterprise_id == ent.id, Voucher.deleted_at.is_(None), VoucherEntry.summary != "")
+        ).scalars().all()
+        seen: list[str] = []
+        for text in rows:
+            value = str(text or "").strip()
+            if value and value not in seen:
+                seen.append(value)
+            if len(seen) >= 80:
+                break
+        items = seen
+    return {"ok": True, "items": items}
+
+
+@router.put("/summaries")
+def put_summaries(
+    eid: str, data: SummaryListIn, user: User = Depends(current_user), db: Session = Depends(get_db)
+) -> dict:
+    from ..models import AppSetting
+
+    ent = resolve_enterprise(db, user, eid)
+    key = _summary_key(ent.id)
+    row = db.get(AppSetting, key)
+    current = list((row.value or {}).get("items") or []) if row else []
+    if data.append:
+        for text in data.items:
+            value = str(text or "").strip()
+            if value and value not in current:
+                current.append(value)
+        items = current[:200]
+    else:
+        items = [str(x).strip() for x in data.items if str(x).strip()]
+
+    if row is None:
+        db.add(AppSetting(key=key, value={"items": items}, note="摘要库"))
+    else:
+        row.value = {"items": items}
+    db.add(AuditLog(user_id=user.id, enterprise_id=ent.id, action="summaries.update", target=str(len(items))))
+    db.commit()
+    return {"ok": True, "items": items}

@@ -228,10 +228,13 @@ export function collectCashMovements(vouchers: Voucher[], accounts?: AccountRow[
         (left, right) => Math.abs(right.debit - right.credit) - Math.abs(left.debit - left.credit)
       )[0];
 
-      // 优先用账无忧的科目→现金流量项目映射，映射不到再退回按科目类别推断
+      // 录入凭证时手工指定的现金流量项目优先
+      const explicit = cashEntries.find((entry: any) => entry.cashflowItem)?.cashflowItem;
+      // 其次用账无忧的科目→现金流量项目映射，映射不到再退回按科目类别推断
       const mapped = contra ? mappedItem(contra.accountCode, cashNet > 0) : null;
       movements.push({
         item:
+          (explicit && canonCashflowName(explicit)) ||
           mapped ||
           classifyCashFlow(contra ? contra.accountCode : '', cashNet > 0 ? 'in' : 'out', accounts),
         // 流出记负数，与旧的净额口径保持一致
