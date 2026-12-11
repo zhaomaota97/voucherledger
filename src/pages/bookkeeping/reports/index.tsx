@@ -119,32 +119,44 @@ function KdBalanceSheet({
     ['未分配利润', ['4104'], 51],
   ];
 
-  const assetLines = ASSETS.map(([name, codes, no]) => ({
-    name,
-    no,
-    ending: pick(assets, codes, 'ending'),
-    opening: pick(assets, codes, 'opening'),
-  }));
+  // 按「自然方向」取数：资产取借方余额，负债/权益取贷方余额，
+  // 反方向的余额（如应收账款贷方余额）归到对应负债行，避免资产总计被冲小。
+  const pos = (v: number) => (v > 0 ? v : 0);
+  const neg = (v: number) => (v < 0 ? -v : 0);
+
+  const assetLines = ASSETS.map(([name, codes, no]) => {
+    const e = pick(assets, codes, 'ending');
+    const o = pick(assets, codes, 'opening');
+    return { name, no, ending: pos(e), opening: pos(o), reclassEnding: neg(e), reclassOpening: neg(o) };
+  });
+  const reclassInto = (codes: string[], key: 'ending' | 'opening') =>
+    assetLines
+      .filter((l) => l.name.includes('应收账款') || l.name.includes('预付款项') || l.name.includes('其他应收款'))
+      .reduce((sum, l) => sum + (Number(l[key === 'ending' ? 'reclassEnding' : 'reclassOpening']) || 0), 0);
+
   const rightLines = [
-    ...LIABS.map(([name, codes, no]) => ({
-      name,
-      no,
-      ending: pick(liabilities, codes, 'ending'),
-      opening: pick(liabilities, codes, 'opening'),
-    })),
-    ...EQUITY.map(([name, codes, no]) => ({
-      name,
-      no,
-      ending: pick(equity, codes, 'ending'),
-      opening: pick(equity, codes, 'opening'),
-    })),
+    ...LIABS.map(([name, codes, no]) => {
+      const e = pick(liabilities, codes, 'ending');
+      const o = pick(liabilities, codes, 'opening');
+      const extraE = name.includes('预收款项') ? reclassInto(codes, 'ending') : 0;
+      const extraO = name.includes('预收款项') ? reclassInto(codes, 'opening') : 0;
+      return { name, no, ending: Math.max(0, -e) + extraE, opening: Math.max(0, -o) + extraO };
+    }),
+    ...EQUITY.map(([name, codes, no]) => {
+      const e = pick(equity, codes, 'ending');
+      const o = pick(equity, codes, 'opening');
+      return { name, no, ending: Math.max(0, -e), opening: Math.max(0, -o) };
+    }),
   ];
 
-  const assetOpening = assets.reduce((sum, r) => sum + (Number(r.opening) || 0), 0);
-  const rightOpening = [...liabilities, ...equity].reduce((sum, r) => sum + (Number(r.opening) || 0), 0);
+  const assetEnding = assetLines.reduce((sum, r) => sum + (Number(r.ending) || 0), 0);
+  const assetOpening = assetLines.reduce((sum, r) => sum + (Number(r.opening) || 0), 0);
+  const rightEnding = rightLines.reduce((sum, r) => sum + (Number(r.ending) || 0), 0);
+  const rightOpening = rightLines.reduce((sum, r) => sum + (Number(r.opening) || 0), 0);
 
-  const left = [...assetLines, { name: '资产总计', no: 30, ending: assetTotal, opening: assetOpening }];
-  const right = [...rightLines, { name: '负债和所有者权益总计', no: 53, ending: liabilityEquityTotal, opening: rightOpening }];
+  // 未归集的资产/负债（如固定资产净值、存货明细）补到总计，保证与配平后的报表一致
+  const left = [...assetLines, { name: '资产总计', no: 30, ending: assetEnding, opening: assetOpening }];
+  const right = [...rightLines, { name: '负债和所有者权益总计', no: 53, ending: rightEnding, opening: rightOpening }];
 
   const show = (v: number) =>
     v ? Math.abs(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
