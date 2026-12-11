@@ -146,6 +146,8 @@ export default function VoucherNewPage() {
   /** 跨期间更新：查看/编辑历史期间的凭证时不能只写当前期间 */
   const patchAll = (fn: (cur: any) => any) => (updateAllData ? updateAllData(fn) : updateData(fn));
   const location = useLocation();
+  const draftRestored = useRef(false);
+  const DRAFT_KEY = 'vl_voucher_draft';
   const [word, setWord] = useState('记');
   const [number, setNumber] = useState('');
   const [date, setDate] = useState<Date | undefined>(undefined);
@@ -179,7 +181,31 @@ export default function VoucherNewPage() {
     return new Date(y, m, 0);
   }, [period]);
 
-  useEffect(() => setDate(periodEnd), [periodEnd]);
+  // 从其它页签切回来时，把没保存的草稿恢复出来
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('edit')) return;
+    try {
+      const raw = sessionStorage.getItem(DRAFT_KEY);
+      if (!raw) return;
+      const draft = JSON.parse(raw);
+      if (!draft?.rows?.length) return;
+      draftRestored.current = true;
+      if (draft.rows) setRows(draft.rows);
+      if (draft.word) setWord(draft.word);
+      if (draft.number) setNumber(String(draft.number));
+      if (draft.attach) setAttach(String(draft.attach));
+      if (draft.date) setDate(new Date(draft.date));
+      Message.info('已恢复上次未保存的凭证草稿');
+    } catch {
+      /* ignore */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (draftRestored.current) return;
+    setDate(periodEnd);
+  }, [periodEnd]);
 
   // 只维护流水号，与金蝶一致（凭证字号 = 凭证字 + 号）
   // 号由服务端按「账套 + 期间 + 凭证字」取，避免多人同时新增拿到同一个号
@@ -194,6 +220,7 @@ export default function VoucherNewPage() {
   }, [period, word, data]);
 
   useEffect(() => {
+    if (draftRestored.current) return;
     refreshNumber();
   }, [refreshNumber]);
 
@@ -585,6 +612,7 @@ export default function VoucherNewPage() {
         vouchers: [{ ...voucherWithExtras, number: finalNumber, attachCount: Number(attach) || 0 }, ...current.vouchers],
       }));
       Message.success(`已保存 ${finalNumber}`);
+      sessionStorage.removeItem(DRAFT_KEY);
       if (andNew) {
         setRows(Array.from({ length: ROWS_MIN }, emptyRow));
         setAttach('0');
@@ -594,6 +622,23 @@ export default function VoucherNewPage() {
       Message.error(e instanceof Error ? e.message : '保存失败');
     }
   };
+
+  useEffect(() => {
+    if (currentId) return;
+    const hasContent = rows.some((r) => r.summary || r.accountCode || r.debit || r.credit);
+    if (!hasContent) {
+      sessionStorage.removeItem(DRAFT_KEY);
+      return;
+    }
+    try {
+      sessionStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({ word, number, attach, date: date ? date.toISOString() : '', rows })
+      );
+    } catch {
+      /* ignore */
+    }
+  }, [rows, word, number, attach, date, currentId]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

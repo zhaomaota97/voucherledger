@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Button,
   Checkbox,
@@ -50,7 +50,37 @@ export default function VoucherListPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [viewing, setViewing] = useState<any>(null);
   const [page, setPage] = useState(1);
+  // 页签来回切换时保住查询条件：存 sessionStorage，回来直接恢复
+  const VOUCHER_VIEW_KEY = 'vl_vouchers_view';
+  const savedView = (() => {
+    try {
+      return JSON.parse(sessionStorage.getItem(VOUCHER_VIEW_KEY) || 'null');
+    } catch {
+      return null;
+    }
+  })();
   const [pageSize, setPageSize] = useState(100);
+
+  useEffect(() => {
+    if (!savedView) return;
+    if (savedView.filters) setFilters(savedView.filters);
+    if (savedView.selYear) setSelYear(savedView.selYear);
+    if (savedView.selMonth) setSelMonth(savedView.selMonth);
+    if (savedView.page) setPage(savedView.page);
+    if (savedView.pageSize) setPageSize(savedView.pageSize);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        VOUCHER_VIEW_KEY,
+        JSON.stringify({ filters, selYear, selMonth, page, pageSize })
+      );
+    } catch {
+      /* ignore */
+    }
+  }, [filters, selYear, selMonth, page, pageSize]);
   const [mergeCfgOpen, setMergeCfgOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [moveTo, setMoveTo] = useState('');
