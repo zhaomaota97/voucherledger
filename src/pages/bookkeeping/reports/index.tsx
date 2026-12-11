@@ -159,15 +159,15 @@ function KdBalanceSheet({
 
   const rightLines = [
     ...LIABS.map(([name, codes, no]) => {
+      // pick() 返回的已是「贷 − 借」正数，直接展示
       const e = pick(liabilities, codes, 'ending');
       const o = pick(liabilities, codes, 'opening');
-      const extraE = name.includes('预收款项') ? reclassInto(codes, 'ending') : 0;
-      const extraO = name.includes('预收款项') ? reclassInto(codes, 'opening') : 0;
-      return { name, no, ending: Math.max(0, -e) + extraE, opening: Math.max(0, -o) + extraO };
+      return { name, no, ending: e, opening: o };
     }),
     ...EQUITY.map(([name, codes, no]) => {
-      const e = pick(equity, codes, 'ending');
-      const o = pick(equity, codes, 'opening');
+      const hasTrial = (trial || []).length > 0;
+      const e = hasTrial ? trialPick(codes, 'end') : pick(equity, codes, 'ending');
+      const o = hasTrial ? trialPick(codes, 'begin') : pick(equity, codes, 'opening');
       return { name, no, ending: e, opening: o };
     }),
   ];
