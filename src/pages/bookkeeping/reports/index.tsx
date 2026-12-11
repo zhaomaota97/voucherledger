@@ -150,7 +150,7 @@ function KdBalanceSheet({
     ...EQUITY.map(([name, codes, no]) => {
       const e = pick(equity, codes, 'ending');
       const o = pick(equity, codes, 'opening');
-      return { name, no, ending: -e, opening: -o };
+      return { name, no, ending: e, opening: o };
     }),
   ];
 
