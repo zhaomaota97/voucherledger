@@ -48,6 +48,8 @@ export const enterpriseRoutes: IRoute[] = [
       { name: '银行对账', key: 'bookkeeping/bank' },
       { name: '期初余额', key: 'bookkeeping/opening' },
       { name: '科目表', key: 'bookkeeping/accounts' },
+      { name: '凭证汇总表', key: 'bookkeeping/summary' },
+      { name: '多栏账', key: 'bookkeeping/multicolumn' },
       { name: '结转结账', key: 'bookkeeping/closing' },
       { name: '账簿报表', key: 'bookkeeping/reports' },
       {
