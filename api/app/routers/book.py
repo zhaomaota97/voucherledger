@@ -197,6 +197,18 @@ async def upload_batch(
     return {"ok": True, "results": results}
 
 
+@router.get("/cloud-reports")
+def cloud_reports(eid: str, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """账无忧报表基线（抓取快照），用于本地报表比对。"""
+    resolve_enterprise(db, user, eid)
+    path = Path(__file__).resolve().parents[2] / "seed" / "cloud-reports.json"
+    if not path.is_file():
+        return {"ok": True, "items": {}}
+    import json as _json
+
+    return {"ok": True, "items": _json.loads(path.read_text(encoding="utf-8"))}
+
+
 @router.post("/vouchers/{vid}/attachments")
 async def upload_attachment(
     eid: str,

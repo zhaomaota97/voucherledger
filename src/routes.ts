@@ -42,6 +42,7 @@ export const enterpriseRoutes: IRoute[] = [
     key: 'bookkeeping',
     children: [
       { name: '财务台账', key: 'bookkeeping/ledger' },
+      { name: '录凭证', key: 'bookkeeping/voucher-new' },
       { name: '凭证册', key: 'bookkeeping/book' },
       { name: '发票与归组', key: 'bookkeeping/invoices' },
       { name: '银行对账', key: 'bookkeeping/bank' },
@@ -82,6 +83,7 @@ export const globalRoutes: IRoute[] = [
           { name: '导入外部账套', key: 'bookkeeping/migrate' },
           { name: '数据导入', key: 'bookkeeping/import' },
           { name: '数据管理', key: 'bookkeeping/data' },
+          { name: '报表比对', key: 'bookkeeping/compare' },
           { name: '操作日志', key: 'bookkeeping/audit' },
         ],
       },

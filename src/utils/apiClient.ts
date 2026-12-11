@@ -94,6 +94,7 @@ export const enterpriseApi = {
     return res.json();
   },
   attachments: () => request<{ items: any[] }>('/attachments'),
+  cloudReports: () => request<{ items: Record<string, any> }>('/cloud-reports'),
   uploadAttachment: async (voucherId: number, file: File) => {
     const token = getToken();
     const form = new FormData();

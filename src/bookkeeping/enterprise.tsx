@@ -57,6 +57,7 @@ const GLOBAL_PREFIXES = [
   '/bookkeeping/import',
   '/bookkeeping/reconcile',
   '/bookkeeping/audit',
+  '/bookkeeping/compare',
 ];
 
 /** 从当前路径推断该在哪个空间：机构级页面 → global；账套页面 → enterprise */
