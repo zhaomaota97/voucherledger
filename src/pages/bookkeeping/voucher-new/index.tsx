@@ -1,242 +1,263 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Alert,
-  Button,
-  Card,
-  DatePicker,
-  AutoComplete,
-  Divider,
-  Input,
-  InputNumber,
-  Message,
-  Select,
-  Space,
-  Table,
-  Tag,
-  Typography,
-} from '@arco-design/web-react';
-import { IconDelete, IconPlus } from '@arco-design/web-react/icon';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Button, Dropdown, Input, Menu, Message, Select, DatePicker } from '@arco-design/web-react';
+import { IconDown } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
+import { createCustomVoucher } from '@/bookkeeping/utils';
+import { getUser } from '@/utils/auth';
 import { enterpriseApi } from '@/utils/apiClient';
-import { createCustomVoucher, formatMoney } from '@/bookkeeping/utils';
-import type { Voucher } from '@/bookkeeping/types';
+
+const AMT_COLS = ['亿', '千', '百', '十', '万', '千', '百', '十', '元', '角', '分'];
+const ROWS_MIN = 5;
 
 interface Row {
   key: string;
   summary: string;
   accountCode: string;
   accountName: string;
-  debit?: number;
-  credit?: number;
+  debit: string;
+  credit: string;
 }
 
-
-const CN_NUM = ['零', '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'];
-const CN_UNIT = ['', '拾', '佰', '仟'];
-const CN_BIG = ['', '万', '亿', '兆'];
-
-export function amountToChinese(n: number): string {
-  if (!n) return '零元整';
-  const neg = n < 0;
-  let num = Math.round(Math.abs(n) * 100);
-  const jiao = Math.floor((num % 100) / 10);
-  const fen = num % 10;
-  num = Math.floor(num / 100);
-
-  let intStr = '';
-  let group = 0;
-  while (num > 0) {
-    const part = num % 10000;
-    let s = '';
-    let p = part;
-    let bit = 0;
-    let zero = false;
-    while (p > 0) {
-      const d = p % 10;
-      if (d === 0) {
-        zero = true;
-      } else {
-        s = CN_NUM[d] + CN_UNIT[bit] + (zero ? '零' : '') + s;
-        zero = false;
-      }
-      p = Math.floor(p / 10);
-      bit += 1;
-    }
-    intStr = s + CN_BIG[group] + intStr;
-    num = Math.floor(num / 10000);
-    group += 1;
-  }
-  if (!intStr) intStr = '零';
-  let out = `${neg ? '负' : ''}${intStr}元`;
-  if (jiao === 0 && fen === 0) return `${out}整`;
-  if (jiao) out += `${CN_NUM[jiao]}角`;
-  if (fen) out += `${CN_NUM[fen]}分`;
-  return out;
-}
 const emptyRow = (): Row => ({
-  key: `r-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+  key: `r-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
   summary: '',
   accountCode: '',
   accountName: '',
-  debit: undefined,
-  credit: undefined,
+  debit: '',
+  credit: '',
 });
+
+const num = (s: string) => {
+  const v = parseFloat(String(s).replace(/,/g, ''));
+  return Number.isFinite(v) ? v : 0;
+};
+
+/** 金额 → 11 个数字位（亿千百十万千百十元角分），按分取整 */
+const digitCells = (text: string) => {
+  const v = parseFloat(String(text || '').replace(/,/g, ''));
+  if (!Number.isFinite(v) || v === 0) return Array.from({ length: 11 }).map(() => '');
+  const cents = Math.round(Math.abs(v) * 100).toString().padStart(11, ' ').slice(-11);
+  return Array.from({ length: 11 }).map((_, i) => (cents[i] === ' ' ? '' : cents[i]));
+};
+
+/** 金额分栏输入：外观是 11 个数字栏（亿…分），输入用隐藏 input 承接 */
+function AmountCell({
+  text,
+  onChange,
+  onKeyDown,
+  onFocus,
+  active,
+  cellRef,
+}: {
+  text: string;
+  onChange: (v: string) => void;
+  onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void;
+  onFocus: () => void;
+  active: boolean;
+  cellRef?: (el: HTMLInputElement | null) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const cells = digitCells(text);
+  return (
+    <td
+      className={`amt-cell${active ? ' active' : ''}`}
+      colSpan={11}
+      onClick={() => inputRef.current?.focus()}
+    >
+      <div className="digits">
+        {cells.map((d, i) => (
+          <span key={i} className={i >= 9 ? 'dec' : ''}>
+            {d}
+          </span>
+        ))}
+      </div>
+      <input
+        ref={(el) => {
+          inputRef.current = el;
+          cellRef?.(el);
+        }}
+        className="amt-input"
+        value={text}
+        onFocus={onFocus}
+        onChange={(e) => onChange(e.target.value.replace(/[^\d.]/g, ''))}
+        onKeyDown={onKeyDown}
+        inputMode="decimal"
+      />
+    </td>
+  );
+}
 
 export default function VoucherNewPage() {
   const { enterprise, data, accounts, period, updateData, locked } = useEnterprise();
+  const [word, setWord] = useState('记');
+  const [number, setNumber] = useState('');
   const [date, setDate] = useState<Date | undefined>(undefined);
-  const [attachCount, setAttachCount] = useState<number>(0);
-  const [rows, setRows] = useState<Row[]>([emptyRow(), emptyRow()]);
-  const [error, setError] = useState('');
+  const [attach, setAttach] = useState('0');
+  const [rows, setRows] = useState<Row[]>(() => Array.from({ length: ROWS_MIN }, emptyRow));
+  const [active, setActive] = useState<string>('');
   const [tpls, setTpls] = useState<any[]>([]);
-  const [tplId, setTplId] = useState<number | undefined>(undefined);
-  const summaryRef = useRef<string>('');
-  const gridRef = useRef<HTMLDivElement>(null);
+  const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+
+  const maker = getUser()?.display_name || getUser()?.account || '-';
 
   const periodEnd = useMemo(() => {
-    const key = period?.key || '2026-01';
-    const [y, m] = key.split('-').map(Number);
+    const [y, m] = (period?.key || '2026-11').split('-').map(Number);
     return new Date(y, m, 0);
   }, [period]);
 
-  useEffect(() => {
-    setDate(periodEnd);
-  }, [periodEnd]);
+  useEffect(() => setDate(periodEnd), [periodEnd]);
+
+  // 只维护流水号，与金蝶一致（凭证字号 = 凭证字 + 号）
+  const nextNumber = useCallback(() => {
+    const count = (data.vouchers || []).filter((v: any) => (v.date || '').startsWith(period?.key || '')).length;
+    return String(count + 1);
+  }, [data, period]);
+
+  useEffect(() => setNumber(nextNumber()), [nextNumber]);
 
   useEffect(() => {
     enterpriseApi
       .templates()
-      .then((res) => setTpls((res.items || []).filter((t) => (t.entries || []).length > 0)))
+      .then((res) => setTpls((res.items || []).filter((t: any) => (t.entries || []).length)))
       .catch(() => undefined);
   }, []);
 
-  // 常用摘要：从历史凭证里取，最多 50 条
-  const summaryOptions = useMemo(() => {
-    const set = new Set<string>();
-    ((data as any).vouchers || []).forEach((v: any) => {
-      if (v.summary) set.add(String(v.summary).slice(0, 40));
-      (v.entries || []).forEach((e: any) => {
-        if (e.summary) set.add(String(e.summary).slice(0, 40));
-      });
-    });
-    return Array.from(set).slice(0, 50).map((v) => ({ value: v }));
-  }, [data]);
-
-  const applyTemplate = (id: number | undefined) => {
-    setTplId(id);
-    if (!id) return;
-    const tpl = tpls.find((t) => t.id === id);
-    if (!tpl) return;
-    setRows(
-      (tpl.entries || []).map((e: any, i: number) => ({
-        key: `t-${Date.now()}-${i}`,
-        summary: e.fabstract || tpl.summary_template || '',
-        accountCode: e.accountNumber || '',
-        accountName: e.accountName || '',
-        debit: undefined,
-        credit: undefined,
-      }))
-    );
-    if (!summaryRef.current) summaryRef.current = tpl.summary_template || tpl.name || '';
-  };
-  useEffect(() => {
-    const el = gridRef.current;
-    if (!el) return undefined;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Enter' && e.key !== 'Tab') return;
-      const target = e.target as HTMLElement;
-      if (!target || !el.contains(target)) return;
-      const inputs = Array.from(el.querySelectorAll('input')) as HTMLElement[];
-      const idx = inputs.indexOf(target);
-      if (idx < 0) return;
-      const step = e.shiftKey ? -1 : 1;
-      e.preventDefault();
-      const next = inputs[idx + step];
-      if (next) {
-        next.focus();
-        (next as HTMLInputElement).select?.();
-      } else if (step > 0) {
-        setRows((cur) => [...cur, emptyRow()]);
-        setTimeout(() => {
-          const more = Array.from(el.querySelectorAll('input')) as HTMLElement[];
-          more[more.length - 1]?.focus();
-        }, 60);
-      }
-    };
-    el.addEventListener('keydown', onKey);
-    return () => el.removeEventListener('keydown', onKey);
-  }, []);
-  const debitTotal = rows.reduce((s, r) => s + (Number(r.debit) || 0), 0);
-  const creditTotal = rows.reduce((s, r) => s + (Number(r.credit) || 0), 0);
+  const debitTotal = rows.reduce((s, r) => s + num(r.debit), 0);
+  const creditTotal = rows.reduce((s, r) => s + num(r.credit), 0);
   const diff = Math.round((debitTotal - creditTotal) * 100) / 100;
   const balanced = Math.abs(diff) < 0.005;
 
-  const accountOptions = useMemo(
-    () =>
-      (accounts || []).map((a) => ({
-        label: `${a.code} ${a.name}`,
-        value: a.code,
-        name: a.name,
-      })),
-    [accounts]
-  );
+  const updateRow = (key: string, patch: Partial<Row>) =>
+    setRows((cur) => cur.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
-  const nextNumber = () => {
-    const monthTag = (period?.key || '2026-01').replace('-', '');
-    const list = (data.vouchers || []).filter((v) => (v.date || '').startsWith(period?.key || ''));
-    return `记-${monthTag}-${String(list.length + 1).padStart(3, '0')}`;
+  const cellId = (rowKey: string, field: string) => `${rowKey}:${field}`;
+
+  const focusCell = (rowKey: string, field: string) => {
+    const el = inputRefs.current[cellId(rowKey, field)];
+    if (el) {
+      el.focus();
+      el.select?.();
+    }
   };
 
-  const updateRow = (key: string, patch: Partial<Row>) =>
-    setRows((current) => current.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-
-  const validate = (): string => {
-    const filled = rows.filter((r) => r.accountCode || r.debit || r.credit);
-    if (!filled.length) return '至少需要一行分录';
-    for (const r of filled) {
-      if (!r.accountCode) return '每一行都要选科目';
-      if (!r.debit && !r.credit) return '每一行都要填借方或贷方金额';
+  /** Enter / Tab 顺序：摘要 → 科目 → 借方 → 贷方 → 下一行摘要 */
+  const move = (rowKey: string, field: string, step: number) => {
+    const order = ['summary', 'account', 'debit', 'credit'];
+    const idx = rows.findIndex((r) => r.key === rowKey);
+    let fi = order.indexOf(field) + step;
+    let ri = idx;
+    if (fi < 0) {
+      ri -= 1;
+      fi = 3;
+    } else if (fi > 3) {
+      ri += 1;
+      fi = 0;
     }
-    if (!balanced) return `借贷不平衡，差额 ${formatMoney(diff)}`;
-    return '';
+    if (ri < 0) {
+      focusCell(rows[0].key, 'summary');
+      return;
+    }
+    if (ri >= rows.length) {
+      setRows((cur) => [...cur, emptyRow()]);
+      setTimeout(() => {
+        const last = rows[rows.length - 1];
+        if (last) focusCell(last.key, 'summary');
+      }, 50);
+      return;
+    }
+    focusCell(rows[ri].key, order[fi]);
+  };
+
+  /** 金蝶行为：在金额格按 = 把本方向补成差额，使整张凭证借贷相等 */
+  const autoBalance = (rowKey: string, dir: 'debit' | 'credit') => {
+    const allDebit = rows.reduce((s, r) => s + num(r.debit), 0);
+    const allCredit = rows.reduce((s, r) => s + num(r.credit), 0);
+    const need =
+      dir === 'debit'
+        ? allCredit - (allDebit - num(rows.find((r) => r.key === rowKey)?.debit || ''))
+        : allDebit - (allCredit - num(rows.find((r) => r.key === rowKey)?.credit || ''));
+    if (need > 0) {
+      updateRow(rowKey, dir === 'debit' ? { debit: need.toFixed(2) } : { credit: need.toFixed(2) });
+    }
+  };
+
+  const onAmountKey = (e: React.KeyboardEvent<HTMLInputElement>, rowKey: string, dir: 'debit' | 'credit') => {
+    if (e.key === '=' || e.key === '+' || e.key === '＝' || e.key === '＋') {
+      e.preventDefault();
+      autoBalance(rowKey, dir);
+      return;
+    }
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      move(rowKey, dir, e.shiftKey ? -1 : 1);
+    }
+  };
+
+  const applyTemplate = (id: number) => {
+    const tpl = tpls.find((t) => t.id === id);
+    if (!tpl) return;
+    const list = (tpl.entries || []).map((e: any, i: number) => ({
+      key: `t-${i}`,
+      summary: e.fabstract || tpl.summary_template || '',
+      accountCode: e.accountNumber || '',
+      accountName: e.accountName || '',
+      debit: '',
+      credit: '',
+    }));
+    setRows(list.length ? list : [emptyRow()]);
+    Message.info(`已按模板「${tpl.name}」带入科目，请填金额`);
   };
 
   const save = (andNew = false) => {
-    const msg = validate();
-    if (msg) {
-      setError(msg);
-      Message.error(msg);
+    const filled = rows.filter((r) => r.accountCode || num(r.debit) || num(r.credit));
+    if (!filled.length) {
+      Message.error('至少填一行分录');
       return;
     }
-    setError('');
-    const lines = rows
-      .filter((r) => r.accountCode)
-      .map((r) => ({
-        accountCode: r.accountCode,
-        debit: Number(r.debit) || 0,
-        credit: Number(r.credit) || 0,
-        summary: r.summary || summaryRef.current || '',
-      }));
+    for (const r of filled) {
+      if (!r.accountCode) {
+        Message.error('每行都要选会计科目');
+        return;
+      }
+      if (!num(r.debit) && !num(r.credit)) {
+        Message.error('每行都要填借方或贷方金额');
+        return;
+      }
+    }
+    if (!balanced) {
+      Message.error(`借贷不平衡，差额 ${diff.toFixed(2)}`);
+      return;
+    }
+    const lines = filled.map((r) => ({
+      accountCode: r.accountCode,
+      debit: num(r.debit),
+      credit: num(r.credit),
+      summary: r.summary || filled[0].summary || '',
+    }));
     try {
-      const voucher: Voucher = createCustomVoucher(
+      const voucher = createCustomVoucher(
         {
-          date: date ? formatDate(date) : periodEnd.toISOString().slice(0, 10),
-          summary: summaryRef.current || lines[0]?.summary || '手工凭证',
+          date: date ? ymd(date) : periodEnd.toISOString().slice(0, 10),
+          summary: filled[0].summary || '手工凭证',
           lines,
           periodKey: period?.key || '',
         },
         data.vouchers,
         accounts
       );
-      updateData((current) => ({
+      // 凭证字号尊重页面上填的「凭证字 + 号」，与金蝶一致：记-2
+      const tag = (period?.key || '2026-11').replace('-', '');
+      const tail = String(number || '1').padStart(3, '0');
+      const finalNumber = `${word}-${tag}-${tail}`;
+      updateData((current: any) => ({
         ...current,
-        vouchers: [{ ...voucher, attachCount } as any, ...current.vouchers],
+        vouchers: [{ ...voucher, number: finalNumber, attachCount: Number(attach) || 0 }, ...current.vouchers],
       }));
-      Message.success(`已保存 ${voucher.number}（${lines.length} 行分录）`);
+      Message.success(`已保存 ${finalNumber}`);
       if (andNew) {
-        setRows([emptyRow(), emptyRow()]);
-        summaryRef.current = '';
-        setAttachCount(0);
+        setRows(Array.from({ length: ROWS_MIN }, emptyRow));
+        setAttach('0');
+        setNumber(nextNumber());
       }
     } catch (e) {
       Message.error(e instanceof Error ? e.message : '保存失败');
@@ -245,234 +266,261 @@ export default function VoucherNewPage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey) {
-        if (e.key.toLowerCase() === 's') {
-          e.preventDefault();
-          save(false);
-        } else if (e.key.toLowerCase() === 'l') {
-          e.preventDefault();
-          Message.info('请在上方「凭证模板」里选一个模板');
-        }
-        return;
-      }
-      if (e.key === 'F12') {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        save(false);
+      } else if (e.key === 'F12') {
         e.preventDefault();
         save(true);
-      } else if (e.key === 'Escape') {
-        setError('');
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
-  const columns: any[] = [
-    {
-      title: '摘要',
-      dataIndex: 'summary',
-      width: 260,
-      render: (_: any, r: Row) => (
-        <AutoComplete
-          data={summaryOptions}
-          value={r.summary}
-          placeholder="可留空继承首行"
-          onChange={(v) => {
-            if (rows[0]?.key === r.key) summaryRef.current = v;
-            updateRow(r.key, { summary: v });
-          }}
-          onPressEnter={() => setRows((cur) => [...cur, emptyRow()])}
-          style={{ width: '100%' }}
-        />
-      ),
-    },
-    {
-      title: '会计科目',
-      dataIndex: 'accountCode',
-      render: (_: any, r: Row) => (
-        <Select
-          showSearch
-          allowClear
-          placeholder="输入编码或名称搜索"
-          value={r.accountCode || undefined}
-          options={accountOptions}
-          filterOption={(input, option: any) =>
-            String(option.props?.label || option.label || '').includes(input)
-          }
-          onChange={(v) => {
-            const acc = (accounts || []).find((a) => a.code === v);
-            updateRow(r.key, { accountCode: v || '', accountName: acc?.name || '' });
-          }}
-          style={{ width: '100%' }}
-        />
-      ),
-    },
-    {
-      title: '借方金额',
-      dataIndex: 'debit',
-      width: 150,
-      align: 'right',
-      render: (_: any, r: Row) => (
-        <InputNumber
-          value={r.debit}
-          precision={2}
-          min={0}
-          placeholder="0.00"
-          onKeyDown={(e: any) => {
-            if (e.key === '=' || e.key === '+' || e.key === '＝' || e.key === '＋') {
-              e.preventDefault();
-              const others = rows.filter((x) => x.key !== r.key);
-              const otherDebit = others.reduce((s, x) => s + (Number(x.debit) || 0), 0);
-              const otherCredit = others.reduce((s, x) => s + (Number(x.credit) || 0), 0);
-              const need = Math.round((otherCredit - otherDebit) * 100) / 100;
-              if (need > 0) updateRow(r.key, { debit: need, credit: undefined });
-            }
-          }}
-          onChange={(v) => updateRow(r.key, { debit: Number(v) || undefined, credit: undefined })}
-          style={{ width: '100%' }}
-        />
-      ),
-    },
-    {
-      title: '贷方金额',
-      dataIndex: 'credit',
-      width: 150,
-      align: 'right',
-      render: (_: any, r: Row) => (
-        <InputNumber
-          value={r.credit}
-          precision={2}
-          min={0}
-          placeholder="0.00"
-          onKeyDown={(e: any) => {
-            if (e.key === '=' || e.key === '+' || e.key === '＝' || e.key === '＋') {
-              e.preventDefault();
-              const others = rows.filter((x) => x.key !== r.key);
-              const otherDebit = others.reduce((s, x) => s + (Number(x.debit) || 0), 0);
-              const otherCredit = others.reduce((s, x) => s + (Number(x.credit) || 0), 0);
-              const need = Math.round((otherDebit - otherCredit) * 100) / 100;
-              if (need > 0) updateRow(r.key, { credit: need, debit: undefined });
-            }
-          }}
-          onChange={(v) => updateRow(r.key, { credit: Number(v) || undefined, debit: undefined })}
-          style={{ width: '100%' }}
-        />
-      ),
-    },
-    {
-      title: '',
-      width: 60,
-      render: (_: any, r: Row) => (
-        <Button
-          type="text"
-          icon={<IconDelete />}
-          onClick={() => setRows((cur) => (cur.length > 1 ? cur.filter((x) => x.key !== r.key) : cur))}
-        />
-      ),
-    },
-  ];
+
+  const accountOptions = useMemo(
+    () => (accounts || []).map((a) => ({ label: `${a.code} ${a.name}`, value: a.code })),
+    [accounts]
+  );
 
   return (
-    <div style={{ padding: 20 }}>
-      <style>{`@media print { .no-print { display: none !important; } }`}</style>
-      <Typography.Title heading={5}>录凭证</Typography.Title>
-      <Typography.Text type="secondary">
-        与金蝶在线会计的录凭证一致：凭证字/号、日期、附单据数、多行分录；保存前会校验借贷平衡。
-      </Typography.Text>
+    <div className="vp-page">
+      <style>{styles}</style>
 
-      <Card style={{ marginTop: 12 }}>
-        <Space wrap size={16} className="no-print">
-          <span>
-            凭证字：<Tag color="arcoblue">记</Tag>
-          </span>
-          <span>
-            凭证号：<b>{nextNumber()}</b>
-          </span>
-          <span>
-            日期：
-            <DatePicker value={date} onChange={(v) => setDate(v as any)} style={{ width: 150 }} />
-          </span>
-          <span>
-            凭证模板：
-            <Select
-              allowClear
-              showSearch
-              placeholder="按模板生成"
-              value={tplId}
-              onChange={(v) => applyTemplate(v as number)}
-              style={{ width: 220 }}
-              options={tpls.map((t) => ({ label: t.name, value: t.id }))}
-            />
-          </span>
-          <span>
-            附单据：
-            <InputNumber
-              value={attachCount}
-              min={0}
-              precision={0}
-              onChange={(v) => setAttachCount(Number(v) || 0)}
-              style={{ width: 90 }}
-            />
-            张
-          </span>
-        </Space>
-
-        <Divider style={{ margin: '12px 0' }} />
-
-        <div className="entry-grid" ref={gridRef}>
-        <Table
-          rowKey="key"
-          pagination={false}
-          data={rows}
-          columns={columns}
-          size="small"
-          footer={() => (
-            <Space style={{ width: '100%', justifyContent: 'flex-end' }}>
-              <span>
-                合计：借 <b>{formatMoney(debitTotal)}</b> / 贷 <b>{formatMoney(creditTotal)}</b>
-              </span>
-              {balanced ? <Tag color="green">平衡</Tag> : <Tag color="red">差 {formatMoney(diff)}</Tag>}
-              <span style={{ color: '#86909c' }}>{amountToChinese(debitTotal)}</span>
-            </Space>
-          )}
-        />
-        </div>
-
-        {error && <Alert type="error" content={error} style={{ marginTop: 12 }} />}
-
-        <Space style={{ marginTop: 16 }} className="no-print">
-          <Button type="primary" onClick={() => save(false)} disabled={locked}>
-            保存
-          </Button>
-          <Button onClick={() => save(true)} disabled={locked}>
+      <div className="vp-toolbar">
+        <div className="left">
+          <Button type="primary" onClick={() => save(true)} disabled={locked}>
             保存并新增
           </Button>
-          <Button
-            onClick={() => {
-              setRows([...rows.map((r) => ({ ...r })), emptyRow()]);
-              Message.info('已复制当前分录到本单');
-            }}
+          <Button onClick={() => save(false)} disabled={locked}>
+            保存
+          </Button>
+          <Dropdown
+            droplist={
+              <Menu onClickMenuItem={(key) => {
+                if (key === 'save-tpl') {
+                  if (!tpls.length) Message.info('还没有可用的凭证模板');
+                } else if (key === 'print') {
+                  window.print();
+                }
+              }}>
+                <Menu.Item key="tpl">从模板生成凭证</Menu.Item>
+                <Menu.Item key="save-tpl">保存为凭证模板</Menu.Item>
+                <Menu.Item key="print">打印</Menu.Item>
+              </Menu>
+            }
           >
-            复制到新单
-          </Button>
-          <Button icon={<IconPlus />} onClick={() => setRows((cur) => [...cur, emptyRow()])}>
-            增行
-          </Button>
-          <Button onClick={() => window.print()}>打印</Button>
-        </Space>
-      </Card>
+            <Button>
+              更多 <IconDown />
+            </Button>
+          </Dropdown>
+        </div>
+        <div className="right">
+          <span className="attach-icon" title="附件">📎</span>
+          <Button size="small" onClick={() => move(rows[0]?.key || '', 'summary', 1)}>◀</Button>
+          <Button size="small" onClick={() => setRows(Array.from({ length: ROWS_MIN }, emptyRow))}>▶</Button>
+        </div>
+      </div>
 
-      <Card style={{ marginTop: 12 }} title="快捷键与习惯">
-        <Typography.Text type="secondary">
-          在摘要里按 Enter 自动增行；科目支持输入编码或名称搜索；借贷不平衡时保存会被拦截。
-          保存后可在「凭证册」里查阅、打印、上传发票影像。
-        </Typography.Text>
-      </Card>
+      <div className="vp-sheet">
+        <div className="vp-head">
+          <div className="head-left">
+            <span className="field">
+              凭证字
+              <Select
+                value={word}
+                onChange={setWord}
+                style={{ width: 96 }}
+                size="small"
+                options={[{ label: '记', value: '记' }, { label: '转', value: '转' }, { label: '付', value: '付' }, { label: '收', value: '收' }]}
+              />
+            </span>
+            <Input
+              value={number}
+              onChange={(v) => setNumber(v)}
+              style={{ width: 70 }}
+              size="small"
+            />
+            <span>号</span>
+            <span className="field">
+              日期
+              <DatePicker value={date} onChange={(v) => setDate(v as any)} size="small" style={{ width: 130 }} />
+            </span>
+          </div>
+
+          <div className="head-center">
+            <h1>记账凭证</h1>
+            <span className="period">{(period?.key || '').slice(0, 4)}年{(period?.key || '').slice(5, 7)}期</span>
+          </div>
+
+          <div className="head-right">
+            <span className="field">
+              附单据
+              <Input value={attach} onChange={setAttach} style={{ width: 56 }} size="small" />
+              张
+            </span>
+          </div>
+        </div>
+
+        <table className="vp-table">
+          <colgroup>
+            <col style={{ width: '27%' }} />
+            <col style={{ width: '27%' }} />
+            {Array.from({ length: 11 }).map((_, i) => (
+              <col key={`dc-${i}`} style={{ width: '2.09%' }} />
+            ))}
+            {Array.from({ length: 11 }).map((_, i) => (
+              <col key={`cc-${i}`} style={{ width: '2.09%' }} />
+            ))}
+          </colgroup>
+          <thead>
+            <tr>
+              <th rowSpan={2}>摘要</th>
+              <th rowSpan={2}>会计科目</th>
+              <th colSpan={11}>借方金额</th>
+              <th colSpan={11}>贷方金额</th>
+            </tr>
+            <tr>
+              {AMT_COLS.map((c, i) => (
+                <th key={`d-${i}`} className="digit-head">{c}</th>
+              ))}
+              {AMT_COLS.map((c, i) => (
+                <th key={`c-${i}`} className="digit-head">{c}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.key}>
+                <td className="text-cell">
+                  <input
+                    ref={(el) => { inputRefs.current[cellId(r.key, 'summary')] = el; }}
+                    className="cell-input"
+                    value={r.summary}
+                    onFocus={() => setActive(cellId(r.key, 'summary'))}
+                    onChange={(e) => updateRow(r.key, { summary: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === 'Tab') {
+                        e.preventDefault();
+                        move(r.key, 'summary', e.shiftKey ? -1 : 1);
+                      }
+                    }}
+                  />
+                </td>
+                <td className="text-cell">
+                  <Select
+                    showSearch
+                    allowClear
+                    value={r.accountCode || undefined}
+                    onChange={(v) => {
+                      const acc = (accounts || []).find((a) => a.code === v);
+                      updateRow(r.key, { accountCode: v || '', accountName: acc?.name || '' });
+                    }}
+                    options={accountOptions}
+                    filterOption={(input, option: any) => String(option.props?.label || '').includes(input)}
+                    placeholder="点击选择科目"
+                    style={{ width: '100%' }}
+                    size="small"
+                    bordered={false}
+                  />
+                </td>
+                <AmountCell
+                  text={r.debit}
+                  active={active === cellId(r.key, 'debit')}
+                  onFocus={() => setActive(cellId(r.key, 'debit'))}
+                  onChange={(v) => updateRow(r.key, { debit: v })}
+                  onKeyDown={(e) => onAmountKey(e, r.key, 'debit')}
+                  cellRef={(el) => { inputRefs.current[cellId(r.key, 'debit')] = el; }}
+                />
+                <AmountCell
+                  text={r.credit}
+                  active={active === cellId(r.key, 'credit')}
+                  onFocus={() => setActive(cellId(r.key, 'credit'))}
+                  onChange={(v) => updateRow(r.key, { credit: v })}
+                  onKeyDown={(e) => onAmountKey(e, r.key, 'credit')}
+                  cellRef={(el) => { inputRefs.current[cellId(r.key, 'credit')] = el; }}
+                />
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td className="total-label" colSpan={2}>
+                合计：{!balanced && <span className="bad">（差额 {diff.toFixed(2)}）</span>}
+              </td>
+              <td className="amt-cell total" colSpan={11}>
+                <div className="digits">
+                  {digitCells(debitTotal ? debitTotal.toFixed(2) : '').map((d, i) => (
+                    <span key={i} className={i >= 9 ? 'dec' : ''}>{d}</span>
+                  ))}
+                </div>
+              </td>
+              <td className="amt-cell total" colSpan={11}>
+                <div className="digits">
+                  {digitCells(creditTotal ? creditTotal.toFixed(2) : '').map((d, i) => (
+                    <span key={i} className={i >= 9 ? 'dec' : ''}>{d}</span>
+                  ))}
+                </div>
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+
+        <div className="vp-maker">制单人：{maker}</div>
+        <div className="vp-footer">
+          <span className="note">注：请勿手工录入结转损益凭证，否则将影响利润表取数。请通过结账-结转损益-自动生成结转损益凭证</span>
+          <span className="btns">
+            <Button type="primary" onClick={() => save(true)}>保存并新增</Button>
+            <Button onClick={() => save(false)}>保存</Button>
+          </span>
+        </div>
+      </div>
     </div>
   );
 }
 
-function formatDate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+function ymd(d: Date) {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
+
+const styles = `
+.vp-page { background: #eef1f5; min-height: 100vh; padding: 12px 16px 40px; }
+.vp-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.vp-toolbar .left { display: flex; gap: 8px; }
+.vp-toolbar .right { display: flex; gap: 8px; align-items: center; }
+.attach-icon { font-size: 16px; cursor: pointer; }
+.vp-sheet { background: #fff; border-radius: 2px; padding: 18px 26px 14px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.vp-head { display: flex; align-items: center; justify-content: space-between; position: relative; margin-bottom: 10px; }
+.head-left { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #333; }
+.head-center { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: baseline; gap: 10px; }
+.head-center h1 { font-size: 22px; font-weight: 700; letter-spacing: 6px; margin: 0; }
+.head-center .period { font-size: 12px; color: #666; }
+.head-right { font-size: 13px; color: #333; }
+.field { display: inline-flex; align-items: center; gap: 6px; }
+.vp-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.vp-table th, .vp-table td { border: 1px solid #333; height: 40px; font-size: 13px; }
+.vp-table thead th { background: #fafafa; font-weight: 600; }
+.digit-head { font-size: 12px; font-weight: 400 !important; color: #555; text-align: center; }
+.text-cell { padding: 0; }
+.cell-input { width: 100%; height: 100%; border: 0; outline: none; padding: 0 8px; font-size: 13px; background: transparent; }
+.cell-input:focus, .amt-cell.active { background: #f2f8ff; }
+.amt-cell { position: relative; padding: 0; cursor: text; }
+.amt-cell .digits { display: flex; height: 100%; }
+.amt-cell .digits span { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+.amt-cell .digits span.dec { color: #333; }
+.amt-input { position: absolute; inset: 0; color: transparent; caret-color: #165dff; background: transparent; border: 0; outline: none; width: 100%; cursor: text; text-align: right; }
+.total-label { text-align: right; padding-right: 8px; font-weight: 600; }
+.total .digits span { font-weight: 600; }
+.bad { color: #f53f3f; font-weight: 400; margin-left: 8px; }
+.vp-maker { margin-top: 6px; font-size: 12px; color: #666; }
+.vp-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 22px; }
+.vp-footer .note { color: #f53f3f; font-size: 12px; }
+.vp-footer .btns { display: flex; gap: 8px; }
+.ph { color: #bbb; }
+@media print {
+  .vp-toolbar, .vp-footer .btns { display: none; }
+  .vp-page { background: #fff; padding: 0; }
+  .vp-sheet { box-shadow: none; }
+}
+`;
