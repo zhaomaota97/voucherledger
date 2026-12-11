@@ -147,9 +147,10 @@ function KdBalanceSheet({
   const pos = (v: number) => (v > 0 ? v : 0);
   const neg = (v: number) => (v < 0 ? -v : 0);
 
+  const hasTrial = (trial || []).length > 0;
   const assetLines = ASSETS.map(([name, codes, no]) => {
-    const e = pick(assets, codes, 'ending');
-    const o = pick(assets, codes, 'opening');
+    const e = hasTrial ? trialPick(codes, 'end') : pick(assets, codes, 'ending');
+    const o = hasTrial ? trialPick(codes, 'begin') : pick(assets, codes, 'opening');
     return { name, no, ending: e, opening: o };
   });
   const reclassInto = (codes: string[], key: 'ending' | 'opening') =>
@@ -157,17 +158,20 @@ function KdBalanceSheet({
       .filter((l) => l.name.includes('应收账款') || l.name.includes('预付款项') || l.name.includes('其他应收款'))
       .reduce((sum, l) => sum + (Number(l[key === 'ending' ? 'reclassEnding' : 'reclassOpening']) || 0), 0);
 
+  // 年初的未分配利润 = 3104 期初（3103 年初通常为 0，金蝶年初数就是 -105,941.74）
+  const equityOpeningOnly3104 = hasTrial ? trialPick(['3104'], 'begin') : 0;
+
   const rightLines = [
     ...LIABS.map(([name, codes, no]) => {
-      // pick() 返回的已是「贷 − 借」正数，直接展示
-      const e = pick(liabilities, codes, 'ending');
-      const o = pick(liabilities, codes, 'opening');
+      // 优先用余额表（与期末同源），保证期初/期末口径一致
+      const e = hasTrial ? trialPick(codes, 'end') : pick(liabilities, codes, 'ending');
+      const o = hasTrial ? trialPick(codes, 'begin') : pick(liabilities, codes, 'opening');
       return { name, no, ending: e, opening: o };
     }),
     ...EQUITY.map(([name, codes, no]) => {
-      const hasTrial = (trial || []).length > 0;
       const e = hasTrial ? trialPick(codes, 'end') : pick(equity, codes, 'ending');
-      const o = hasTrial ? trialPick(codes, 'begin') : pick(equity, codes, 'opening');
+      let o = hasTrial ? trialPick(codes, 'begin') : pick(equity, codes, 'opening');
+      if (name.includes('未分配利润') && hasTrial) o = equityOpeningOnly3104;
       return { name, no, ending: e, opening: o };
     }),
   ];
