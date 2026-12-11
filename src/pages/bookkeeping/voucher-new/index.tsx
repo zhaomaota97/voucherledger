@@ -1206,7 +1206,7 @@ function ymd(d: Date) {
 }
 
 const styles = `
-.vp-page { background: #eef1f5; min-height: 100vh; padding: 12px 16px 40px; }
+.vp-page { background: #f4f4f4; min-height: 100vh; padding: 12px 16px 40px; }
 .vp-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .vp-toolbar .left { display: flex; gap: 8px; }
 .vp-toolbar .right { display: flex; gap: 8px; align-items: center; }
@@ -1220,9 +1220,9 @@ const styles = `
 .head-right { font-size: 13px; color: #333; }
 .field { display: inline-flex; align-items: center; gap: 6px; }
 .vp-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.vp-table th, .vp-table td { border: 1px solid #333; height: 40px; font-size: 13px; }
-.vp-table thead th { background: #fafafa; font-weight: 600; }
-.digit-head { font-size: 12px; font-weight: 400 !important; color: #555; text-align: center; }
+.vp-table th, .vp-table td { border: 1px solid #666; height: 40px; font-size: 12px; font-family: "Microsoft Yahei", 微软雅黑, Tahoma, Arial, Helvetica, STHeiti; }
+.vp-table thead th { background: #fff; font-weight: 600; color: #555; }
+.digit-head { font-size: 12px; font-weight: 400 !important; color: #555; text-align: center; border-color: #555 !important; }
 .text-cell { padding: 0; position: relative; }
 .cell-input { width: 100%; height: 100%; border: 0; outline: none; padding: 0 8px; font-size: 13px; background: transparent; }
 .cell-input:focus, .amt-cell.active { background: #f2f8ff; }
@@ -1230,7 +1230,7 @@ const styles = `
 .amt-cell { position: relative; padding: 0; cursor: text; }
 .amt-cell .digits { display: flex; height: 100%; }
 .amt-cell .digits { display: flex; height: 100%; }
-.amt-cell .digits span { flex: 1 1 0; min-width: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 13px; border-right: 1px solid #333; }
+.amt-cell .digits span { flex: 1 1 0; min-width: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 13px; border-right: 1px solid #666; }
 .amt-cell .digits span:last-child { border-right: 0; }
 .amt-cell .digits span.dec { color: #333; }
 .amt-input { position: absolute; inset: 0; color: transparent; caret-color: #165dff; background: transparent; border: 0; outline: none; width: 100%; cursor: text; text-align: right; box-sizing: border-box; padding-right: 4px; }
