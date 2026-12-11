@@ -286,6 +286,40 @@ def delete_attachment(
     return {"ok": True}
 
 
+@router.post("/vouchers/{vid}/entries")
+def replace_entries(
+    eid: str,
+    vid: str,
+    body: dict,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """整表替换凭证分录（用于金蝶分录回灌/修复）。"""
+    ent = resolve_enterprise(db, user, eid)
+    v = _voucher_by_ref(db, ent, vid)
+    if v is None:
+        raise HTTPException(404, "凭证不存在")
+    entries = body.get("entries") or []
+    if not entries:
+        raise HTTPException(400, "分录不能为空")
+    db.execute(delete(VoucherEntry).where(VoucherEntry.voucher_id == v.id))
+    for seq, e in enumerate(entries, 1):
+        db.add(
+            VoucherEntry(
+                voucher_id=v.id,
+                seq=seq,
+                summary=e.get("summary") or "",
+                account_code=e.get("accountCode") or "",
+                account_name=e.get("accountName") or "",
+                debit=e.get("debit") or 0,
+                credit=e.get("credit") or 0,
+            )
+        )
+    db.add(AuditLog(user_id=user.id, enterprise_id=ent.id, action="voucher.entries.replace", target=v.number))
+    db.commit()
+    return {"ok": True, "entries": len(entries)}
+
+
 @router.post("/vouchers/{vid}/save-as-template")
 def save_as_template(
     eid: str,

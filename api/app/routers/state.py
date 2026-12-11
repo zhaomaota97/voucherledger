@@ -8,7 +8,7 @@ from collections import defaultdict
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_db
@@ -175,6 +175,16 @@ def put_state(body: dict, user: User = Depends(current_user), db: Session = Depe
             db.flush()
 
             # 只重写这张凭证的分录（凭证 id 保持不变）
+            # 保护：payload 里分录为空、而库里已有分录时，保留库里的，避免误清
+            incoming_entries = v.get("entries") or []
+            if not incoming_entries:
+                has_rows = db.scalar(
+                    select(func.count()).select_from(VoucherEntry).where(VoucherEntry.voucher_id == voucher.id)
+                )
+                if has_rows:
+                    written += 1
+                    number_to_voucher[number] = voucher
+                    continue
             db.execute(delete(VoucherEntry).where(VoucherEntry.voucher_id == voucher.id))
             for seq, e in enumerate(v.get("entries") or [], 1):
                 db.add(
