@@ -137,6 +137,25 @@ export default function LedgerQueryPage() {
     ];
   }, [tab, columns]);
 
+  const exportGeneral = () => {
+    if (!rows.length) {
+      Message.info('没有可导出的数据哦！');
+      return;
+    }
+    const head = ['科目编码', '科目名称', '期间', '摘要', '借方', '贷方', '方向', '余额'];
+    const lines = [head.join(',')];
+    rows.forEach((r: any) => {
+      lines.push([r.number, r.name, periodKey, '期初余额', '', '', r.beginDcType, Math.abs(r.beginBalance || 0).toFixed(2)].join(','));
+      lines.push([r.number, r.name, periodKey, '本期合计', (r.periodDebit || 0).toFixed(2), (r.periodCredit || 0).toFixed(2), r.dcType, Math.abs(r.endBalance || 0).toFixed(2)].join(','));
+      lines.push([r.number, r.name, periodKey, '本年累计', (r.ytdDebit || 0).toFixed(2), (r.ytdCredit || 0).toFixed(2), r.dcType, Math.abs(r.endBalance || 0).toFixed(2)].join(','));
+    });
+    const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `总账-${periodKey}.csv`;
+    a.click();
+  };
+
   const acc = (accounts || []).find((a: any) => a.code === account);
   const currentIndex = leafAccounts.findIndex((a: any) => a.code === account);
 
@@ -153,7 +172,67 @@ export default function LedgerQueryPage() {
 
       {error && <Alert type="error" content={error} style={{ marginBottom: 8 }} />}
 
-      {tab === 'detail' ? (
+      {tab === 'general' ? (
+        <div className="lq-wrap">
+          <div className="lq-toolbar">
+            <div className="left">
+              <Select size="small" value={periodKey} onChange={(v) => setPeriodKey(String(v))} options={monthOptions} style={{ width: 130 }} />
+              <Button size="small" onClick={load} loading={loading}>刷新</Button>
+            </div>
+            <div className="right">
+              <Button type="primary" size="small" onClick={() => window.print()}>打印</Button>
+              <Button size="small" onClick={exportGeneral}>导出</Button>
+            </div>
+          </div>
+          <table className="lq-table lq-general">
+            <thead>
+              <tr>
+                <th style={{ width: 105 }}>科目编码</th>
+                <th style={{ width: 355 }}>科目名称</th>
+                <th style={{ width: 105 }}>期间</th>
+                <th style={{ width: 155 }}>摘要</th>
+                <th style={{ width: 105 }}>借方</th>
+                <th style={{ width: 105 }}>贷方</th>
+                <th style={{ width: 65 }}>方向</th>
+                <th style={{ width: 105 }}>余额</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r: any) => (
+                <React.Fragment key={r.number}>
+                  <tr>
+                    <td rowSpan={3}>{r.number}</td>
+                    <td rowSpan={3}>{r.name}</td>
+                    <td rowSpan={3} className="center">{periodKey}</td>
+                    <td>期初余额</td>
+                    <td className="num" />
+                    <td className="num" />
+                    <td className="center">{r.beginDcType}</td>
+                    <td className="num">{money(Math.abs(r.beginBalance || 0))}</td>
+                  </tr>
+                  <tr>
+                    <td>本期合计</td>
+                    <td className="num">{r.periodDebit ? money(r.periodDebit) : ''}</td>
+                    <td className="num">{r.periodCredit ? money(r.periodCredit) : ''}</td>
+                    <td className="center">{r.dcType}</td>
+                    <td className="num">{money(Math.abs(r.endBalance || 0))}</td>
+                  </tr>
+                  <tr>
+                    <td>本年累计</td>
+                    <td className="num">{r.ytdDebit ? money(r.ytdDebit) : ''}</td>
+                    <td className="num">{r.ytdCredit ? money(r.ytdCredit) : ''}</td>
+                    <td className="center">{r.dcType}</td>
+                    <td className="num">{money(Math.abs(r.endBalance || 0))}</td>
+                  </tr>
+                </React.Fragment>
+              ))}
+            </tbody>
+          </table>
+          <div className="lq-footer">
+            <span>共 {rows.length} 个科目 · {rows.length * 3} 行</span>
+          </div>
+        </div>
+      ) : tab === 'detail' ? (
         <div className="lq-wrap">
           <div className="lq-toolbar">
             <div className="left">
@@ -356,6 +435,8 @@ const styles = `
 .lq-table td.center { text-align: center; }
 .lq-table .col-title { text-align: left; font-weight: 600; }
 .lq-table tr.lq-total td { background: #fafafa; font-weight: 600; }
+.lq-general tbody td { height: 30px; }
+.lq-general tbody tr:nth-child(3n+2) td { border-top-color: #f2f3f5; }
 .lq-footer { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; color: #86909c; font-size: 12px; border-top: 1px solid #e5e6eb; }
 .lq-footer .pager { display: inline-flex; align-items: center; gap: 6px; }
 .lq-side { width: 260px; border-left: 1px solid #e5e6eb; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: #fff; }
