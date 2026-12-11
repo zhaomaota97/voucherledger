@@ -141,36 +141,41 @@ def put_state(body: dict, user: User = Depends(current_user), db: Session = Depe
         if ent is None or ent.id not in ids:
             continue
 
-        # 先删分录再删凭证：SQLite 默认不启用外键级联，否则会留下孤儿分录
-        old_ids = db.scalars(select(Voucher.id).where(Voucher.enterprise_id == ent.id)).all()
-        if old_ids:
-            db.execute(delete(VoucherEntry).where(VoucherEntry.voucher_id.in_(old_ids)))
-        db.execute(delete(Invoice).where(Invoice.enterprise_id == ent.id))
-        db.execute(delete(Voucher).where(Voucher.enterprise_id == ent.id))
+        # 按「凭证字号」做 upsert：不再删光重建，否则凭证 id 每次都变，
+        # attachments.voucher_id 会被外键 ON DELETE SET NULL 清空。
+        existing = {
+            v.number: v
+            for v in db.scalars(select(Voucher).where(Voucher.enterprise_id == ent.id)).all()
+        }
 
         number_to_voucher: dict[str, Voucher] = {}
         invoice_to_number: dict[str, str] = {}
+        incoming: set[str] = set()
         for v in data.get("vouchers") or []:
             for inv_id in v.get("invoiceIds") or []:
                 invoice_to_number[inv_id] = v.get("number") or ""
+
         for v in data.get("vouchers") or []:
             number = v.get("number") or v.get("id") or ""
             if not number:
                 continue
+            incoming.add(number)
             date = v.get("date") or ""
-            voucher = Voucher(
-                enterprise_id=ent.id,
-                number=number,
-                date=date,
-                period=date[:7],
-                summary=v.get("summary") or "",
-                status=v.get("status") or "posted",
-                source=v.get("source") or "manual",
-                template_name=v.get("templateName") or "",
-                attach_count=len(v.get("attachments") or []),
-            )
-            db.add(voucher)
+            voucher = existing.get(number)
+            if voucher is None:
+                voucher = Voucher(enterprise_id=ent.id, number=number)
+                db.add(voucher)
+            voucher.date = date
+            voucher.period = date[:7]
+            voucher.summary = v.get("summary") or ""
+            voucher.status = v.get("status") or "posted"
+            voucher.source = v.get("source") or "manual"
+            voucher.template_name = v.get("templateName") or ""
+            voucher.attach_count = len(v.get("attachments") or [])
             db.flush()
+
+            # 只重写这张凭证的分录（凭证 id 保持不变）
+            db.execute(delete(VoucherEntry).where(VoucherEntry.voucher_id == voucher.id))
             for seq, e in enumerate(v.get("entries") or [], 1):
                 db.add(
                     VoucherEntry(
@@ -185,6 +190,14 @@ def put_state(body: dict, user: User = Depends(current_user), db: Session = Depe
                 )
             written += 1
             number_to_voucher[number] = voucher
+
+        # 只删除本次数据里已经没有的凭证
+        gone = [v for num, v in existing.items() if num not in incoming]
+        if gone:
+            gone_ids = [v.id for v in gone]
+            db.execute(delete(VoucherEntry).where(VoucherEntry.voucher_id.in_(gone_ids)))
+            db.execute(delete(Invoice).where(Invoice.enterprise_id == ent.id))
+            db.execute(delete(Voucher).where(Voucher.id.in_(gone_ids)))
 
         # 发票：按「凭证的 invoiceIds」回填 voucher_id，凭证册据此成组
         for inv in data.get("invoices") or []:
