@@ -361,6 +361,11 @@ def list_attachments(eid: str, user: User = Depends(current_user), db: Session =
     rows = db.scalars(
         select(Attachment).where(Attachment.enterprise_id == ent.id).order_by(Attachment.id.desc())
     ).all()
+    # 前端凭证用「凭证字号」定位（账套里 id 是数字，字号是 记-YYYYMM-NNN）
+    numbers = {
+        v.id: v.number
+        for v in db.scalars(select(Voucher).where(Voucher.enterprise_id == ent.id)).all()
+    }
     return {
         "ok": True,
         "items": [
@@ -370,6 +375,7 @@ def list_attachments(eid: str, user: User = Depends(current_user), db: Session =
                 "content_type": a.content_type,
                 "size_bytes": a.size_bytes,
                 "voucher_id": a.voucher_id,
+                "voucher_number": numbers.get(a.voucher_id, "") if a.voucher_id else "",
                 "created_at": a.created_at.isoformat() if a.created_at else None,
                 "url": f"/api/enterprises/{eid}/attachments/{a.id}/file",
             }

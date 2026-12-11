@@ -30,7 +30,7 @@ export default function AttachViewer({
   onChanged,
 }: {
   visible: boolean;
-  voucherId: number | null;
+  voucherId?: number | string | null;
   voucherNumber?: string;
   onClose: () => void;
   onChanged?: () => void;
@@ -50,9 +50,13 @@ export default function AttachViewer({
     try {
       const res: any = await enterpriseApi.attachments();
       const items = (res?.items || []) as any[];
-      const mine = items.filter((x) => Number(x.voucher_id) === Number(voucherId));
+      // 账套里凭证 id 是数字，但前端凭证 id 就是「凭证字号」，所以两边都匹配
+      const same = (x: any) =>
+        (voucherNumber && x.voucher_number === voucherNumber) ||
+        (voucherId != null && String(x.voucher_id) === String(voucherId));
+      const mine = items.filter(same);
       setLinked(mine);
-      setAll(items.filter((x) => Number(x.voucher_id) !== Number(voucherId)));
+      setAll(items.filter((x) => !same(x)));
       if (mine.length && !mine.some((x) => Number(x.id) === Number(activeId))) {
         setActiveId(Number(mine[0].id));
       }
@@ -68,7 +72,7 @@ export default function AttachViewer({
       load();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, voucherId]);
+  }, [visible, voucherId, voucherNumber]);
 
   const active = useMemo(() => linked.find((x) => Number(x.id) === Number(activeId)), [linked, activeId]);
 
@@ -97,7 +101,7 @@ export default function AttachViewer({
     }
     try {
       setBusy(true);
-      await enterpriseApi.uploadAttachmentsBatch(files, voucherId);
+      await enterpriseApi.uploadAttachmentsBatch(files, Number(voucherId) || undefined);
       Message.success('已上传');
       await load();
       onChanged?.();
@@ -130,7 +134,7 @@ export default function AttachViewer({
 
   const linkExisting = async (id: number) => {
     try {
-      await enterpriseApi.linkAttachment(id, Number(voucherId));
+      await enterpriseApi.linkAttachment(id, Number(voucherId) || null);
       Message.success('已关联到本凭证');
       await load();
       onChanged?.();
