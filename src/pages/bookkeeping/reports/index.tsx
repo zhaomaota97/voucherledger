@@ -73,94 +73,94 @@ interface DetailLine {
 
 
 /** 金蝶「资产负债表」：资产 | 行次 | 期末数 | 年初数 ‖ 负债和所有者权益 | 行次 | 期末数 | 年初数 */
-function KdBalanceSheet({ periodKey }: { periodKey: string }) {
-  const [left, setLeft] = useState<any[]>([]);
-  const [right, setRight] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
+function KdBalanceSheet({
+  periodKey,
+  assets,
+  liabilities,
+  equity,
+  assetTotal,
+  liabilityEquityTotal,
+}: {
+  periodKey: string;
+  assets: any[];
+  liabilities: any[];
+  equity: any[];
+  assetTotal: number;
+  liabilityEquityTotal: number;
+}) {
+  const pick = (rows: any[], prefixes: string[], key: 'ending' | 'opening') =>
+    rows
+      .filter((r) => prefixes.some((p) => String(r.code || '').startsWith(p)))
+      .reduce((sum, r) => sum + (Number(r[key]) || 0), 0);
 
-  useEffect(() => {
-    let alive = true;
-    setLoading(true);
-    const api: any = enterpriseApi as any;
-    Promise.all([api.reportTrial(periodKey, 1), api.reportTrial('202601', 1)])
-      .then(([cur, jan]: any[]) => {
-        if (!alive) return;
-        const curRows = cur.rows || [];
-        const janRows = jan.rows || [];
-        const sum = (rows: any[], prefixes: string[], mode: 'end' | 'begin') => {
-          let debit = 0;
-          let credit = 0;
-          rows.forEach((r: any) => {
-            const code = String(r.number || '');
-            if (!prefixes.some((p) => code.startsWith(p))) return;
-            if (mode === 'end') {
-              debit += Number(r.endDebit ?? 0) || 0;
-              credit += Number(r.endCredit ?? 0) || 0;
-            } else {
-              debit += Number(r.beginDebit ?? 0) || 0;
-              credit += Number(r.beginCredit ?? 0) || 0;
-            }
-          });
-          return debit - credit;
-        };
+  const ASSETS: [string, string[], number][] = [
+    ['货币资金', ['1001', '1002', '1012'], 1],
+    ['短期投资', ['1101'], 2],
+    ['应收票据', ['1121'], 3],
+    ['应收账款', ['1122'], 4],
+    ['预付款项', ['1123'], 5],
+    ['其他应收款', ['1221'], 8],
+    ['存货', ['1405'], 9],
+    ['固定资产原价', ['1601'], 18],
+    ['减：累计折旧', ['1602'], 19],
+  ];
+  const LIABS: [string, string[], number][] = [
+    ['短期借款', ['2001'], 31],
+    ['应付票据', ['2201'], 32],
+    ['应付账款', ['2202'], 33],
+    ['预收款项', ['2203'], 34],
+    ['应付职工薪酬', ['2211'], 35],
+    ['应交税费', ['2221'], 36],
+    ['其他应付款', ['2241'], 39],
+  ];
+  const EQUITY: [string, string[], number][] = [
+    ['实收资本', ['4001'], 48],
+    ['盈余公积', ['4101'], 50],
+    ['未分配利润', ['4104'], 51],
+  ];
 
-        const ASSETS: [string, string[], number][] = [
-          ['货币资金', ['1001', '1002', '1012'], 1],
-          ['短期投资', ['1101'], 2],
-          ['应收票据', ['1121'], 3],
-          ['应收账款', ['1122'], 4],
-          ['预付款项', ['1123'], 5],
-          ['其他应收款', ['1221'], 8],
-          ['存货', ['1405'], 9],
-          ['固定资产原价', ['1601'], 18],
-          ['减：累计折旧', ['1602'], 19],
-        ];
-        const LIABS: [string, string[], number][] = [
-          ['短期借款', ['2001'], 31],
-          ['应付票据', ['2201'], 32],
-          ['应付账款', ['2202'], 33],
-          ['预收款项', ['2203'], 34],
-          ['应付职工薪酬', ['2211'], 35],
-          ['应交税费', ['2221'], 36],
-          ['其他应付款', ['2241'], 39],
-          ['实收资本', ['4001'], 48],
-          ['盈余公积', ['4101'], 50],
-          ['未分配利润', ['4104'], 51],
-        ];
+  const assetLines = ASSETS.map(([name, codes, no]) => ({
+    name,
+    no,
+    ending: pick(assets, codes, 'ending'),
+    opening: pick(assets, codes, 'opening'),
+  }));
+  const rightLines = [
+    ...LIABS.map(([name, codes, no]) => ({
+      name,
+      no,
+      ending: pick(liabilities, codes, 'ending'),
+      opening: pick(liabilities, codes, 'opening'),
+    })),
+    ...EQUITY.map(([name, codes, no]) => ({
+      name,
+      no,
+      ending: pick(equity, codes, 'ending'),
+      opening: pick(equity, codes, 'opening'),
+    })),
+  ];
 
-        const build = (lines: [string, string[], number][], totalName: string, totalNo: number) => {
-          const rows = lines.map(([name, codes, no]) => ({
-            name,
-            no,
-            ending: sum(curRows, codes, 'end'),
-            opening: sum(janRows, codes, 'begin'),
-          }));
-          rows.push({
-            name: totalName,
-            no: totalNo,
-            ending: rows.reduce((a, r) => a + Number(r.ending || 0), 0),
-            opening: rows.reduce((a, r) => a + Number(r.opening || 0), 0),
-          });
-          return rows;
-        };
+  const assetOpening = assets.reduce((sum, r) => sum + (Number(r.opening) || 0), 0);
+  const rightOpening = [...liabilities, ...equity].reduce((sum, r) => sum + (Number(r.opening) || 0), 0);
 
-        setLeft(build(ASSETS, '资产总计', 30));
-        setRight(build(LIABS, '负债和所有者权益总计', 53));
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [periodKey]);
+  const left = [...assetLines, { name: '资产总计', no: 30, ending: assetTotal, opening: assetOpening }];
+  const right = [...rightLines, { name: '负债和所有者权益总计', no: 53, ending: liabilityEquityTotal, opening: rightOpening }];
 
-  const show = (v: number) => (v ? Math.abs(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '');
+  const show = (v: number) =>
+    v ? Math.abs(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+  const bold = (r: any) => r && /总计|合计/.test(r.name);
 
   return (
     <div style={{ background: '#fff', border: '1px solid #e5e6eb' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', borderBottom: '1px solid #e5e6eb' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          padding: '8px 10px',
+          borderBottom: '1px solid #e5e6eb',
+        }}
+      >
         <Space>
           <Button size="small" onClick={() => window.print()}>
             打印
@@ -172,7 +172,7 @@ function KdBalanceSheet({ periodKey }: { periodKey: string }) {
             导出
           </Button>
         </Space>
-        <span style={{ color: '#86909c', fontSize: 12 }}>{loading ? '加载中…' : `期间 ${periodKey}`}</span>
+        <span style={{ color: '#86909c', fontSize: 12 }}>期间 {periodKey}</span>
       </div>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
         <thead>
@@ -191,7 +191,6 @@ function KdBalanceSheet({ periodKey }: { periodKey: string }) {
           {Array.from({ length: Math.max(left.length, right.length) }).map((_, i) => {
             const a = left[i];
             const b = right[i];
-            const bold = (r: any) => r && /总计|合计/.test(r.name);
             return (
               <tr key={i} style={{ borderTop: '1px solid #f2f3f5' }}>
                 <td style={{ padding: '6px 8px', fontWeight: bold(a) ? 600 : 400 }}>{a?.name || ''}</td>
@@ -678,7 +677,14 @@ export default function ReportsPage() {
       {articulationCard}
       <Tabs activeTab={tab} onChange={setTab}>
       <Tabs.TabPane key="balance" title="资产负债表">
-        <KdBalanceSheet periodKey={String(period?.key || '2026-11').replace('-', '')} />
+        <KdBalanceSheet
+          periodKey={String(period?.key || '2026-11').replace('-', '')}
+          assets={assets as any}
+          liabilities={liabilities as any}
+          equity={equity as any}
+          assetTotal={assetTotal}
+          liabilityEquityTotal={liabilityEquityTotal}
+        />
       </Tabs.TabPane>
 
       <Tabs.TabPane key="income" title="利润表">
