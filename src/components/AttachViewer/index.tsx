@@ -197,7 +197,7 @@ export default function AttachViewer({
           关闭
         </Button>
         <span style={{ marginLeft: 'auto', color: '#86909c', fontSize: 12 }}>
-          共 {linked.length} 个附件
+          共 {linked.length} 个附件 · 全部 {all.length + linked.length} 个 · 凭证 {voucherNumber || '未识别'}
         </span>
       </div>
 
