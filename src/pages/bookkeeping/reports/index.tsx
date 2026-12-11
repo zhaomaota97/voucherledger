@@ -82,6 +82,7 @@ function KdBalanceSheet({
   liabilityEquityTotal,
   assetOpeningTotal,
   liabilityEquityOpeningTotal,
+  trial = [],
 }: {
   periodKey: string;
   assets: any[];
@@ -91,6 +92,7 @@ function KdBalanceSheet({
   liabilityEquityTotal: number;
   assetOpeningTotal?: number;
   liabilityEquityOpeningTotal?: number;
+  trial?: any[];
 }) {
   const pick = (rows: any[], prefixes: string[], key: 'ending' | 'opening') =>
     rows
@@ -117,11 +119,27 @@ function KdBalanceSheet({
     ['应交税费', ['2221'], 36],
     ['其他应付款', ['2241'], 39],
   ];
+  const trialPick = (prefixes: string[], key: 'end' | 'begin') => {
+    let credit = 0;
+    let debit = 0;
+    (trial || []).forEach((r: any) => {
+      const code = String(r.code || r.number || '');
+      if (!prefixes.some((p) => code.startsWith(p))) return;
+      if (key === 'end') {
+        credit += Number(r.endingCredit ?? 0) || 0;
+        debit += Number(r.endingDebit ?? 0) || 0;
+      } else {
+        credit += Number(r.openingCredit ?? r.beginCredit ?? 0) || 0;
+        debit += Number(r.openingDebit ?? r.beginDebit ?? 0) || 0;
+      }
+    });
+    return credit - debit;
+  };
+
   const EQUITY: [string, string[], number][] = [
     ['实收资本', ['3001'], 48],
     ['盈余公积', ['3101'], 50],
-    ['未分配利润', ['3104'], 51],
-    ['本年利润', ['3103'], 52],
+    ['未分配利润', ['3103', '3104'], 51],
   ];
 
   // 按「自然方向」取数：资产取借方余额，负债/权益取贷方余额，
@@ -164,7 +182,7 @@ function KdBalanceSheet({
   const right = [...rightLines, { name: '负债和所有者权益总计', no: 53, ending: rightEnding, opening: rightOpening }];
 
   const show = (v: number) =>
-    v ? Math.abs(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+    v ? Number(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
   const bold = (r: any) => r && /总计|合计/.test(r.name);
 
   return (
@@ -703,6 +721,7 @@ export default function ReportsPage() {
           liabilityEquityTotal={liabilityEquityTotal}
           assetOpeningTotal={assetOpeningTotal}
           liabilityEquityOpeningTotal={liabilityEquityOpeningTotal}
+          trial={trialBalance as any}
         />
       </Tabs.TabPane>
 
