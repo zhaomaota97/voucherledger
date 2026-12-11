@@ -50,6 +50,13 @@ export interface Invoice {
 export interface VoucherEntry {
   /** 手工指定的现金流量项目（优先于按科目推断） */
   cashflowItem?: string;
+  /** 数量金额核算 */
+  qty?: number;
+  price?: number;
+  /** 外币核算 */
+  currency?: string;
+  amountFx?: number;
+  rate?: number;
   id: string;
   summary: string;
   accountCode: string;

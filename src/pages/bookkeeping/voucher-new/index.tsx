@@ -18,6 +18,11 @@ interface Row {
   debit: string;
   credit: string;
   cashflowItem?: string;
+  qty: string;
+  price: string;
+  currency: string;
+  amountFx: string;
+  rate: string;
 }
 
 const emptyRow = (): Row => ({
@@ -28,6 +33,11 @@ const emptyRow = (): Row => ({
   debit: '',
   credit: '',
   cashflowItem: undefined,
+  qty: '',
+  price: '',
+  currency: '',
+  amountFx: '',
+  rate: '',
 });
 
 const num = (s: string) => {
@@ -36,6 +46,49 @@ const num = (s: string) => {
 };
 
 /** 金额 → 11 个数字位（亿千百十万千百十元角分），按分取整 */
+const CN_NUM = ['零', '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'];
+const CN_UNIT = ['', '拾', '佰', '仟'];
+const CN_BIG = ['', '万', '亿', '兆'];
+
+/** 金额转中文大写（打印凭证用） */
+export function amountToChinese(n: number): string {
+  if (!n) return '零元整';
+  const neg = n < 0;
+  let cents = Math.round(Math.abs(n) * 100);
+  const jiao = Math.floor((cents % 100) / 10);
+  const fen = cents % 10;
+  let yuan = Math.floor(cents / 100);
+
+  let intStr = '';
+  let group = 0;
+  while (yuan > 0) {
+    const part = yuan % 10000;
+    let s = '';
+    let p = part;
+    let bit = 0;
+    let zero = false;
+    while (p > 0) {
+      const digit = p % 10;
+      if (digit === 0) {
+        zero = true;
+      } else {
+        s = CN_NUM[digit] + CN_UNIT[bit] + (zero ? '零' : '') + s;
+        zero = false;
+      }
+      p = Math.floor(p / 10);
+      bit += 1;
+    }
+    intStr = s + CN_BIG[group] + intStr;
+    yuan = Math.floor(yuan / 10000);
+    group += 1;
+  }
+  if (!intStr) intStr = '零';
+  let out = `${neg ? '负' : ''}${intStr}元`;
+  if (jiao === 0 && fen === 0) return `${out}整`;
+  if (jiao) out += `${CN_NUM[jiao]}角`;
+  if (fen) out += `${CN_NUM[fen]}分`;
+  return out;
+}
 const digitCells = (text: string) => {
   const v = parseFloat(String(text || '').replace(/,/g, ''));
   if (!Number.isFinite(v) || v === 0) return Array.from({ length: 11 }).map(() => '');
@@ -110,6 +163,8 @@ export default function VoucherNewPage() {
   const [cfItems, setCfItems] = useState<{ name: string; group: string }[]>([]);
   const [summaryOpen, setSummaryOpen] = useState<string | null>(null);
   const [summaryBank, setSummaryBank] = useState<string[]>([]);
+  const [extras, setExtras] = useState<'none' | 'qty' | 'fx'>('none');
+  const [printCfg, setPrintCfg] = useState<any>({ paper: 'A4', perPage: 2, showChinese: true, font: '宋体', margin: 10 });
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const maker = getUser()?.display_name || getUser()?.account || '-';
@@ -176,6 +231,11 @@ export default function VoucherNewPage() {
       debit: e.debit ? String(e.debit) : '',
       credit: e.credit ? String(e.credit) : '',
       cashflowItem: e.cashflowItem,
+      qty: e.qty ? String(e.qty) : '',
+      price: e.price ? String(e.price) : '',
+      currency: e.currency || '',
+      amountFx: e.amountFx ? String(e.amountFx) : '',
+      rate: e.rate ? String(e.rate) : '',
     }));
     setRows(entries.length ? [...entries, ...Array.from({ length: Math.max(0, ROWS_MIN - entries.length) }, emptyRow)] : Array.from({ length: ROWS_MIN }, emptyRow));
     setCurrentId(String(v.id));
@@ -241,6 +301,15 @@ export default function VoucherNewPage() {
   }, []);
 
   useEffect(() => { loadSummaries(); }, []);
+
+  useEffect(() => {
+    (enterpriseApi as any)
+      .printTemplates()
+      .then((res: any) => res?.config && setPrintCfg(res.config))
+      .catch(() => undefined);
+  }, []);
+
+  const paperSize = printCfg.paper === '241x140' ? '241mm 140mm' : printCfg.paper === '210x297' ? '210mm 297mm' : 'A4 portrait';
 
   const loadSummaries = () => {
     enterpriseApi
@@ -374,6 +443,11 @@ export default function VoucherNewPage() {
       credit: num(r.credit),
       summary: r.summary || filled[0].summary || '',
       cashflowItem: r.cashflowItem,
+      qty: num(r.qty) || undefined,
+      price: num(r.price) || undefined,
+      currency: r.currency || undefined,
+      amountFx: num(r.amountFx) || undefined,
+      rate: num(r.rate) || undefined,
     }));
     try {
       const voucher = createCustomVoucher(
@@ -401,6 +475,11 @@ export default function VoucherNewPage() {
           debit: num(r.debit),
           credit: num(r.credit),
           cashflowItem: r.cashflowItem,
+          qty: num(r.qty) || undefined,
+          price: num(r.price) || undefined,
+          currency: r.currency || undefined,
+          amountFx: num(r.amountFx) || undefined,
+          rate: num(r.rate) || undefined,
         }));
         updateData((current: any) => ({
           ...current,
@@ -452,6 +531,7 @@ export default function VoucherNewPage() {
   return (
     <div className="vp-page">
       <style>{styles}</style>
+      <style>{`@media print { @page { size: ${paperSize}; margin: ${printCfg.margin || 10}mm; } .vp-sheet { font-family: ${printCfg.font || '宋体'}; } }`}</style>
 
       <div className="vp-toolbar">
         <div className="left">
@@ -466,6 +546,8 @@ export default function VoucherNewPage() {
               <Menu onClickMenuItem={(key) => {
                 if (key === 'save-tpl') {
                   if (!tpls.length) Message.info('还没有可用的凭证模板');
+                } else if (key === 'print-cfg') {
+                  window.open('/bookkeeping/print-templates', '_blank');
                 } else if (key === 'print') {
                   window.print();
                 }
@@ -473,6 +555,7 @@ export default function VoucherNewPage() {
                 <Menu.Item key="tpl">从模板生成凭证</Menu.Item>
                 <Menu.Item key="save-tpl">保存为凭证模板</Menu.Item>
                 <Menu.Item key="print">打印</Menu.Item>
+                <Menu.Item key="print-cfg">打印设置</Menu.Item>
               </Menu>
             }
           >
@@ -482,6 +565,12 @@ export default function VoucherNewPage() {
           </Dropdown>
         </div>
         <div className="right">
+          <Button size="small" type={extras === 'qty' ? 'primary' : 'secondary'} onClick={() => setExtras(extras === 'qty' ? 'none' : 'qty')}>
+            数量
+          </Button>
+          <Button size="small" type={extras === 'fx' ? 'primary' : 'secondary'} onClick={() => setExtras(extras === 'fx' ? 'none' : 'fx')}>
+            外币
+          </Button>
           <span className="attach-icon" title="附件" onClick={openAttachments}>📎</span>
           <Button size="small" onClick={() => step(-1)} title="上一张">◀</Button>
           <Button size="small" onClick={() => step(1)} title="下一张">▶</Button>
@@ -535,19 +624,45 @@ export default function VoucherNewPage() {
 
         <table className="vp-table">
           <colgroup>
-            <col style={{ width: '27%' }} />
-            <col style={{ width: '27%' }} />
+            <col style={{ width: extras === 'none' ? '27%' : '20%' }} />
+            <col style={{ width: extras === 'none' ? '27%' : '20%' }} />
+            {extras === 'qty' && (
+              <>
+                <col style={{ width: '5%' }} />
+                <col style={{ width: '6%' }} />
+              </>
+            )}
+            {extras === 'fx' && (
+              <>
+                <col style={{ width: '5%' }} />
+                <col style={{ width: '6%' }} />
+                <col style={{ width: '5%' }} />
+              </>
+            )}
             {Array.from({ length: 11 }).map((_, i) => (
-              <col key={`dc-${i}`} style={{ width: '2.09%' }} />
+              <col key={`dc-${i}`} style={{ width: extras === 'none' ? '2.09%' : '1.68%' }} />
             ))}
             {Array.from({ length: 11 }).map((_, i) => (
-              <col key={`cc-${i}`} style={{ width: '2.09%' }} />
+              <col key={`cc-${i}`} style={{ width: extras === 'none' ? '2.09%' : '1.68%' }} />
             ))}
           </colgroup>
           <thead>
             <tr>
               <th rowSpan={2}>摘要</th>
               <th rowSpan={2}>会计科目</th>
+              {extras === 'qty' && (
+                <>
+                  <th rowSpan={2}>数量</th>
+                  <th rowSpan={2}>单价</th>
+                </>
+              )}
+              {extras === 'fx' && (
+                <>
+                  <th rowSpan={2}>币别</th>
+                  <th rowSpan={2}>原币金额</th>
+                  <th rowSpan={2}>汇率</th>
+                </>
+              )}
               <th colSpan={11}>借方金额</th>
               <th colSpan={11}>贷方金额</th>
             </tr>
@@ -635,7 +750,7 @@ export default function VoucherNewPage() {
           </tbody>
           <tfoot>
             <tr>
-              <td className="total-label" colSpan={2}>
+              <td className="total-label" colSpan={extras === "none" ? 2 : extras === "qty" ? 4 : 5}>
                 合计：{!balanced && <span className="bad">（差额 {diff.toFixed(2)}）</span>}
               </td>
               <td className="amt-cell total" colSpan={11}>
@@ -656,7 +771,12 @@ export default function VoucherNewPage() {
           </tfoot>
         </table>
 
-        <div className="vp-maker">制单人：{maker}</div>
+        <div className="vp-maker">
+          制单人：{maker}
+          {printCfg.showChinese !== false && debitTotal > 0 && (
+            <span className="cn-amount">　金额大写：{amountToChinese(debitTotal)}</span>
+          )}
+        </div>
         <div className="vp-footer">
           <span className="note">注：请勿手工录入结转损益凭证，否则将影响利润表取数。请通过结账-结转损益-自动生成结转损益凭证</span>
           <span className="btns">
@@ -809,6 +929,7 @@ const styles = `
 .text-cell { padding: 0; }
 .cell-input { width: 100%; height: 100%; border: 0; outline: none; padding: 0 8px; font-size: 13px; background: transparent; }
 .cell-input:focus, .amt-cell.active { background: #f2f8ff; }
+.cell-input.num { text-align: right; }
 .amt-cell { position: relative; padding: 0; cursor: text; }
 .amt-cell .digits { display: flex; height: 100%; }
 .amt-cell .digits span { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 13px; }
@@ -818,6 +939,7 @@ const styles = `
 .total .digits span { font-weight: 600; }
 .bad { color: #f53f3f; font-weight: 400; margin-left: 8px; }
 .vp-maker { margin-top: 6px; font-size: 12px; color: #666; }
+.cn-amount { margin-left: 16px; }
 .vp-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 22px; }
 .vp-footer .note { color: #f53f3f; font-size: 12px; }
 .vp-footer .btns { display: flex; gap: 8px; }

@@ -41,38 +41,61 @@ export const enterpriseRoutes: IRoute[] = [
     name: '代账工作台',
     key: 'bookkeeping',
     children: [
-      { name: '财务台账', key: 'bookkeeping/ledger' },
-      { name: '录凭证', key: 'bookkeeping/voucher-new' },
-      { name: '查凭证', key: 'bookkeeping/vouchers' },
-      { name: '凭证册', key: 'bookkeeping/book' },
-      { name: '发票与归组', key: 'bookkeeping/invoices' },
-      { name: '银行对账', key: 'bookkeeping/bank' },
-      { name: '期初余额', key: 'bookkeeping/opening' },
-      { name: '科目表', key: 'bookkeeping/accounts' },
-      { name: '凭证汇总表', key: 'bookkeeping/summary' },
-      { name: '多栏账', key: 'bookkeeping/multicolumn' },
-      { name: '数量金额账', key: 'bookkeeping/qty-amount' },
-      { name: '核算项目账', key: 'bookkeeping/aux-project' },
-      { name: '纳税一览表', key: 'bookkeeping/tax' },
-      { name: '简易现金流量表', key: 'bookkeeping/cashflow-simple' },
-      { name: '标准现金流量表', key: 'bookkeeping/cashflow-standard' },
-      { name: '结转结账', key: 'bookkeeping/closing' },
-      { name: '结账', key: 'bookkeeping/period-close' },
-      { name: '检测报告', key: 'bookkeeping/inspection' },
-      { name: '账簿查询', key: 'bookkeeping/ledger-query' },
-      { name: '账簿报表', key: 'bookkeeping/reports' },
+      {
+        name: '凭证',
+        key: 'voucher-group',
+        children: [
+          { name: '录凭证', key: 'bookkeeping/voucher-new' },
+          { name: '查凭证', key: 'bookkeeping/vouchers' },
+          { name: '凭证册', key: 'bookkeeping/book' },
+          { name: '发票与归组', key: 'bookkeeping/invoices' },
+        ],
+      },
+      {
+        name: '账簿',
+        key: 'book-group',
+        children: [
+          { name: '财务台账', key: 'bookkeeping/ledger' },
+          { name: '账簿查询', key: 'bookkeeping/ledger-query' },
+          { name: '凭证汇总表', key: 'bookkeeping/summary' },
+          { name: '数量金额账', key: 'bookkeeping/qty-amount' },
+          { name: '核算项目账', key: 'bookkeeping/aux-project' },
+          { name: '银行对账', key: 'bookkeeping/bank' },
+          { name: '期初余额', key: 'bookkeeping/opening' },
+        ],
+      },
+      {
+        name: '报表',
+        key: 'report-group',
+        children: [
+          { name: '账簿报表', key: 'bookkeeping/reports' },
+          { name: '简易现金流量表', key: 'bookkeeping/cashflow-simple' },
+          { name: '标准现金流量表', key: 'bookkeeping/cashflow-standard' },
+          { name: '纳税一览表', key: 'bookkeeping/tax' },
+        ],
+      },
+      {
+        name: '结账',
+        key: 'close-group',
+        children: [
+          { name: '期末结转', key: 'bookkeeping/closing' },
+          { name: '结账', key: 'bookkeeping/period-close' },
+          { name: '检测报告', key: 'bookkeeping/inspection' },
+        ],
+      },
       {
         name: '基础设置',
         key: 'settings',
         children: [
+          { name: '科目表', key: 'bookkeeping/accounts' },
           { name: '凭证模板', key: 'bookkeeping/templates' },
           { name: '票据凭证模板', key: 'bookkeeping/ticket-templates' },
           { name: '现金流量项目', key: 'bookkeeping/cashflow' },
-          { name: '凭证回收站', key: 'bookkeeping/recycle' },
-          { name: '附件管理', key: 'bookkeeping/attachments' },
           { name: '凭证字', key: 'bookkeeping/voucher-words' },
           { name: '币别', key: 'bookkeeping/currency' },
           { name: '套打模版', key: 'bookkeeping/print-templates' },
+          { name: '附件管理', key: 'bookkeeping/attachments' },
+          { name: '凭证回收站', key: 'bookkeeping/recycle' },
           { name: '系统参数', key: 'bookkeeping/system-params' },
           { name: '备份与恢复', key: 'bookkeeping/backup' },
         ],
@@ -82,6 +105,7 @@ export const enterpriseRoutes: IRoute[] = [
     ],
   },
 ];
+
 
 /** 工作台（机构级）：日常用 + 系统工具收纳 */
 export const globalRoutes: IRoute[] = [
