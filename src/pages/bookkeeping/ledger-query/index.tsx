@@ -20,6 +20,9 @@ export default function LedgerQueryPage() {
   const [parent, setParent] = useState('5602');
   const [rows, setRows] = useState<any[]>([]);
   const [columns, setColumns] = useState<any[]>([]);
+  const [multiBegin, setMultiBegin] = useState(0);
+  const [multiPeriodTotal, setMultiPeriodTotal] = useState<any>({});
+  const [multiYearTotal, setMultiYearTotal] = useState<any>({});
   const [beginBalance, setBeginBalance] = useState(0);
   const [periodTotal, setPeriodTotal] = useState<any>({ debit: 0, credit: 0 });
   const [yearTotal, setYearTotal] = useState<any>({ debit: 0, credit: 0 });
@@ -47,6 +50,9 @@ export default function LedgerQueryPage() {
       } else if (tab === 'multicolumn') {
         setRows(res.rows || []);
         setColumns(res.columns || []);
+        setMultiBegin(res.beginBalance || 0);
+        setMultiPeriodTotal(res.periodTotal || {});
+        setMultiYearTotal(res.yearTotal || {});
       } else {
         setRows(res.rows || []);
       }
@@ -137,6 +143,32 @@ export default function LedgerQueryPage() {
     ];
   }, [tab, columns]);
 
+  const exportMulti = () => {
+    if (!rows.length) {
+      Message.info('没有可导出的数据哦！');
+      return;
+    }
+    const head = ['日期', '凭证字号', '摘要', ...columns.map((c: any) => `${c.code} ${c.name}`), '合计'];
+    const lines = [head.join(',')];
+    lines.push(['', '', '期初余额', ...columns.map(() => ''), multiBegin.toFixed(2)].join(','));
+    rows.forEach((r: any) => {
+      lines.push([
+        r.date,
+        r.number,
+        `"${(r.summary || '').replace(/"/g, '""')}"`,
+        ...columns.map((c: any) => (r[c.code] === '' ? '' : Number(r[c.code]).toFixed(2))),
+        (r.total || 0).toFixed(2),
+      ].join(','));
+    });
+    lines.push(['', '', '本期合计', ...columns.map((c: any) => (multiPeriodTotal[c.code] || 0).toFixed(2)), (multiPeriodTotal.total || 0).toFixed(2)].join(','));
+    lines.push(['', '', '本年累计', ...columns.map((c: any) => (multiYearTotal[c.code] || 0).toFixed(2)), (multiYearTotal.total || 0).toFixed(2)].join(','));
+    const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `多栏账-${parent}-${periodKey}.csv`;
+    a.click();
+  };
+
   const exportTrial = () => {
     if (!rows.length) {
       Message.info('没有可导出的数据哦！');
@@ -202,7 +234,105 @@ export default function LedgerQueryPage() {
 
       {error && <Alert type="error" content={error} style={{ marginBottom: 8 }} />}
 
-      {tab === 'trial' ? (
+      {tab === 'multicolumn' ? (
+        <div className="lq-wrap">
+          <div className="lq-toolbar">
+            <div className="left">
+              <Select size="small" value={periodKey} onChange={(v) => setPeriodKey(String(v))} options={monthOptions} style={{ width: 130 }} />
+              <span style={{ fontSize: 12, color: '#86909c' }}>上级科目</span>
+              <Select
+                size="small"
+                showSearch
+                value={parent}
+                onChange={setParent}
+                style={{ width: 240 }}
+                options={(accounts || [])
+                  .filter((a: any) => String(a.code).length === 4)
+                  .map((a: any) => ({ label: `${a.code} ${a.name}`, value: a.code }))}
+              />
+              <Button size="small" onClick={load} loading={loading}>刷新</Button>
+            </div>
+            <div className="right">
+              <Button size="small" onClick={exportMulti}>导出</Button>
+            </div>
+          </div>
+          <div style={{ overflowX: 'auto' }}>
+            <table className="lq-table lq-multi">
+              <thead>
+                <tr>
+                  <th style={{ width: 90 }}>日期</th>
+                  <th style={{ width: 120 }}>凭证字号</th>
+                  <th style={{ width: 180 }}>摘要</th>
+                  {columns.map((c: any) => (
+                    <th key={c.code} style={{ width: 100, whiteSpace: 'nowrap' }} title={`${c.code} ${c.name}`}>
+                      {c.name}
+                    </th>
+                  ))}
+                  <th style={{ width: 110 }}>合计</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="lq-open">
+                  <td />
+                  <td />
+                  <td>期初余额</td>
+                  {columns.map((c: any) => (
+                    <td key={c.code} className="num" />
+                  ))}
+                  <td className="num">{money(multiBegin)}</td>
+                </tr>
+                {rows.map((r: any, i: number) => (
+                  <tr key={`${r.number}-${i}`}>
+                    <td className="center">{(r.date || '').slice(5)}</td>
+                    <td className="center">
+                      <a
+                        style={{ color: '#165dff' }}
+                        onClick={() => {
+                          if (r.voucherId) window.location.href = `/bookkeeping/voucher-new?edit=${r.voucherId}`;
+                        }}
+                      >
+                        {r.number}
+                      </a>
+                    </td>
+                    <td>{r.summary}</td>
+                    {columns.map((c: any) => (
+                      <td key={c.code} className="num">
+                        {r[c.code] === '' || r[c.code] === undefined ? '' : money(Number(r[c.code]))}
+                      </td>
+                    ))}
+                    <td className="num">{money(r.total)}</td>
+                  </tr>
+                ))}
+                <tr className="lq-total">
+                  <td />
+                  <td />
+                  <td>本期合计</td>
+                  {columns.map((c: any) => (
+                    <td key={c.code} className="num">
+                      {multiPeriodTotal[c.code] ? money(Number(multiPeriodTotal[c.code])) : ''}
+                    </td>
+                  ))}
+                  <td className="num">{money(multiPeriodTotal.total || 0)}</td>
+                </tr>
+                <tr className="lq-total">
+                  <td />
+                  <td />
+                  <td>本年累计</td>
+                  {columns.map((c: any) => (
+                    <td key={c.code} className="num">
+                      {multiYearTotal[c.code] ? money(Number(multiYearTotal[c.code])) : ''}
+                    </td>
+                  ))}
+                  <td className="num">{money(multiYearTotal.total || 0)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div className="lq-footer">
+            <span>共 {rows.length} 条分录 · {columns.length} 个明细科目</span>
+          </div>
+        </div>
+      ) : tab === 'trial' ? (
         <div className="lq-wrap">
           <div className="lq-toolbar">
             <div className="left">

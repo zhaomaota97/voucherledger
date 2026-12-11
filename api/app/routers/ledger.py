@@ -263,39 +263,101 @@ def multicolumn(
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ) -> dict:
+    """多栏账：按上级科目展开明细科目列，行为凭证分录（金蝶同款）"""
     ent = resolve_enterprise(db, user, eid)
-    opens, cur, ytd, rows = _load(db, ent.id, period, parent)
     accs = _accounts(db, ent.id)
+    parent_acc = accs.get(parent)
+
     children = [a for a in accs.values() if a.code.startswith(parent) and a.code != parent]
-    columns = [{"code": a.code, "name": a.name} for a in sorted(children, key=lambda a: a.code)] or [
-        {"code": parent, "name": accs.get(parent).name if accs.get(parent) else ""}
-    ]
+    columns = [{"code": a.code, "name": a.name} for a in sorted(children, key=lambda a: a.code)]
+    if not columns:
+        columns = [{"code": parent, "name": parent_acc.name if parent_acc else ""}]
 
-    by_month: dict[str, dict[str, float]] = defaultdict(dict)
-    for code, name, debit, credit, date in rows:
-        p = (date or "")[:7]
-        if not p or not str(code or "").startswith(parent):
+    # 期初余额（父级合计）
+    opens = db.scalars(
+        select(Opening).where(
+            Opening.enterprise_id == ent.id,
+            Opening.period == f"{period[:4]}-{period[4:6]}",
+        )
+    ).all()
+    begin = 0.0
+    for o in opens:
+        if o.account_code.startswith(parent):
+            begin += float(o.debit or 0) - float(o.credit or 0)
+
+    entry_rows = db.execute(
+        select(
+            VoucherEntry.account_code,
+            VoucherEntry.account_name,
+            VoucherEntry.summary,
+            VoucherEntry.debit,
+            VoucherEntry.credit,
+            Voucher.date,
+            Voucher.number,
+            Voucher.id,
+        )
+        .join(Voucher, Voucher.id == VoucherEntry.voucher_id)
+        .where(Voucher.enterprise_id == ent.id, Voucher.deleted_at.is_(None))
+    ).all()
+
+    months = _period_months(period)
+    period_col: dict[str, float] = defaultdict(float)
+    year_col: dict[str, float] = defaultdict(float)
+    lines = []
+
+    for code, name, summary, debit, credit, date, number, voucher_id in entry_rows:
+        code_s = str(code or "")
+        if not code_s.startswith(parent):
             continue
-        col = next((c["code"] for c in columns if code.startswith(c["code"])), columns[0]["code"])
-        by_month[p][col] = by_month[p].get(col, 0.0) + float(debit or 0) - float(credit or 0)
+        m = (date or "")[:7]
+        amount = float(debit or 0) - float(credit or 0)
+        col = next((c["code"] for c in columns if code_s.startswith(c["code"])), columns[0]["code"])
+        period_key = (date or "")[:7].replace("-", "")
+        if period_key == period:
+            period_col[col] += amount
+        if period_key in months:
+            year_col[col] += amount
+        if period_key != period:
+            continue
+        lines.append(
+            {
+                "date": date,
+                "number": number,
+                "voucherId": voucher_id,
+                "summary": summary or "",
+                "accountCode": code_s,
+                "amount": _r2(amount),
+                "col": col,
+            }
+        )
 
+    lines.sort(key=lambda x: (x["date"] or "", x["number"] or ""))
+
+    # 展开成「每行一个凭证分录、按子科目列填值」
     out_rows = []
-    for p in sorted(by_month):
-        rec = {c["code"]: _r2(by_month[p].get(c["code"], 0.0)) for c in columns}
-        rec["period"] = p
-        rec["total"] = _r2(sum(rec[c["code"]] for c in columns))
+    for item in lines:
+        rec = {"date": item["date"], "number": item["number"], "voucherId": item["voucherId"], "summary": item["summary"]}
+        for c in columns:
+            rec[c["code"]] = _r2(item["amount"]) if c["code"] == item["col"] else ""
+        rec["total"] = item["amount"]
         out_rows.append(rec)
-    return {"ok": True, "columns": columns, "rows": out_rows}
 
-# ------------------------------------------------------------------ 结账 / 反结账
+    period_total = {c["code"]: _r2(period_col.get(c["code"], 0.0)) for c in columns}
+    period_total["total"] = _r2(sum(period_col.values()))
+    year_total = {c["code"]: _r2(year_col.get(c["code"], 0.0)) for c in columns}
+    year_total["total"] = _r2(sum(year_col.values()))
 
-class CloseIn(BaseModel):
-    period: str
-
-
-def _closed_key(enterprise_id: int) -> str:
-    return f"closed_periods:{enterprise_id}"
-
+    return {
+        "ok": True,
+        "parent": parent,
+        "parentName": parent_acc.name if parent_acc else "",
+        "columns": columns,
+        "beginBalance": _r2(begin),
+        "rows": out_rows,
+        "periodTotal": period_total,
+        "yearTotal": year_total,
+        "endBalance": _r2(begin + sum(period_col.values())),
+    }
 
 @router.get("/periods")
 def list_period_status(eid: str, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
