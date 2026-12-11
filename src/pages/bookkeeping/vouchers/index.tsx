@@ -39,7 +39,7 @@ const money = (v: number) => (v || 0).toLocaleString('zh-CN', { minimumFractionD
  * 列宽（实测 DOM）：25 / 85 / 85 / 85 / 310 / 463 / 105 / 105 / 85 / 85 / 55
  */
 export default function VoucherListPage() {
-  const { data, period, updateData, log } = useEnterprise() as any;
+  const { enterprise, data, allData, period, updateData, updateAllData, log } = useEnterprise() as any;
   const history = useHistory();
   const [filters, setFilters] = useState<any>({});
   const [periodOpen, setPeriodOpen] = useState(false);
@@ -56,13 +56,19 @@ export default function VoucherListPage() {
   const [moveTo, setMoveTo] = useState('');
 
   const periodKey = period?.key || '';
+  // 查凭证要查历史各期，必须用未按期间切片的原始数据
+  const rawVouchers: any[] = (allData?.[enterprise?.id]?.vouchers || []) as any[];
+  const patchAll = (fn: (cur: any) => any) =>
+    updateAllData
+      ? updateAllData(fn)
+      : updateData(fn);
 
   // 金蝶的期间控件是「年 + 期」，不是日期区间
   const selectedPeriod = `${selYear}-${String(selMonth).padStart(2, '0')}`;
   const periodLabel = `${selYear}年第${selMonth}期`;
 
   const vouchers = useMemo(() => {
-    return (data?.vouchers || [])
+    return rawVouchers
       .filter((v: any) => {
         const day = String(v.date || '');
         const month = day.slice(0, 7);
@@ -94,7 +100,7 @@ export default function VoucherListPage() {
       })
       .slice()
       .sort((a: any, b: any) => String(a.date).localeCompare(String(b.date)) || String(a.number).localeCompare(String(b.number)));
-  }, [data, selectedPeriod, filters]);
+  }, [rawVouchers, selectedPeriod, filters]);
 
   const paged = useMemo(() => {
     const start = (page - 1) * pageSize;
@@ -102,7 +108,7 @@ export default function VoucherListPage() {
   }, [vouchers, page, pageSize]);
   const totalPages = Math.max(1, Math.ceil(vouchers.length / pageSize));
   const allChecked = paged.length > 0 && paged.every((v: any) => selected.includes(String(v.id)));
-  const selectedVouchers = () => (data?.vouchers || []).filter((v: any) => selected.includes(String(v.id)));
+  const selectedVouchers = () => rawVouchers.filter((v: any) => selected.includes(String(v.id)));
 
   const totalDebit = vouchers.reduce(
     (s: number, v: any) => s + (v.entries || []).reduce((x: number, e: any) => x + (Number(e.debit) || 0), 0),
@@ -124,12 +130,12 @@ export default function VoucherListPage() {
       Message.info(`请先选择你想要${label}的凭证！`);
       return;
     }
-    const targets = (data?.vouchers || []).filter((v: any) => ids.has(v.id) && v.status === from);
+    const targets = rawVouchers.filter((v: any) => ids.has(v.id) && v.status === from);
     if (!targets.length) {
       Message.warning(`所选凭证状态不符，无法${label}`);
       return;
     }
-    updateData((current: any) => ({
+    patchAll((current: any) => ({
       ...current,
       vouchers: current.vouchers.map((v: any) => (ids.has(v.id) && v.status === from ? { ...v, status: to } : v)),
     }));
@@ -144,7 +150,7 @@ export default function VoucherListPage() {
       const res: any = await enterpriseApi.nextVoucherNumber(month, word);
       return `${word}-${tag}-${String(res.next).padStart(3, '0')}`;
     } catch {
-      return `${word}-${tag}-${String((data?.vouchers || []).length + 1).padStart(3, '0')}`;
+      return `${word}-${tag}-${String(rawVouchers.length + 1).padStart(3, '0')}`;
     }
   };
 
@@ -167,14 +173,14 @@ export default function VoucherListPage() {
         entries: (v.entries || []).map((e: any, i: number) => ({ ...e, id: `${number}-c${i}` })),
       });
     }
-    updateData((current: any) => ({ ...current, vouchers: [...copies, ...current.vouchers] }));
+    patchAll((current: any) => ({ ...current, vouchers: [...copies, ...current.vouchers] }));
     Message.success(`复制成功 ${copies.length} 张（已复制到 ${periodKey}）`);
     setSelected([]);
   };
 
   /** 凭证号整理：按日期顺序把本期间凭证重新编号 */
   const renumber = () => {
-    const list = (data?.vouchers || [])
+    const list = rawVouchers
       .filter((v: any) => String(v.date || '').startsWith(periodKey))
       .slice()
       .sort((a: any, b: any) => String(a.date).localeCompare(String(b.date)) || String(a.number).localeCompare(String(b.number)));
@@ -186,7 +192,7 @@ export default function VoucherListPage() {
       counters.set(word, next);
       updates.set(String(v.id), `${word}-${periodKey.replace('-', '')}-${String(next).padStart(3, '0')}`);
     });
-    updateData((current: any) => ({
+    patchAll((current: any) => ({
       ...current,
       vouchers: current.vouchers.map((v: any) =>
         updates.has(String(v.id)) ? { ...v, number: updates.get(String(v.id)) } : v
@@ -211,7 +217,7 @@ export default function VoucherListPage() {
     const v = picked[0];
     const word = String(v.number || '记').split('-')[0];
     const tag = String(v.number || '').split('-')[1];
-    const list = (data?.vouchers || [])
+    const list = rawVouchers
       .filter((x: any) => String(x.number || '').startsWith(`${word}-${tag}-`) && x.id !== v.id)
       .slice()
       .sort((a: any, b: any) => String(a.number).localeCompare(String(b.number)));
@@ -219,7 +225,7 @@ export default function VoucherListPage() {
     ordered.splice(Math.min(target - 1, ordered.length), 0, v);
     const updates = new Map<string, string>();
     ordered.forEach((x: any, i: number) => updates.set(String(x.id), `${word}-${tag}-${String(i + 1).padStart(3, '0')}`));
-    updateData((current: any) => ({
+    patchAll((current: any) => ({
       ...current,
       vouchers: current.vouchers.map((x: any) =>
         updates.has(String(x.id)) ? { ...x, number: updates.get(String(x.id)) } : x
@@ -234,7 +240,7 @@ export default function VoucherListPage() {
     const word = String(v.number || '记').split('-')[0];
     const month = String(v.date).slice(0, 7);
     const number = await buildNumber(word, month);
-    updateData((current: any) => ({
+    patchAll((current: any) => ({
       ...current,
       vouchers: [
         { id: `v-${Date.now()}`, number, date: v.date, summary: '插入的凭证', status: 'draft', source: 'manual', entries: [] },
@@ -254,7 +260,7 @@ export default function VoucherListPage() {
       credit: Number(e.debit) || 0,
       summary: `冲销 ${v.number}`.slice(0, 60),
     }));
-    updateData((current: any) => ({
+    patchAll((current: any) => ({
       ...current,
       vouchers: [
         { id: `v-${Date.now()}`, number, date: v.date, summary: `冲销 ${v.number}`, status: 'draft', source: 'manual', entries },
@@ -278,7 +284,7 @@ export default function VoucherListPage() {
     const entries = picked.flatMap((v: any, vi: number) =>
       (v.entries || []).map((e: any, i: number) => ({ ...e, id: `${number}-m${vi}${i}` }))
     );
-    updateData((current: any) => ({
+    patchAll((current: any) => ({
       ...current,
       vouchers: [
         {
@@ -298,7 +304,7 @@ export default function VoucherListPage() {
   };
 
   const remove = (v: any) => {
-    updateData((current: any) => {
+    patchAll((current: any) => {
       const result = removeVoucher(current.vouchers, current.invoices, v.id);
       return { ...current, vouchers: result.vouchers, invoices: result.invoices };
     });
@@ -317,7 +323,7 @@ export default function VoucherListPage() {
       content: '删除后进入回收站，可恢复。',
       okButtonProps: { status: 'danger' },
       onOk: () => {
-        let current = { vouchers: data.vouchers, invoices: data.invoices };
+        let current = { vouchers: rawVouchers, invoices: (allData?.[enterprise?.id]?.invoices || []) as any[] };
         picked.forEach((v: any) => {
           current = removeVoucher(current.vouchers, current.invoices, v.id);
         });

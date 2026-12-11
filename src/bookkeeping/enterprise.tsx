@@ -135,6 +135,8 @@ interface EnterpriseContextValue {
   setScope: (scope: WorkspaceScope) => void;
   data: BookkeepingData;
   updateData: (updater: (current: BookkeepingData) => BookkeepingData) => void;
+  /** 跨期间更新整个账套数据（查凭证/跨期操作用） */
+  updateAllData: (updater: (current: BookkeepingData) => BookkeepingData) => void;
   /** 当前账套的期初余额（已与默认期初合并） */
   opening: OpeningRow[];
   /** 保存期初余额 */
@@ -368,6 +370,12 @@ export function EnterpriseProvider({ children }: { children: React.ReactNode }) 
           const view = slicePeriod(raw, period.key);
           return { ...current, [enterprise.id]: mergePeriod(raw, updater(view), period.key) };
         });
+      },
+      updateAllData: (updater) => {
+        setDataByEnterprise((current) => ({
+          ...current,
+          [enterprise.id]: updater(current[enterprise.id] ?? emptyData()),
+        }));
       },
       opening: resolveOpening(rawData, period.key),
       setOpening: (rows: OpeningRow[]) => {
