@@ -1229,7 +1229,9 @@ const styles = `
 .cell-input.num { text-align: right; }
 .amt-cell { position: relative; padding: 0; cursor: text; }
 .amt-cell .digits { display: flex; height: 100%; }
-.amt-cell .digits span { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+.amt-cell .digits { display: flex; height: 100%; }
+.amt-cell .digits span { flex: 1 1 0; min-width: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 13px; border-right: 1px solid #333; }
+.amt-cell .digits span:last-child { border-right: 0; }
 .amt-cell .digits span.dec { color: #333; }
 .amt-input { position: absolute; inset: 0; color: transparent; caret-color: #165dff; background: transparent; border: 0; outline: none; width: 100%; cursor: text; text-align: right; box-sizing: border-box; padding-right: 4px; }
 .total-label { text-align: right; padding-right: 8px; font-weight: 600; }
