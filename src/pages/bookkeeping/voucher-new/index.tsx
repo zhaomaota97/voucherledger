@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, DatePicker, Dropdown, Input, Menu, Message, Modal, Select, Tag } from '@arco-design/web-react';
+import { Button, DatePicker, Dropdown, Input, Menu, Message, Modal, Select, Switch, Tag } from '@arco-design/web-react';
 import { IconDown } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { createCustomVoucher, voucherStatusText } from '@/bookkeeping/utils';
@@ -150,6 +150,12 @@ export default function VoucherNewPage() {
   const [active, setActive] = useState<string>('');
   const [tpls, setTpls] = useState<any[]>([]);
   const [pickerRow, setPickerRow] = useState<string | null>(null);
+  const [tplSaveOpen, setTplSaveOpen] = useState(false);
+  const [tplName, setTplName] = useState('');
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [autoSummary, setAutoSummary] = useState(true);
+  const [calcOpen, setCalcOpen] = useState(false);
+  const [calcExpr, setCalcExpr] = useState('');
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
   const [attachItems, setAttachItems] = useState<any[]>([]);
@@ -362,7 +368,10 @@ export default function VoucherNewPage() {
       return;
     }
     if (ri >= rows.length) {
-      setRows((cur) => [...cur, emptyRow()]);
+      setRows((cur) => [
+        ...cur,
+        { ...emptyRow(), summary: autoSummary ? rows.find((r) => r.key === rowKey)?.summary || '' : '' },
+      ]);
       setTimeout(() => {
         const last = rows[rows.length - 1];
         if (last) focusCell(last.key, 'summary');
@@ -385,10 +394,64 @@ export default function VoucherNewPage() {
     }
   };
 
+  const filledSummary = () => rows.find((r) => r.summary.trim())?.summary || '';
+
+  const saveAsTemplate = () => {
+    const entries = rows
+      .filter((r) => r.accountCode)
+      .map((r) => ({
+        fabstract: r.summary || '',
+        accountNumber: r.accountCode,
+        accountName: r.accountName,
+        direction: num(r.debit) ? 'debit' : 'credit',
+      }));
+    if (!entries.length) {
+      Message.error('先录几条分录再存模板');
+      return;
+    }
+    enterpriseApi
+      .createVoucherTemplate({
+        name: tplName.trim() || filledSummary() || '未命名模板',
+        category: '日常支出',
+        summary_template: filledSummary(),
+        entries,
+      })
+      .then(() => {
+        Message.success('已保存为凭证模板');
+        setTplSaveOpen(false);
+        enterpriseApi.templates().then((res) => setTpls((res.items || []).filter((t: any) => (t.entries || []).length)));
+      })
+      .catch((e: any) => Message.error(String(e.message || e)));
+  };
+
+  const evalCalc = () => {
+    try {
+      if (!/[\d+\-*/().\s]/.test(calcExpr) || /[^\d+\-*/().\s]/.test(calcExpr)) throw new Error('只能输入数字和 + - * / ( )');
+      const value = Function('return (' + calcExpr + ')')();
+      const result = Math.round(Number(value) * 100) / 100;
+      if (!Number.isFinite(result)) throw new Error('计算结果无效');
+      const [rowKey, field] = (active || '').split(':');
+      if (rowKey && (field === 'debit' || field === 'credit')) {
+        updateRow(rowKey, field === 'debit' ? { debit: String(result) } : { credit: String(result) });
+      }
+      Message.success('= ' + result);
+      setCalcOpen(false);
+      setCalcExpr('');
+    } catch (e) {
+      Message.error(String((e as Error).message));
+    }
+  };
+
   const onAmountKey = (e: React.KeyboardEvent<HTMLInputElement>, rowKey: string, dir: 'debit' | 'credit') => {
     if (e.key === '=' || e.key === '+' || e.key === '＝' || e.key === '＋') {
       e.preventDefault();
       autoBalance(rowKey, dir);
+      return;
+    }
+    if (e.key === ' ' || e.key === 'Spacebar') {
+      e.preventDefault();
+      const row = rows.find((r) => r.key === rowKey);
+      if (row) updateRow(rowKey, { debit: row.credit, credit: row.debit });
       return;
     }
     if (e.key === 'Enter' || e.key === 'Tab') {
@@ -522,6 +585,11 @@ export default function VoucherNewPage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.key === 'F7') {
+        e.preventDefault();
+        setCalcOpen(true);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         save(false);
@@ -556,7 +624,10 @@ export default function VoucherNewPage() {
             droplist={
               <Menu onClickMenuItem={(key) => {
                 if (key === 'save-tpl') {
-                  if (!tpls.length) Message.info('还没有可用的凭证模板');
+                  setTplName(filledSummary());
+                  setTplSaveOpen(true);
+                } else if (key === 'options') {
+                  setOptionsOpen(true);
                 } else if (key === 'print-cfg') {
                   window.open('/bookkeeping/print-templates', '_blank');
                 } else if (key === 'print') {
@@ -565,6 +636,7 @@ export default function VoucherNewPage() {
               }}>
                 <Menu.Item key="tpl">从模板生成凭证</Menu.Item>
                 <Menu.Item key="save-tpl">保存为凭证模板</Menu.Item>
+                <Menu.Item key="options">选项</Menu.Item>
                 <Menu.Item key="print">打印</Menu.Item>
                 <Menu.Item key="print-cfg">打印设置</Menu.Item>
               </Menu>
@@ -713,6 +785,16 @@ export default function VoucherNewPage() {
                       if (e.key === 'Enter' || e.key === 'Tab') {
                         e.preventDefault();
                         move(r.key, 'summary', e.shiftKey ? -1 : 1);
+                        return;
+                      }
+                      const copyFirst = e.key === '/' || e.code === 'NumpadDivide';
+                      const copyPrev = e.key === '.' || e.code === 'NumpadDecimal';
+                      if (copyFirst || copyPrev) {
+                        e.preventDefault();
+                        const first = rows.find((x) => x.summary.trim())?.summary || '';
+                        const idx = rows.findIndex((x) => x.key === r.key);
+                        const prev = idx > 0 ? rows[idx - 1].summary : first;
+                        updateRow(r.key, { summary: copyFirst ? first : prev });
                       }
                     }}
                   />
@@ -845,6 +927,31 @@ export default function VoucherNewPage() {
           </span>
         </div>
       </div>
+
+      <Modal
+        visible={tplSaveOpen}
+        title="保存为凭证模板"
+        onCancel={() => setTplSaveOpen(false)}
+        onOk={saveAsTemplate}
+        okText="保存"
+      >
+        <Input value={tplName} onChange={setTplName} placeholder="模板名称，如：发放工资" onPressEnter={saveAsTemplate} />
+        <div style={{ marginTop: 8, color: '#86909c', fontSize: 12 }}>会把当前单据的科目与摘要存成模板，下次可一键带入。</div>
+      </Modal>
+
+      <Modal visible={optionsOpen} title="选项" onCancel={() => setOptionsOpen(false)} footer={null} style={{ width: 460 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0' }}>
+          <span>新增分录自动带出上一行摘要</span>
+          <Switch checked={autoSummary} onChange={setAutoSummary} />
+        </div>
+        <div style={{ color: '#86909c', fontSize: 12, marginTop: 8 }}>
+          快捷键：Ctrl+S 保存 · F12 保存并新增 · Ctrl+L 模板 · = 自动平衡 · 空格 借贷互换 · 小键盘 / 复制首条摘要 · 小键盘 . 复制上条摘要 · Ctrl+F7 计算器
+        </div>
+      </Modal>
+
+      <Modal visible={calcOpen} title="计算器（Ctrl+F7）" onCancel={() => setCalcOpen(false)} onOk={evalCalc} okText="填入当前金额">
+        <Input value={calcExpr} onChange={setCalcExpr} placeholder="如 40500*0.12" onPressEnter={evalCalc} autoFocus />
+      </Modal>
 
       <Modal
         visible={!!summaryOpen}
@@ -986,7 +1093,7 @@ const styles = `
 .vp-table th, .vp-table td { border: 1px solid #333; height: 40px; font-size: 13px; }
 .vp-table thead th { background: #fafafa; font-weight: 600; }
 .digit-head { font-size: 12px; font-weight: 400 !important; color: #555; text-align: center; }
-.text-cell { padding: 0; }
+.text-cell { padding: 0; position: relative; }
 .cell-input { width: 100%; height: 100%; border: 0; outline: none; padding: 0 8px; font-size: 13px; background: transparent; }
 .cell-input:focus, .amt-cell.active { background: #f2f8ff; }
 .cell-input.num { text-align: right; }
@@ -994,7 +1101,7 @@ const styles = `
 .amt-cell .digits { display: flex; height: 100%; }
 .amt-cell .digits span { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 13px; }
 .amt-cell .digits span.dec { color: #333; }
-.amt-input { position: absolute; inset: 0; color: transparent; caret-color: #165dff; background: transparent; border: 0; outline: none; width: 100%; cursor: text; text-align: right; }
+.amt-input { position: absolute; inset: 0; color: transparent; caret-color: #165dff; background: transparent; border: 0; outline: none; width: 100%; cursor: text; text-align: right; box-sizing: border-box; padding-right: 4px; }
 .total-label { text-align: right; padding-right: 8px; font-weight: 600; }
 .total .digits span { font-weight: 600; }
 .bad { color: #f53f3f; font-weight: 400; margin-left: 8px; }
@@ -1004,14 +1111,15 @@ const styles = `
 .vp-footer .note { color: #f53f3f; font-size: 12px; }
 .vp-footer .btns { display: flex; gap: 8px; }
 .ph { color: #bbb; }
-.summary-cell { position: relative; }
-.summary-cell .cell-input { padding-left: 26px; }
+.summary-cell { position: relative; overflow: hidden; }
+.summary-cell .cell-input { position: absolute; inset: 0; width: auto; padding-left: 26px; }
 .summary-pick { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); font-size: 12px; color: #86909c; cursor: pointer; user-select: none; }
 .summary-pick:hover { color: #165dff; }
-.account-cell { cursor: pointer; padding: 0 8px; font-size: 13px; }
+.account-cell { cursor: pointer; padding: 0 8px; font-size: 13px; white-space: nowrap; }
 .account-cell:hover { background: #f2f8ff; }
-.account-picked { color: #1d2129; display: flex; gap: 8px; align-items: center; }
-.cf-link { font-size: 11px; color: #165dff; border: 1px dashed #94bfff; border-radius: 3px; padding: 0 4px; line-height: 16px; cursor: pointer; }
+.account-picked { color: #1d2129; display: flex; gap: 6px; align-items: center; min-width: 0; }
+.account-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cf-link { flex: 0 0 auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: #165dff; border: 1px dashed #94bfff; border-radius: 3px; padding: 0 4px; line-height: 16px; cursor: pointer; }
 .cf-link.has { border-style: solid; background: #e8f3ff; }
 .cf-row { padding: 6px 8px; cursor: pointer; border-radius: 3px; font-size: 13px; }
 .cf-row:hover { background: #f2f3f5; }
