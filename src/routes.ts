@@ -217,12 +217,25 @@ const useRoute = (
   }, [JSON.stringify(userPermission), scope]);
 
   const defaultRoute = useMemo(() => {
+    // 默认落地必须是「叶子页面」，不能是分组（现在第一层是 凭证/账簿/报表 等分组）
+    const findLeaf = (list: IRoute[]): string => {
+      for (const item of list || []) {
+        if (item.children && item.children.length) {
+          const found = findLeaf(item.children);
+          if (found) return found;
+        } else {
+          return item.key;
+        }
+      }
+      return '';
+    };
     const first = permissionRoute[0];
-    if (first) {
-      const firstRoute = first?.children?.[0]?.key || first.key;
-      return firstRoute;
-    }
-    return '';
+    if (!first) return '';
+    // 首页固定落在「财务台账」
+    const has = (list: IRoute[]): boolean =>
+      (list || []).some((r) => r.key === 'bookkeeping/ledger' || (r.children ? has(r.children) : false));
+    if (has(permissionRoute)) return 'bookkeeping/ledger';
+    return findLeaf([first]) || first.key;
   }, [permissionRoute]);
 
   return [permissionRoute, defaultRoute];
