@@ -8,12 +8,13 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Account, Opening, User, Voucher, VoucherEntry
+from ..models import Account, AppSetting, AuditLog, Opening, User, Voucher, VoucherEntry
 from ..security import current_user, resolve_enterprise
 
 router = APIRouter()
@@ -256,3 +257,65 @@ def multicolumn(
         rec["total"] = _r2(sum(rec[c["code"]] for c in columns))
         out_rows.append(rec)
     return {"ok": True, "columns": columns, "rows": out_rows}
+
+# ------------------------------------------------------------------ 结账 / 反结账
+
+class CloseIn(BaseModel):
+    period: str
+
+
+def _closed_key(enterprise_id: int) -> str:
+    return f"closed_periods:{enterprise_id}"
+
+
+@router.get("/periods")
+def list_period_status(eid: str, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    from ..models import AppSetting
+
+    ent = resolve_enterprise(db, user, eid)
+    row = db.get(AppSetting, _closed_key(ent.id))
+    closed = list((row.value or {}).get("items") or []) if row else []
+    return {"ok": True, "closed": closed}
+
+
+@router.post("/periods/close")
+def close_period(eid: str, data: CloseIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    from ..models import AppSetting
+
+    ent = resolve_enterprise(db, user, eid)
+    key = _closed_key(ent.id)
+    row = db.get(AppSetting, key)
+    items = set((row.value or {}).get("items") or []) if row else set()
+    if data.period in items:
+        return {"ok": True, "closed": sorted(items), "note": "已结账"}
+    items.add(data.period)
+    if row is None:
+        db.add(AppSetting(key=key, value={"items": sorted(items)}, note="已结账期间"))
+    else:
+        row.value = {"items": sorted(items)}
+    db.add(AuditLog(user_id=user.id, enterprise_id=ent.id, action="period.close", target=data.period))
+    db.commit()
+    return {"ok": True, "closed": sorted(items)}
+
+
+@router.post("/periods/unclose")
+def unclose_period(eid: str, data: CloseIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """误操作还原：仅允许从最后一个已结账期间往回取消。"""
+    from ..models import AppSetting
+
+    ent = resolve_enterprise(db, user, eid)
+    key = _closed_key(ent.id)
+    row = db.get(AppSetting, key)
+    items = sorted((row.value or {}).get("items") or []) if row else []
+    if data.period not in items:
+        raise HTTPException(400, "该期间未结账")
+    if items[-1] != data.period:
+        raise HTTPException(400, f"只能取消最后一个已结账期间（当前为 {items[-1]}）")
+    items.remove(data.period)
+    if row is None:
+        db.add(AppSetting(key=key, value={"items": items}, note="已结账期间"))
+    else:
+        row.value = {"items": items}
+    db.add(AuditLog(user_id=user.id, enterprise_id=ent.id, action="period.unclose", target=data.period))
+    db.commit()
+    return {"ok": True, "closed": items}

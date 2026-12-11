@@ -95,6 +95,11 @@ export const enterpriseApi = {
   },
   attachments: () => request<{ items: any[] }>('/attachments'),
   cloudReports: () => request<{ items: Record<string, any> }>('/cloud-reports'),
+  periodStatus: () => request<{ closed: string[] }>('/periods'),
+  closePeriod: (period: string) =>
+    request('/periods/close', { method: 'POST', body: JSON.stringify({ period }) }),
+  unclosePeriod: (period: string) =>
+    request('/periods/unclose', { method: 'POST', body: JSON.stringify({ period }) }),
   voucherWords: () => request<{ items: any[] }>('/voucher-words'),
   saveVoucherWords: (items: any[]) =>
     request<{ items: any[] }>('/voucher-words', { method: 'PUT', body: JSON.stringify({ items }) }),

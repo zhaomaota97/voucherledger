@@ -56,6 +56,7 @@ export const enterpriseRoutes: IRoute[] = [
       { name: '简易现金流量表', key: 'bookkeeping/cashflow-simple' },
       { name: '标准现金流量表', key: 'bookkeeping/cashflow-standard' },
       { name: '结转结账', key: 'bookkeeping/closing' },
+      { name: '结账', key: 'bookkeeping/period-close' },
       { name: '检测报告', key: 'bookkeeping/inspection' },
       { name: '账簿报表', key: 'bookkeeping/reports' },
       {
