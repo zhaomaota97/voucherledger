@@ -1,0 +1,98 @@
+{
+ "202601": {
+  "cash": 81931.63,
+  "cash_pre": 59632.46,
+  "assetTotal": 74155.23,
+  "assetTotal_pre": 65487.86,
+  "revenue": 74297.07,
+  "revenue_pre": 74297.07
+ },
+ "202602": {
+  "cash": 86407.03,
+  "cash_pre": 59632.46,
+  "assetTotal": 88344.23,
+  "assetTotal_pre": 65487.86,
+  "revenue": 135386.21,
+  "revenue_pre": 61089.14
+ },
+ "202603": {
+  "cash": 82923.16,
+  "cash_pre": 59632.46,
+  "assetTotal": 86098.04,
+  "assetTotal_pre": 65487.86,
+  "revenue": 193640.07,
+  "revenue_pre": 58253.86
+ },
+ "202604": {
+  "cash": 77776.34,
+  "cash_pre": 59632.46,
+  "assetTotal": 62446.1,
+  "assetTotal_pre": 65487.86,
+  "revenue": 240669.81,
+  "revenue_pre": 47029.74
+ },
+ "202605": {
+  "cash": 75688.55,
+  "cash_pre": 59632.46,
+  "assetTotal": 61658.31,
+  "assetTotal_pre": 65487.86,
+  "revenue": 295125.28,
+  "revenue_pre": 54455.47
+ },
+ "202606": {
+  "cash": 79994.87,
+  "cash_pre": 59632.46,
+  "assetTotal": 72364.63,
+  "assetTotal_pre": 65487.86,
+  "revenue": 360620.37,
+  "revenue_pre": 65495.09
+ },
+ "202607": {
+  "cash": 66751.21,
+  "cash_pre": 59632.46,
+  "assetTotal": 66740.97,
+  "assetTotal_pre": 65487.86,
+  "revenue": 447481.8,
+  "revenue_pre": 86861.43
+ },
+ "202608": {
+  "cash": 68619.82,
+  "cash_pre": 59632.46,
+  "assetTotal": 57719.02,
+  "assetTotal_pre": 65487.86,
+  "revenue": 488006.58,
+  "revenue_pre": 40524.78
+ },
+ "202609": {
+  "cash": 54489.42,
+  "cash_pre": 59632.46,
+  "assetTotal": 42135.99,
+  "assetTotal_pre": 65487.86,
+  "revenue": 572549.2,
+  "revenue_pre": 84542.62
+ },
+ "202610": {
+  "cash": 60271.91,
+  "cash_pre": 59632.46,
+  "assetTotal": 50550.83,
+  "assetTotal_pre": 65487.86,
+  "revenue": 657648.27,
+  "revenue_pre": 85099.07
+ },
+ "202611": {
+  "cash": 19771.91,
+  "cash_pre": 59632.46,
+  "assetTotal": 10050.83,
+  "assetTotal_pre": 65487.86,
+  "revenue": 657648.27,
+  "revenue_pre": null
+ },
+ "202612": {
+  "cash": null,
+  "cash_pre": 59632.46,
+  "assetTotal": null,
+  "assetTotal_pre": 65487.86,
+  "revenue": null,
+  "revenue_pre": null
+ }
+}
