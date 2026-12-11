@@ -15,7 +15,7 @@ import {
 } from '@arco-design/web-react';
 import { useHistory } from 'react-router-dom';
 import { useEnterprise } from '@/bookkeeping/enterprise';
-import { formatDate, formatMoney, removeVoucher } from '@/bookkeeping/utils';
+import { formatDate, formatMoney, removeVoucher, voucherStatusText } from '@/bookkeeping/utils';
 import { buildVoucherEntriesCsv, downloadCsv } from '@/bookkeeping/export';
 
 const money = (v: number) => (v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -28,6 +28,7 @@ export default function VoucherListPage() {
   const [accountFilter, setAccountFilter] = useState('');
   const [dateRange, setDateRange] = useState<any>(undefined);
   const [viewing, setViewing] = useState<any>(null);
+  const [selected, setSelected] = useState<string[]>([]);
 
   const vouchers = useMemo(() => {
     const all = (data?.vouchers || []).filter((v: any) => (v.date || '').startsWith(period?.key || ''));
@@ -62,6 +63,25 @@ export default function VoucherListPage() {
 
   const totalDebit = vouchers.reduce((s: number, v: any) => s + v.entries.reduce((x: number, e: any) => x + (e.debit || 0), 0), 0);
 
+  const setStatus = (from: string, to: string, label: string) => {
+    const ids = new Set(selected);
+    if (!ids.size) {
+      Message.info('请先勾选凭证');
+      return;
+    }
+    const targets = (data?.vouchers || []).filter((v: any) => ids.has(v.id) && v.status === from);
+    if (!targets.length) {
+      Message.warning(`所选凭证里没有「${voucherStatusText[from as keyof typeof voucherStatusText]}」状态的`);
+      return;
+    }
+    updateData((current: any) => ({
+      ...current,
+      vouchers: current.vouchers.map((v: any) => (ids.has(v.id) && v.status === from ? { ...v, status: to } : v)),
+    }));
+    log?.(label, `${targets.length} 张`);
+    Message.success(`${label} ${targets.length} 张`);
+    setSelected([]);
+  };
   const remove = (v: any) => {
     Modal.confirm({
       title: `删除凭证 ${v.number}？`,
@@ -119,8 +139,11 @@ export default function VoucherListPage() {
     {
       title: '状态',
       width: 90,
-      render: (_: any, v: any) =>
-        v.status === 'posted' ? <Tag color="green">已记账</Tag> : <Tag color="orange">{v.status}</Tag>,
+      render: (_: any, v: any) => {
+        const map: Record<string, string> = { draft: 'orange', audited: 'blue', posted: 'green' };
+        const label = (voucherStatusText as any)[v.status] || v.status;
+        return <Tag color={map[v.status] || 'gray'}>{label}</Tag>;
+      },
     },
     {
       title: '操作',
@@ -167,6 +190,18 @@ export default function VoucherListPage() {
           <Button type="primary" onClick={() => history.push('/bookkeeping/voucher-new')}>
             新增凭证
           </Button>
+          <Button disabled={!selected.length} onClick={() => setStatus('draft', 'audited', '审核')}>
+            审核
+          </Button>
+          <Button disabled={!selected.length} onClick={() => setStatus('audited', 'draft', '反审核')}>
+            反审核
+          </Button>
+          <Button disabled={!selected.length} onClick={() => setStatus('audited', 'posted', '记账')}>
+            记账
+          </Button>
+          <Button disabled={!selected.length} onClick={() => setStatus('posted', 'audited', '取消记账')}>
+            取消记账
+          </Button>
           <Button
             onClick={() => {
               const { headers, rows } = buildVoucherEntriesCsv(vouchers as any);
@@ -179,7 +214,17 @@ export default function VoucherListPage() {
           <Tag>借方合计 {money(totalDebit)}</Tag>
         </Space>
 
-        <Table rowKey="id" pagination={{ pageSize: 20 }} data={vouchers} columns={columns} scroll={{ x: 1300 }} />
+        <Table
+          rowKey="id"
+          rowSelection={{
+            selectedRowKeys: selected,
+            onChange: (keys) => setSelected(keys as string[]),
+          }}
+          pagination={{ pageSize: 20 }}
+          data={vouchers}
+          columns={columns}
+          scroll={{ x: 1500 }}
+        />
       </Card>
 
       <Modal

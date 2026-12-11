@@ -73,6 +73,8 @@ const sourceMeta: Record<Voucher['source'], { text: string; color: string }> = {
 };
 
 const statusColor: Record<Voucher['status'], string> = {
+  draft: 'orange',
+  audited: 'blue',
   posted: 'green',
 };
 

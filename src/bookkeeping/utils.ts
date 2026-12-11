@@ -60,7 +60,9 @@ export const invoiceStatusText = {
 } as const;
 
 export const voucherStatusText = {
-  posted: '已入账',
+  draft: '未审核',
+  audited: '已审核',
+  posted: '已记账',
 } as const;
 
 export const entry = (
@@ -225,7 +227,7 @@ export const generateVouchers = (  invoices: Invoice[],
       summary: first.direction === 'output'
         ? `确认${group.map((invoice) => invoice.counterparty).join('、')}收入`
         : `确认${group.map((invoice) => invoice.counterparty).join('、')}费用`,
-      status: 'posted',
+      status: 'draft',
       source: 'invoice',
       templateName: first.templateName,
       invoiceIds: group.map((invoice) => invoice.id),
@@ -324,7 +326,7 @@ export const createManualVoucher = (
     number: `${prefix}${String(sequence).padStart(3, '0')}`,
     date,
     summary: summary || quickEntryLabels[type],
-    status: 'posted',
+    status: 'draft',
     source: 'manual',
     templateName,
     invoiceIds: [],
@@ -428,7 +430,7 @@ export function createCustomVoucher(
     number: prefix + String(sequence).padStart(3, '0'),
     date: input.date,
     summary: input.summary || '手工录入',
-    status: 'posted',
+    status: 'draft',
     source: 'manual',
     templateName: '手工分录',
     invoiceIds: [],

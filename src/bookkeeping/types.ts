@@ -18,7 +18,7 @@ export interface Enterprise {
 
 export type InvoiceDirection = 'input' | 'output';
 export type InvoiceStatus = 'pending' | 'needs_review' | 'generated';
-export type VoucherStatus = 'posted';
+export type VoucherStatus = 'draft' | 'audited' | 'posted';
 export type VoucherSource = 'invoice' | 'manual' | 'closing';
 
 export interface InvoiceLine {

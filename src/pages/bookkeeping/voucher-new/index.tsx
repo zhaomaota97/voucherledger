@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Dropdown, Input, Menu, Message, Select, DatePicker } from '@arco-design/web-react';
+import { Button, DatePicker, Dropdown, Input, Menu, Message, Modal, Select, Tag } from '@arco-design/web-react';
 import { IconDown } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
-import { createCustomVoucher } from '@/bookkeeping/utils';
+import { createCustomVoucher, voucherStatusText } from '@/bookkeeping/utils';
 import { getUser } from '@/utils/auth';
+import AccountPicker from '@/components/AccountPicker';
 import { enterpriseApi } from '@/utils/apiClient';
 
 const AMT_COLS = ['亿', '千', '百', '十', '万', '千', '百', '十', '元', '角', '分'];
@@ -48,6 +49,7 @@ function AmountCell({
   onFocus,
   active,
   cellRef,
+  readOnly,
 }: {
   text: string;
   onChange: (v: string) => void;
@@ -55,6 +57,7 @@ function AmountCell({
   onFocus: () => void;
   active: boolean;
   cellRef?: (el: HTMLInputElement | null) => void;
+  readOnly?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const cells = digitCells(text);
@@ -96,6 +99,11 @@ export default function VoucherNewPage() {
   const [rows, setRows] = useState<Row[]>(() => Array.from({ length: ROWS_MIN }, emptyRow));
   const [active, setActive] = useState<string>('');
   const [tpls, setTpls] = useState<any[]>([]);
+  const [pickerRow, setPickerRow] = useState<string | null>(null);
+  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [attachItems, setAttachItems] = useState<any[]>([]);
+  const [attachBusy, setAttachBusy] = useState(false);
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const maker = getUser()?.display_name || getUser()?.account || '-';
@@ -122,6 +130,106 @@ export default function VoucherNewPage() {
       .catch(() => undefined);
   }, []);
 
+  const periodVouchers = useMemo(
+    () =>
+      ((data as any).vouchers || [])
+        .filter((v: any) => (v.date || '').startsWith(period?.key || ''))
+        .slice()
+        .sort((a: any, b: any) => String(a.number).localeCompare(String(b.number))),
+    [data, period]
+  );
+
+  const currentVoucher = useMemo(
+    () => periodVouchers.find((v: any) => String(v.id) === String(currentId)),
+    [periodVouchers, currentId]
+  );
+
+  /** 单据只读：已审核 / 已记账 都不可改 */
+  const readonly = !!currentVoucher && currentVoucher.status !== 'draft';
+
+  const loadVoucher = (v: any) => {
+    if (!v) return;
+    const parts = String(v.number || '').split('-');
+    setWord(parts[0] || '记');
+    setNumber(parts[parts.length - 1] || '1');
+    setDate(v.date ? new Date(v.date) : periodEnd);
+    setAttach(String(v.attachCount ?? 0));
+    const entries = (v.entries || []).map((e: any, i: number) => ({
+      key: `e-${i}-${Date.now()}`,
+      summary: e.summary || '',
+      accountCode: e.accountCode || '',
+      accountName: e.accountName || '',
+      debit: e.debit ? String(e.debit) : '',
+      credit: e.credit ? String(e.credit) : '',
+    }));
+    setRows(entries.length ? [...entries, ...Array.from({ length: Math.max(0, ROWS_MIN - entries.length) }, emptyRow)] : Array.from({ length: ROWS_MIN }, emptyRow));
+    setCurrentId(String(v.id));
+  };
+
+  const resetNew = () => {
+    setCurrentId(null);
+    setRows(Array.from({ length: ROWS_MIN }, emptyRow));
+    setAttach('0');
+    setNumber(nextNumber());
+    setDate(periodEnd);
+  };
+
+  const step = (dir: -1 | 1) => {
+    if (!periodVouchers.length) return;
+    const idx = periodVouchers.findIndex((v: any) => String(v.id) === String(currentId));
+    if (idx < 0) {
+      loadVoucher(dir > 0 ? periodVouchers[0] : periodVouchers[periodVouchers.length - 1]);
+      return;
+    }
+    const target = periodVouchers[idx + dir];
+    if (target) loadVoucher(target);
+    else if (dir > 0) resetNew();
+    else loadVoucher(periodVouchers[0]);
+  };
+
+  const openAttachments = async () => {
+    setAttachOpen(true);
+    setAttachBusy(true);
+    try {
+      const res: any = await enterpriseApi.attachments();
+      const mine = (res.items || []).filter((a: any) => String(a.voucher_id) === String(currentId));
+      setAttachItems(mine);
+    } catch {
+      setAttachItems([]);
+    } finally {
+      setAttachBusy(false);
+    }
+  };
+
+  const uploadAttachment = (file?: File | null) => {
+    if (!file) return;
+    const vid = Number(currentId);
+    if (!Number.isFinite(vid)) {
+      Message.warning('请先保存凭证，再上传附件');
+      return;
+    }
+    setAttachBusy(true);
+    enterpriseApi
+      .uploadAttachment(vid, file)
+      .then(() => {
+        Message.success('附件已上传');
+        return openAttachments();
+      })
+      .catch((e: any) => Message.error(String(e.message || e)))
+      .finally(() => setAttachBusy(false));
+  };
+  const recentAccounts = useMemo(() => {
+    const freq = new Map<string, number>();
+    ((data as any).vouchers || []).forEach((v: any) =>
+      (v.entries || []).forEach((e: any) => {
+        if (e.accountCode) freq.set(e.accountCode, (freq.get(e.accountCode) || 0) + 1);
+      })
+    );
+    return Array.from(freq.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 12)
+      .map(([code]) => code);
+  }, [data]);
   const debitTotal = rows.reduce((s, r) => s + num(r.debit), 0);
   const creditTotal = rows.reduce((s, r) => s + num(r.credit), 0);
   const diff = Math.round((debitTotal - creditTotal) * 100) / 100;
@@ -249,6 +357,30 @@ export default function VoucherNewPage() {
       const tag = (period?.key || '2026-11').replace('-', '');
       const tail = String(number || '1').padStart(3, '0');
       const finalNumber = `${word}-${tag}-${tail}`;
+
+      // 编辑既有凭证：原地替换，不改状态
+      if (currentId && currentVoucher) {
+        const entries = filled.map((r, i) => ({
+          id: `${currentVoucher.id}-e${i}`,
+          summary: r.summary || filled[0].summary || '',
+          accountCode: r.accountCode,
+          accountName: r.accountName,
+          debit: num(r.debit),
+          credit: num(r.credit),
+        }));
+        updateData((current: any) => ({
+          ...current,
+          vouchers: current.vouchers.map((v: any) =>
+            String(v.id) === String(currentId)
+              ? { ...v, number: finalNumber, date: date ? ymd(date) : v.date, attachCount: Number(attach) || 0, entries }
+              : v
+          ),
+        }));
+        Message.success(`已保存 ${finalNumber}`);
+        if (andNew) resetNew();
+        return;
+      }
+
       updateData((current: any) => ({
         ...current,
         vouchers: [{ ...voucher, number: finalNumber, attachCount: Number(attach) || 0 }, ...current.vouchers],
@@ -316,9 +448,14 @@ export default function VoucherNewPage() {
           </Dropdown>
         </div>
         <div className="right">
-          <span className="attach-icon" title="附件">📎</span>
-          <Button size="small" onClick={() => move(rows[0]?.key || '', 'summary', 1)}>◀</Button>
-          <Button size="small" onClick={() => setRows(Array.from({ length: ROWS_MIN }, emptyRow))}>▶</Button>
+          <span className="attach-icon" title="附件" onClick={openAttachments}>📎</span>
+          <Button size="small" onClick={() => step(-1)} title="上一张">◀</Button>
+          <Button size="small" onClick={() => step(1)} title="下一张">▶</Button>
+          {currentVoucher && (
+            <Tag color={currentVoucher.status === 'posted' ? 'green' : currentVoucher.status === 'audited' ? 'blue' : 'orange'}>
+              {(voucherStatusText as any)[currentVoucher.status]}
+            </Tag>
+          )}
         </div>
       </div>
 
@@ -396,6 +533,7 @@ export default function VoucherNewPage() {
                   <input
                     ref={(el) => { inputRefs.current[cellId(r.key, 'summary')] = el; }}
                     className="cell-input"
+                    readOnly={readonly}
                     value={r.summary}
                     onFocus={() => setActive(cellId(r.key, 'summary'))}
                     onChange={(e) => updateRow(r.key, { summary: e.target.value })}
@@ -407,25 +545,18 @@ export default function VoucherNewPage() {
                     }}
                   />
                 </td>
-                <td className="text-cell">
-                  <Select
-                    showSearch
-                    allowClear
-                    value={r.accountCode || undefined}
-                    onChange={(v) => {
-                      const acc = (accounts || []).find((a) => a.code === v);
-                      updateRow(r.key, { accountCode: v || '', accountName: acc?.name || '' });
-                    }}
-                    options={accountOptions}
-                    filterOption={(input, option: any) => String(option.props?.label || '').includes(input)}
-                    placeholder="点击选择科目"
-                    style={{ width: '100%' }}
-                    size="small"
-                    bordered={false}
-                  />
+                <td className="text-cell account-cell" onClick={() => !readonly && setPickerRow(r.key)}>
+                  {r.accountCode ? (
+                    <span className="account-picked">
+                      {r.accountCode} {r.accountName}
+                    </span>
+                  ) : (
+                    <span className="ph">点击选择科目</span>
+                  )}
                 </td>
                 <AmountCell
                   text={r.debit}
+                  readOnly={readonly}
                   active={active === cellId(r.key, 'debit')}
                   onFocus={() => setActive(cellId(r.key, 'debit'))}
                   onChange={(v) => updateRow(r.key, { debit: v })}
@@ -434,6 +565,7 @@ export default function VoucherNewPage() {
                 />
                 <AmountCell
                   text={r.credit}
+                  readOnly={readonly}
                   active={active === cellId(r.key, 'credit')}
                   onFocus={() => setActive(cellId(r.key, 'credit'))}
                   onChange={(v) => updateRow(r.key, { credit: v })}
@@ -475,6 +607,52 @@ export default function VoucherNewPage() {
           </span>
         </div>
       </div>
+
+      <Modal
+        visible={attachOpen}
+        title={`凭证附件${currentVoucher ? ` · ${currentVoucher.number}` : ''}`}
+        onCancel={() => setAttachOpen(false)}
+        footer={null}
+        style={{ width: 560 }}
+        unmountOnExit
+      >
+        {!currentId && <div className="ph">先保存凭证后才能上传附件</div>}
+        {currentId && (
+          <div style={{ marginBottom: 10 }}>
+            <input
+              type="file"
+              accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.ofd"
+              onChange={(e) => uploadAttachment(e.target.files?.[0])}
+              disabled={attachBusy}
+            />
+          </div>
+        )}
+        <div style={{ maxHeight: 320, overflow: 'auto' }}>
+          {attachBusy && <div className="ph">加载中…</div>}
+          {!attachBusy && attachItems.length === 0 && <div className="ph">这张凭证还没有附件</div>}
+          {attachItems.map((a: any) => (
+            <div key={a.id} style={{ padding: '6px 0', borderBottom: '1px solid #f2f3f5' }}>
+              <a href={a.url} target="_blank" rel="noreferrer">
+                {a.filename}
+              </a>
+              <span style={{ color: '#86909c', marginLeft: 8, fontSize: 12 }}>
+                {a.created_at ? String(a.created_at).slice(0, 19).replace('T', ' ') : ''}
+              </span>
+            </div>
+          ))}
+        </div>
+      </Modal>
+      <AccountPicker
+        visible={!!pickerRow}
+        accounts={(accounts || []).map((a) => ({ code: a.code, name: a.name, category: (a as any).category }))}
+        value={rows.find((r) => r.key === pickerRow)?.accountCode}
+        recent={recentAccounts}
+        onSelect={(a) => {
+          if (pickerRow) updateRow(pickerRow, { accountCode: a.code, accountName: a.name });
+          setPickerRow(null);
+        }}
+        onCancel={() => setPickerRow(null)}
+      />
     </div>
   );
 }
@@ -518,6 +696,9 @@ const styles = `
 .vp-footer .note { color: #f53f3f; font-size: 12px; }
 .vp-footer .btns { display: flex; gap: 8px; }
 .ph { color: #bbb; }
+.account-cell { cursor: pointer; padding: 0 8px; font-size: 13px; }
+.account-cell:hover { background: #f2f8ff; }
+.account-picked { color: #1d2129; }
 @media print {
   .vp-toolbar, .vp-footer .btns { display: none; }
   .vp-page { background: #fff; padding: 0; }
