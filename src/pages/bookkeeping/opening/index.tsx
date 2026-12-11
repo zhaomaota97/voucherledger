@@ -59,10 +59,17 @@ export default function OpeningPage() {
       (v.entries || []).forEach((e: any) => {
         const code = String(e.accountCode || '');
         if (!code) return;
-        const cur = map.get(code) || { d: 0, c: 0 };
-        cur.d += Number(e.debit) || 0;
-        cur.c += Number(e.credit) || 0;
-        map.set(code, cur);
+        const debit = Number(e.debit) || 0;
+        const credit = Number(e.credit) || 0;
+        // 明细科目发生额要同时累加到上级科目（1002001 → 1002），否则总账/期初页取不到数
+        const prefixes = new Set<string>([code]);
+        for (let len = 4; len < code.length; len += 1) prefixes.add(code.slice(0, len));
+        prefixes.forEach((key) => {
+          const cur = map.get(key) || { d: 0, c: 0 };
+          cur.d += debit;
+          cur.c += credit;
+          map.set(key, cur);
+        });
       });
     });
     return map;
