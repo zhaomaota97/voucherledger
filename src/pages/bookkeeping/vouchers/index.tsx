@@ -22,6 +22,13 @@ import { formatMoney, removeVoucher, voucherStatusText } from '@/bookkeeping/uti
 import { buildVoucherEntriesCsv, downloadCsv } from '@/bookkeeping/export';
 import { enterpriseApi } from '@/utils/apiClient';
 
+function periodOptions() {
+  return Array.from({ length: 12 }).map((_, i) => {
+    const month = String(i + 1).padStart(2, '0');
+    return { label: `2026-${month}`, value: `2026-${month}` };
+  });
+}
+
 const money = (v: number) => (v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
@@ -35,7 +42,9 @@ export default function VoucherListPage() {
   const { data, period, updateData, log } = useEnterprise() as any;
   const history = useHistory();
   const [filters, setFilters] = useState<any>({});
-  const [range, setRange] = useState<any>(undefined);
+  const [periodOpen, setPeriodOpen] = useState(false);
+  const [selYear, setSelYear] = useState<number>(Number((period?.key || '2026-11').slice(0, 4)));
+  const [selMonth, setSelMonth] = useState<number>(Number((period?.key || '2026-11').slice(5, 7)));
   const [filterOpen, setFilterOpen] = useState(false);
   const [form] = Form.useForm();
   const [selected, setSelected] = useState<string[]>([]);
@@ -48,20 +57,23 @@ export default function VoucherListPage() {
 
   const periodKey = period?.key || '';
 
-  const rangeBounds = useMemo(() => {
-    if (!range || range.length !== 2 || !range[0]) return null;
-    const from = new Date(range[0]);
-    const to = new Date(range[1] || range[0]);
-    return { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) };
-  }, [range]);
+  // 金蝶的期间控件是「年 + 期」，不是日期区间
+  const selectedPeriod = `${selYear}-${String(selMonth).padStart(2, '0')}`;
+  const periodLabel = `${selYear}年第${selMonth}期`;
 
   const vouchers = useMemo(() => {
     return (data?.vouchers || [])
       .filter((v: any) => {
         const day = String(v.date || '');
-        if (rangeBounds) {
-          if (day < rangeBounds.from || day > rangeBounds.to) return false;
-        } else if (!day.startsWith(periodKey)) return false;
+        const month = day.slice(0, 7);
+        const fromPeriod = (filters as any)?.fromPeriod;
+        const toPeriod = (filters as any)?.toPeriod;
+        if (fromPeriod || toPeriod) {
+          if (fromPeriod && month < fromPeriod) return false;
+          if (toPeriod && month > toPeriod) return false;
+        } else if (!day.startsWith(selectedPeriod)) {
+          return false;
+        }
 
         const f = filters || {};
         if (f.mark && !String(v.number || '').startsWith(`${f.mark}-`)) return false;
@@ -82,7 +94,7 @@ export default function VoucherListPage() {
       })
       .slice()
       .sort((a: any, b: any) => String(a.date).localeCompare(String(b.date)) || String(a.number).localeCompare(String(b.number)));
-  }, [data, periodKey, rangeBounds, filters]);
+  }, [data, selectedPeriod, filters]);
 
   const paged = useMemo(() => {
     const start = (page - 1) * pageSize;
@@ -352,7 +364,9 @@ export default function VoucherListPage() {
       <div className="vch-toolbar">
         <div className="left">
           <span className="page-title">查凭证</span>
-          <DatePicker.RangePicker value={range} onChange={setRange} size="small" style={{ width: 210 }} />
+          <Button size="small" onClick={() => setPeriodOpen(true)}>
+            {periodLabel} ▾
+          </Button>
           <Button size="small" onClick={openFilter}>
             快捷查询
           </Button>
@@ -360,7 +374,6 @@ export default function VoucherListPage() {
             size="small"
             onClick={() => {
               setFilters({});
-              setRange(undefined);
               setPage(1);
               form.resetFields();
             }}
@@ -575,6 +588,43 @@ export default function VoucherListPage() {
         </Space>
       </div>
 
+      {/* 期间选择：金蝶是「2026年第11期」弹窗，选年 + 期 */}
+      <Modal
+        visible={periodOpen}
+        title="选择会计期间"
+        onCancel={() => setPeriodOpen(false)}
+        onOk={() => {
+          setPeriodOpen(false);
+          setPage(1);
+        }}
+        okText="确定"
+        style={{ width: 420 }}
+      >
+        <Space size={16} style={{ display: 'flex' }}>
+          <div style={{ flex: 1 }}>
+            <div style={{ color: '#86909c', fontSize: 12, marginBottom: 6 }}>年份</div>
+            <Select
+              value={selYear}
+              onChange={(v) => setSelYear(Number(v))}
+              options={[2024, 2025, 2026, 2027, 2028].map((y) => ({ label: `${y}年`, value: y }))}
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div style={{ flex: 1 }}>
+            <div style={{ color: '#86909c', fontSize: 12, marginBottom: 6 }}>期间</div>
+            <Select
+              value={selMonth}
+              onChange={(v) => setSelMonth(Number(v))}
+              options={Array.from({ length: 12 }).map((_, i) => ({ label: `第${i + 1}期`, value: i + 1 }))}
+              style={{ width: '100%' }}
+            />
+          </div>
+        </Space>
+        <div style={{ marginTop: 12, color: '#86909c', fontSize: 12 }}>
+          当前选择：{periodLabel}（{selectedPeriod}）
+        </div>
+      </Modal>
+
       {/* 快捷查询：字段与金蝶 filter-* 一致 */}
       <Modal
         visible={filterOpen}
@@ -586,6 +636,18 @@ export default function VoucherListPage() {
         style={{ width: 640 }}
       >
         <Form form={form} layout="vertical">
+          <Space size={12} style={{ display: 'flex' }}>
+            <Form.Item label="期间从" field="fromPeriod" style={{ width: 160 }}>
+              <Select
+                allowClear
+                options={periodOptions()}
+                placeholder="不限"
+              />
+            </Form.Item>
+            <Form.Item label="期间到" field="toPeriod" style={{ width: 160 }}>
+              <Select allowClear options={periodOptions()} placeholder="不限" />
+            </Form.Item>
+          </Space>
           <Space size={12} style={{ display: 'flex' }}>
             <Form.Item label="凭证字" field="mark" style={{ width: 120 }}>
               <Input placeholder="记" />
