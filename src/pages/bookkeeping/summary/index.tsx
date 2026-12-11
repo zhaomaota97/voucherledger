@@ -1,73 +1,137 @@
-import React, { useMemo } from 'react';
-import { Card, Table, Tag, Typography } from '@arco-design/web-react';
+import React, { useMemo, useState } from 'react';
+import { Button, Message, Select } from '@arco-design/web-react';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 
 const money = (v: number) => (v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** 账无忧「账簿 → 凭证汇总表」：按期间汇总张数与借贷金额 */
+/**
+ * 凭证汇总表：逆向自金蝶「账簿 → 凭证汇总表」
+ * 列：科目编码205 / 科目名称405 / 借方金额155 / 贷方金额155
+ * 行：按科目汇总当期借贷发生额（无发生额不列），末尾「合计」行
+ */
 export default function VoucherSummaryPage() {
-  const { enterprise, allData } = useEnterprise();
+  const { enterprise, data, allData, period } = useEnterprise() as any;
+  const [periodKey, setPeriodKey] = useState((period?.key || '2026-11') as string);
 
-  const rows = useMemo(() => {
-    const all = (allData?.[enterprise?.id]?.vouchers as any[]) || [];
-    const bucket = new Map<string, { count: number; debit: number; credit: number }>();
-    all.forEach((v) => {
-      const p = String(v.date || '').slice(0, 7);
-      if (!p) return;
-      const cur = bucket.get(p) || { count: 0, debit: 0, credit: 0 };
-      cur.count += 1;
-      (v.entries || []).forEach((e: any) => {
-        cur.debit += Number(e.debit) || 0;
-        cur.credit += Number(e.credit) || 0;
-      });
-      bucket.set(p, cur);
-    });
-    return Array.from(bucket.entries())
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([period, v]) => ({
-        period,
-        count: v.count,
-        debit: Math.round(v.debit * 100) / 100,
-        credit: Math.round(v.credit * 100) / 100,
-        balanced: Math.abs(v.debit - v.credit) < 0.005,
-      }));
-  }, [enterprise, allData]);
-
-  const total = rows.reduce(
-    (acc, r) => ({ count: acc.count + r.count, debit: acc.debit + r.debit, credit: acc.credit + r.credit }),
-    { count: 0, debit: 0, credit: 0 }
+  const monthOptions = useMemo(
+    () =>
+      Array.from({ length: 12 }).map((_, i) => {
+        const m = String(i + 1).padStart(2, '0');
+        return { label: `2026年第${i + 1}期`, value: `2026-${m}` };
+      }),
+    []
   );
 
-  return (
-    <div style={{ padding: 20 }}>
-      <Typography.Title heading={5}>凭证汇总表</Typography.Title>
-      <Typography.Text type="secondary">
-        对应账簿「账簿 → 凭证汇总表」：按会计期间汇总凭证张数与借贷发生额。
-      </Typography.Text>
+  const rows = useMemo(() => {
+    // 跨期间：用账套全量凭证，按选中期过滤
+    const vouchers = ((allData?.[enterprise?.id]?.vouchers || []) as any[]);
+    const bucket = new Map<string, { code: string; name: string; debit: number; credit: number }>();
+    vouchers
+      .filter((v) => String(v.date || '').startsWith(periodKey))
+      .forEach((v) => {
+        (v.entries || []).forEach((e: any) => {
+          const code = String(e.accountCode || '');
+          if (!code) return;
+          const cur = bucket.get(code) || { code, name: e.accountName || '', debit: 0, credit: 0 };
+          cur.debit += Number(e.debit) || 0;
+          cur.credit += Number(e.credit) || 0;
+          if (!cur.name && e.accountName) cur.name = e.accountName;
+          bucket.set(code, cur);
+        });
+      });
+    return Array.from(bucket.values())
+      .filter((r) => r.debit || r.credit)
+      .sort((a, b) => a.code.localeCompare(b.code));
+  }, [allData, enterprise, periodKey]);
 
-      <Card style={{ marginTop: 12 }}>
-        <Table
-          rowKey="period"
-          pagination={false}
-          data={rows}
-          columns={[
-            { title: '会计期间', dataIndex: 'period' },
-            { title: '凭证张数', dataIndex: 'count', align: 'right' },
-            { title: '借方合计', dataIndex: 'debit', align: 'right', render: (v: number) => money(v) },
-            { title: '贷方合计', dataIndex: 'credit', align: 'right', render: (v: number) => money(v) },
-            {
-              title: '平衡',
-              width: 100,
-              render: (_: unknown, r: any) => (r.balanced ? <Tag color="green">平</Tag> : <Tag color="red">不平</Tag>),
-            },
-          ]}
-          summary={() => (
-            <div style={{ padding: '8px 0', textAlign: 'right' }}>
-              合计：{total.count} 张 · 借 {money(total.debit)} / 贷 {money(total.credit)}
-            </div>
-          )}
-        />
-      </Card>
+  const totalDebit = rows.reduce((s, r) => s + r.debit, 0);
+  const totalCredit = rows.reduce((s, r) => s + r.credit, 0);
+
+  const exportCsv = () => {
+    if (!rows.length) {
+      Message.info('没有可导出的数据哦！');
+      return;
+    }
+    const lines = [
+      ['科目编码', '科目名称', '借方金额', '贷方金额'].join(','),
+      ...rows.map((r) => [r.code, `"${r.name}"`, r.debit.toFixed(2), r.credit.toFixed(2)].join(',')),
+      ['', '合计', totalDebit.toFixed(2), totalCredit.toFixed(2)].join(','),
+    ];
+    const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `凭证汇总表-${periodKey}.csv`;
+    a.click();
+  };
+
+  return (
+    <div style={{ padding: 12, background: '#f7f8fa', minHeight: 'calc(100vh - 60px)' }}>
+      <style>{`
+        .vs-wrap { background: #fff; border: 1px solid #e5e6eb; }
+        .vs-toolbar { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-bottom: 1px solid #e5e6eb; }
+        .vs-toolbar .left, .vs-toolbar .right { display: flex; align-items: center; gap: 8px; }
+        .vs-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .vs-table th, .vs-table td { border: 1px solid #e5e6eb; padding: 6px 8px; height: 34px; }
+        .vs-table thead th { background: #fafafa; font-weight: 600; text-align: center; }
+        .vs-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+        .vs-table tr.total td { background: #fafafa; font-weight: 600; }
+        .vs-footer { padding: 6px 10px; color: #86909c; font-size: 12px; border-top: 1px solid #e5e6eb; }
+        @media print { .vs-toolbar, .vs-footer { display: none; } }
+      `}</style>
+
+      <div className="vs-wrap">
+        <div className="vs-toolbar">
+          <div className="left">
+            <Select size="small" value={periodKey} onChange={(v) => setPeriodKey(String(v))} options={monthOptions} style={{ width: 130 }} />
+            <span style={{ fontSize: 12, color: '#86909c' }}>共 {rows.length} 个科目</span>
+          </div>
+          <div className="right">
+            <Button type="primary" size="small" onClick={() => window.print()}>
+              打印
+            </Button>
+            <Button size="small" onClick={exportCsv}>
+              导出
+            </Button>
+          </div>
+        </div>
+
+        <table className="vs-table">
+          <colgroup>
+            <col style={{ width: 205 }} />
+            <col style={{ width: 405 }} />
+            <col style={{ width: 155 }} />
+            <col style={{ width: 155 }} />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>科目编码</th>
+              <th>科目名称</th>
+              <th>借方金额</th>
+              <th>贷方金额</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.code}>
+                <td>{r.code}</td>
+                <td>{r.name}</td>
+                <td className="num">{r.debit ? money(r.debit) : ''}</td>
+                <td className="num">{r.credit ? money(r.credit) : ''}</td>
+              </tr>
+            ))}
+            <tr className="total">
+              <td />
+              <td>合计</td>
+              <td className="num">{money(totalDebit)}</td>
+              <td className="num">{money(totalCredit)}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div className="vs-footer">
+          借方合计 {money(totalDebit)} ／ 贷方合计 {money(totalCredit)}
+        </div>
+      </div>
     </div>
   );
 }
