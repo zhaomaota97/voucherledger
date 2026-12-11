@@ -142,7 +142,9 @@ function AmountCell({
 }
 
 export default function VoucherNewPage() {
-  const { enterprise, data, accounts, period, updateData, locked } = useEnterprise();
+  const { enterprise, data, allData, accounts, period, updateData, updateAllData, locked } = useEnterprise() as any;
+  /** 跨期间更新：查看/编辑历史期间的凭证时不能只写当前期间 */
+  const patchAll = (fn: (cur: any) => any) => (updateAllData ? updateAllData(fn) : updateData(fn));
   const location = useLocation();
   const [word, setWord] = useState('记');
   const [number, setNumber] = useState('');
@@ -211,10 +213,10 @@ export default function VoucherNewPage() {
     [data, period]
   );
 
-  const currentVoucher = useMemo(
-    () => periodVouchers.find((v: any) => String(v.id) === String(currentId)),
-    [periodVouchers, currentId]
-  );
+  const currentVoucher = useMemo(() => {
+    const all: any[] = ((allData as any)?.[enterprise?.id]?.vouchers || []) as any[];
+    return all.find((v: any) => String(v.id) === String(currentId));
+  }, [allData, enterprise, currentId]);
 
   /** 单据只读：已审核 / 已记账 都不可改 */
   const readonly = !!currentVoucher && currentVoucher.status !== 'draft';
@@ -565,7 +567,7 @@ export default function VoucherNewPage() {
           amountFx: num(r.amountFx) || undefined,
           rate: num(r.rate) || undefined,
         }));
-        updateData((current: any) => ({
+        patchAll((current: any) => ({
           ...current,
           vouchers: current.vouchers.map((v: any) =>
             String(v.id) === String(currentId)
@@ -578,7 +580,7 @@ export default function VoucherNewPage() {
         return;
       }
 
-      updateData((current: any) => ({
+      patchAll((current: any) => ({
         ...current,
         vouchers: [{ ...voucherWithExtras, number: finalNumber, attachCount: Number(attach) || 0 }, ...current.vouchers],
       }));
@@ -624,12 +626,76 @@ export default function VoucherNewPage() {
 
       <div className="vp-toolbar">
         <div className="left">
-          <Button type="primary" onClick={() => save(true)} disabled={locked}>
-            保存并新增
-          </Button>
-          <Button onClick={() => save(false)} disabled={locked}>
-            保存
-          </Button>
+          {currentVoucher ? (
+            <>
+              <Button type="primary" onClick={resetNew}>新增</Button>
+              <Button onClick={() => save(false)} disabled={locked || readonly}>保存</Button>
+              <Button onClick={() => window.print()}>打印</Button>
+              <Button
+                onClick={() => {
+                  patchAll((current: any) => ({
+                    ...current,
+                    vouchers: current.vouchers.map((v: any) =>
+                      String(v.id) === String(currentId) ? { ...v, status: 'audited' } : v
+                    ),
+                  }));
+                  Message.success('已审核');
+                }}
+              >
+                审核
+              </Button>
+              <Button
+                onClick={() => {
+                  patchAll((current: any) => {
+                    const source = current.vouchers.find((v: any) => String(v.id) === String(currentId));
+                    if (!source) return current;
+                    return {
+                      ...current,
+                      vouchers: [
+                        {
+                          ...source,
+                          id: `v-${Date.now()}`,
+                          number: `${source.number}-复制`,
+                          status: 'draft',
+                          entries: (source.entries || []).map((e: any, i: number) => ({ ...e, id: `${source.id}-c${i}` })),
+                        },
+                        ...current.vouchers,
+                      ],
+                    };
+                  });
+                  Message.success('已复制为新凭证');
+                }}
+              >
+                复制
+              </Button>
+              <Button
+                status="danger"
+                onClick={() => {
+                  patchAll((current: any) => ({
+                    ...current,
+                    vouchers: current.vouchers.filter((v: any) => String(v.id) !== String(currentId)),
+                  }));
+                  Message.success('已删除');
+                  currentId ? setCurrentId(null) : undefined;
+                  setRows(Array.from({ length: ROWS_MIN }, emptyRow));
+                }}
+              >
+                删除
+              </Button>
+              <Button onClick={() => setCfOpen(rows.find((r) => isCashAccount(r.accountCode))?.key || null)}>
+                现金流量
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button type="primary" onClick={() => save(true)} disabled={locked}>
+                保存并新增
+              </Button>
+              <Button onClick={() => save(false)} disabled={locked}>
+                保存
+              </Button>
+            </>
+          )}
           <Dropdown
             droplist={
               <Menu onClickMenuItem={(key) => {
@@ -772,6 +838,7 @@ export default function VoucherNewPage() {
             {rows.map((r) => (
               <tr key={r.key}>
                 <td className="text-cell summary-cell">
+                  {!currentVoucher && (
                   <span
                     className="summary-pick"
                     title="摘要库"
@@ -784,6 +851,7 @@ export default function VoucherNewPage() {
                   >
                     ≡
                   </span>
+                  )}
                   <input
                     ref={(el) => { inputRefs.current[cellId(r.key, 'summary')] = el; }}
                     className="cell-input"
@@ -902,8 +970,9 @@ export default function VoucherNewPage() {
           </tbody>
           <tfoot>
             <tr>
-              <td className="total-label" colSpan={extras === "none" ? 2 : extras === "qty" ? 4 : 5}>
-                合计：{!balanced && <span className="bad">（差额 {diff.toFixed(2)}）</span>}
+              <td className="total-label" colSpan={extras === 'none' ? 2 : extras === 'qty' ? 4 : 5}>
+                合计：{debitTotal > 0 ? amountToChinese(debitTotal) : ''}
+                {!balanced && <span className="bad">（差额 {diff.toFixed(2)}）</span>}
               </td>
               <td className="amt-cell total" colSpan={11}>
                 <div className="digits">
@@ -925,16 +994,22 @@ export default function VoucherNewPage() {
 
         <div className="vp-maker">
           制单人：{maker}
-          {printCfg.showChinese !== false && debitTotal > 0 && (
-            <span className="cn-amount">　金额大写：{amountToChinese(debitTotal)}</span>
+          {currentVoucher && (
+            <span className="times">
+              录入时间：{String(currentVoucher.createdAt || currentVoucher.date || '-').replace('T', ' ').slice(0, 19)}
+              　最后修改时间：{String(currentVoucher.updatedAt || currentVoucher.createdAt || currentVoucher.date || '-').replace('T', ' ').slice(0, 19)}
+            </span>
           )}
+
         </div>
         <div className="vp-footer">
           <span className="note">注：请勿手工录入结转损益凭证，否则将影响利润表取数。请通过结账-结转损益-自动生成结转损益凭证</span>
-          <span className="btns">
-            <Button type="primary" onClick={() => save(true)}>保存并新增</Button>
-            <Button onClick={() => save(false)}>保存</Button>
-          </span>
+          {!currentVoucher && (
+            <span className="btns">
+              <Button type="primary" onClick={() => save(true)}>保存并新增</Button>
+              <Button onClick={() => save(false)}>保存</Button>
+            </span>
+          )}
         </div>
       </div>
 
@@ -1117,6 +1192,7 @@ const styles = `
 .bad { color: #f53f3f; font-weight: 400; margin-left: 8px; }
 .vp-maker { margin-top: 6px; font-size: 12px; color: #666; }
 .cn-amount { margin-left: 16px; }
+.times { float: right; color: #86909c; }
 .vp-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 22px; }
 .vp-footer .note { color: #f53f3f; font-size: 12px; }
 .vp-footer .btns { display: flex; gap: 8px; }

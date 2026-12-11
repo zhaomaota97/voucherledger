@@ -587,7 +587,7 @@ export default function VoucherListPage() {
                       <>
                         <td rowSpan={entries.length} className="center">{v.date}</td>
                         <td rowSpan={entries.length}>
-                          <a onClick={() => setViewing(v)}>{v.number}</a>
+                          <a onClick={() => history.push(`/bookkeeping/voucher-new?edit=${v.id}`)}>{v.number}</a>
                         </td>
                         <td rowSpan={entries.length} className="center">{`${v.attachCount ?? v.attachments?.length ?? 0} 张`}</td>
                       </>
@@ -742,40 +742,6 @@ export default function VoucherListPage() {
         </div>
       </Modal>
 
-      <Modal
-        visible={!!viewing}
-        title={viewing ? `凭证 ${viewing.number}` : ''}
-        footer={null}
-        onCancel={() => setViewing(null)}
-        style={{ width: 760 }}
-      >
-        {viewing && (
-          <div>
-            <div style={{ marginBottom: 8 }}>
-              日期：{viewing.date} · 摘要：{viewing.summary} · 状态：
-              {(voucherStatusText as any)[viewing.status] || viewing.status}
-            </div>
-            <Table
-              size="small"
-              pagination={false}
-              data={viewing.entries}
-              rowKey={(r: any) => `${r.accountCode}-${r.debit}-${r.credit}`}
-              columns={[
-                { title: '摘要', dataIndex: 'summary' },
-                { title: '科目', render: (_: any, r: any) => `${r.accountCode} ${r.accountName}` },
-                { title: '借方', dataIndex: 'debit', align: 'right', render: (v: number) => (Number(v) ? money(v) : '') },
-                { title: '贷方', dataIndex: 'credit', align: 'right', render: (v: number) => (Number(v) ? money(v) : '') },
-              ]}
-            />
-            <div style={{ marginTop: 12, textAlign: 'right' }}>
-              <Space>
-                <Button onClick={() => writeOff(viewing)}>冲销</Button>
-                <Button onClick={() => window.print()}>打印</Button>
-              </Space>
-            </div>
-          </div>
-        )}
-      </Modal>
     </div>
   );
 }
