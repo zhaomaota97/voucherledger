@@ -95,6 +95,13 @@ export const enterpriseApi = {
   },
   attachments: () => request<{ items: any[] }>('/attachments'),
   cloudReports: () => request<{ items: Record<string, any> }>('/cloud-reports'),
+  reportTrial: (period: string, level = 1) =>
+    request<{ rows: any[]; total: number }>(`/report/trial?period=${period}&from_level=${level}&to_level=${level}`),
+  reportGeneral: (period: string) => request<{ rows: any[] }>(`/report/general?period=${period}`),
+  reportDetail: (period: string, account: string) =>
+    request<{ rows: any[]; beginBalance: number }>(`/report/detail?period=${period}&account=${account}`),
+  reportMulticolumn: (period: string, parent: string) =>
+    request<{ rows: any[]; columns: any[] }>(`/report/multicolumn?period=${period}&parent=${parent}`),
   periodStatus: () => request<{ closed: string[] }>('/periods'),
   closePeriod: (period: string) =>
     request('/periods/close', { method: 'POST', body: JSON.stringify({ period }) }),

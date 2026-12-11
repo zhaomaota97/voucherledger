@@ -43,6 +43,7 @@ export const enterpriseRoutes: IRoute[] = [
     children: [
       { name: '财务台账', key: 'bookkeeping/ledger' },
       { name: '录凭证', key: 'bookkeeping/voucher-new' },
+      { name: '查凭证', key: 'bookkeeping/vouchers' },
       { name: '凭证册', key: 'bookkeeping/book' },
       { name: '发票与归组', key: 'bookkeeping/invoices' },
       { name: '银行对账', key: 'bookkeeping/bank' },
@@ -58,6 +59,7 @@ export const enterpriseRoutes: IRoute[] = [
       { name: '结转结账', key: 'bookkeeping/closing' },
       { name: '结账', key: 'bookkeeping/period-close' },
       { name: '检测报告', key: 'bookkeeping/inspection' },
+      { name: '账簿查询', key: 'bookkeeping/ledger-query' },
       { name: '账簿报表', key: 'bookkeeping/reports' },
       {
         name: '基础设置',
@@ -69,6 +71,8 @@ export const enterpriseRoutes: IRoute[] = [
           { name: '凭证回收站', key: 'bookkeeping/recycle' },
           { name: '附件管理', key: 'bookkeeping/attachments' },
           { name: '凭证字', key: 'bookkeeping/voucher-words' },
+          { name: '系统参数', key: 'bookkeeping/system-params' },
+          { name: '备份与恢复', key: 'bookkeeping/backup' },
         ],
       },
       userSettingGroup(),
