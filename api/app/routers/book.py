@@ -22,7 +22,7 @@ router = APIRouter()
 settings = get_settings()
 STORAGE = Path(settings.storage_dir)
 UPLOAD_DIR = STORAGE / "invoice-images"
-ALLOWED = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".pdf", ".ofd"}
+ALLOWED = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".pdf", ".ofd", ".xlsx", ".xls", ".doc", ".docx", ".csv", ".txt", ".zip"}
 
 
 def period_of(date: str) -> str:
