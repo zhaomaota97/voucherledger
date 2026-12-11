@@ -332,9 +332,12 @@ export default function VoucherNewPage() {
     setAttachBusy(true);
     enterpriseApi
       .uploadAttachment(vid, file)
-      .then(() => {
+      .then(async () => {
         Message.success('附件已上传');
-        return openAttachments();
+        await openAttachments();
+        const res: any = await enterpriseApi.attachments().catch(() => null);
+        const mine = (res?.items || []).filter((x: any) => Number(x.voucher_id) === vid);
+        if (mine.length) setAttach(String(mine.length));
       })
       .catch((e: any) => Message.error(String(e.message || e)))
       .finally(() => setAttachBusy(false));
@@ -838,6 +841,13 @@ export default function VoucherNewPage() {
           </div>
 
           <div className="head-right">
+            <span
+              className="attach-btn"
+              title="凭证附件（点击上传/查看）"
+              onClick={openAttachments}
+            >
+              📎 附件{Number(attach) > 0 ? `(${attach})` : ''}
+            </span>
             <span className="field">
               附单据
               <Input value={attach} onChange={setAttach} style={{ width: 56 }} size="small" />
@@ -1244,10 +1254,18 @@ export default function VoucherNewPage() {
           <div style={{ marginBottom: 10 }}>
             <input
               type="file"
+              multiple
               accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.ofd"
-              onChange={(e) => uploadAttachment(e.target.files?.[0])}
+              onChange={(e) => {
+                const files = Array.from(e.target.files || []);
+                files.forEach((f) => uploadAttachment(f));
+                e.target.value = '';
+              }}
               disabled={attachBusy}
             />
+            <span style={{ color: '#86909c', fontSize: 12, marginLeft: 8 }}>
+              支持图片/PDF/OFD，单个 ≤20MB
+            </span>
           </div>
         )}
         <div style={{ maxHeight: 320, overflow: 'auto' }}>
@@ -1261,6 +1279,20 @@ export default function VoucherNewPage() {
               <span style={{ color: '#86909c', marginLeft: 8, fontSize: 12 }}>
                 {a.created_at ? String(a.created_at).slice(0, 19).replace('T', ' ') : ''}
               </span>
+              <a
+                style={{ color: '#f53f3f', marginLeft: 10, fontSize: 12 }}
+                onClick={async () => {
+                  try {
+                    await enterpriseApi.deleteAttachment(Number(a.id));
+                    Message.success('附件已删除');
+                    openAttachments();
+                  } catch {
+                    Message.error('删除失败');
+                  }
+                }}
+              >
+                删除
+              </a>
             </div>
           ))}
         </div>
@@ -1298,6 +1330,8 @@ const styles = `
 .head-center h1 { font-size: 22px; font-weight: 700; letter-spacing: 6px; margin: 0; }
 .head-center .period { font-size: 12px; color: #666; }
 .head-right { font-size: 13px; color: #333; }
+.attach-btn { cursor: pointer; color: #0089bd; margin-right: 12px; font-size: 12px; }
+.attach-btn:hover { text-decoration: underline; }
 .field { display: inline-flex; align-items: center; gap: 6px; }
 .vp-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .vp-table { border-collapse: collapse; margin: 0 0 10px; }

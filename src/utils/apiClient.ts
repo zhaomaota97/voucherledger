@@ -102,6 +102,7 @@ export const enterpriseApi = {
     return res.json();
   },
   attachments: () => request<{ items: any[] }>('/attachments'),
+  deleteAttachment: (id: number) => request<{ ok: boolean }>(`/attachments/${id}`, { method: 'DELETE' }),
   cloudReports: () => request<{ items: Record<string, any> }>('/cloud-reports'),
   reportTrial: (period: string, level = 1) =>
     request<{ rows: any[]; total: number }>(`/report/trial?period=${period}&from_level=${level}&to_level=${level}`),

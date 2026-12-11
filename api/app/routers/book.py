@@ -248,6 +248,31 @@ async def upload_attachment(
     return {"ok": True, "id": row.id, "url": f"/api/enterprises/{eid}/attachments/{row.id}/file"}
 
 
+@router.delete("/attachments/{aid}")
+def delete_attachment(
+    eid: str,
+    aid: int,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """删除凭证附件（同时清掉磁盘文件）"""
+    ent = resolve_enterprise(db, user, eid)
+    row = db.get(Attachment, aid)
+    if row is None or row.enterprise_id != ent.id:
+        raise HTTPException(404, "附件不存在")
+    stored = row.stored_path
+    db.delete(row)
+    db.add(AuditLog(user_id=user.id, enterprise_id=ent.id, action="attachment.delete", target=row.filename))
+    db.commit()
+    try:
+        target = (STORAGE / stored).resolve()
+        if target.is_file() and STORAGE.resolve() in target.parents:
+            target.unlink()
+    except Exception:
+        pass
+    return {"ok": True}
+
+
 @router.post("/vouchers/{vid}/save-as-template")
 def save_as_template(
     eid: str,
