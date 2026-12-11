@@ -844,8 +844,16 @@ export default function VoucherNewPage() {
         <table className="vp-table">
           <colgroup>
             <col style={{ width: 26 }} />
-            <col style={{ width: extras === 'none' ? '27%' : '20%' }} />
-            <col style={{ width: extras === 'none' ? '27%' : '20%' }} />
+            <col style={{ width: extras === 'none' ? '30%' : '22%' }} />
+            <col style={{ width: 30 }} />
+            <col style={{ width: extras === 'none' ? '30%' : '22%' }} />
+            <col style={{ width: 30 }} />
+            {extras === 'none' && (
+              <>
+                <col style={{ width: 0 }} />
+                <col style={{ width: 0 }} />
+              </>
+            )}
             {extras === 'qty' && (
               <>
                 <col style={{ width: '5%' }} />
@@ -870,7 +878,15 @@ export default function VoucherNewPage() {
             <tr>
               <th className="col_operate" />
               <th>摘要</th>
+              <th className="col_option" />
               <th>会计科目</th>
+              <th className="col_option" />
+              {extras === 'none' && (
+                <>
+                  <th className="col_quantity hidden-col" />
+                  <th className="col_currency hidden-col" />
+                </>
+              )}
               {extras === 'qty' && (
                 <>
                   <th>数量</th>
@@ -951,6 +967,21 @@ export default function VoucherNewPage() {
                     }}
                   />
                 </td>
+                <td className="col_option">
+                  <div className="option">
+                    <a
+                      className="selSummary"
+                      onClick={() => {
+                        if (!readonly) {
+                          loadSummaries();
+                          setSummaryOpen(r.key);
+                        }
+                      }}
+                    >
+                      摘要
+                    </a>
+                  </div>
+                </td>
                 <td className="text-cell account-cell" onClick={() => !readonly && setPickerRow(r.key)}>
                   {r.accountCode ? (
                     <span className="account-picked">
@@ -972,6 +1003,24 @@ export default function VoucherNewPage() {
                     <span className="ph">点击选择科目</span>
                   )}
                 </td>
+                <td className="col_option">
+                  <div className="option">
+                    <a
+                      className="selSub"
+                      onClick={() => {
+                        if (!readonly) setPickerRow(r.key);
+                      }}
+                    >
+                      科目
+                    </a>
+                  </div>
+                </td>
+                {extras === 'none' && (
+                  <>
+                    <td className="col_quantity hidden-col" />
+                    <td className="col_currency hidden-col" />
+                  </>
+                )}
                 {extras === 'qty' && (
                   <>
                     <td className="text-cell">
@@ -1045,7 +1094,7 @@ export default function VoucherNewPage() {
           <tfoot>
             <tr>
               <td className="col_operate" />
-              <td className="total-label" colSpan={extras === 'none' ? 2 : extras === 'qty' ? 4 : 5}>
+              <td className="total-label" colSpan={extras === 'none' ? 4 : extras === 'qty' ? 5 : 6}>
                 合计：{debitTotal > 0 ? amountToChinese(debitTotal) : ''}
                 {!balanced && <span className="bad">（差额 {diff.toFixed(2)}）</span>}
               </td>
@@ -1261,13 +1310,16 @@ const styles = `
 .col_operate .operate a { display: block; width: 16px; height: 16px; line-height: 14px; margin: 0 auto; color: #666; font-size: 14px; cursor: pointer; }
 .col_operate .operate a:hover { color: #0089bd; }
 .col_operate .operate .del { margin-top: 4px; }
-.vp-table thead th { background: #fff; font-weight: 600; color: #555; border-color: #666; }
-.vp-table tbody td { border-color: #cfd4da; }
+.col_option { width: 30px; border-left: 0; text-align: center; padding: 0; }
+.col_option .option a { font-size: 12px; color: #999; cursor: pointer; }
+.col_option .option a:hover { color: #555; }
+.vp-table tbody td.summary-cell, .vp-table tbody td.account-cell { border-right: 0; }
+.hidden-col { display: none; }
+.vp-table thead th { background: #fff; color: #555; border-color: #666; }
 .col_money .tit { display: block; height: 25px; line-height: 25px; }
 .money_unit { height: 22px; line-height: 22px; font-weight: normal; border-top: 1px solid #dadada; display: flex; justify-content: flex-end; padding-right: 1px; }
 .money_unit span { width: 19px; height: 100%; margin-right: 1px; background-color: #fff; text-align: center; font-weight: normal; font-size: 12px; color: #555; }
 .money_unit span.last { margin-right: 0; width: 18px; }
-.thead-money-block th.digit-head:first-of-type { border-left-color: #666 !important; }
 .text-cell { padding: 0; position: relative; }
 .cell-input { width: 100%; height: 100%; border: 0; outline: none; padding: 0 8px; font-size: 13px; background: transparent; }
 .cell-input:focus, .amt-cell.active { background: #f2f8ff; }
