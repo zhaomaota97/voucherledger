@@ -19,7 +19,6 @@ import { useSelector } from 'react-redux';
 import qs from 'query-string';
 import NProgress from 'nprogress';
 import Navbar from './components/NavBar';
-import PageTabs, { type PageTab } from './components/PageTabs';
 import Tour, { TourStep } from './components/Tour';
 import { getUser, getToken } from '@/utils/auth';
 import Footer from './components/Footer';
@@ -218,51 +217,7 @@ function PageLayout() {
     };
     return walk(routes);
   }, [routes]);
-  // 顶部页签：每打开一个页面就多一个，刷新后保留
-  const TAB_KEY = 'vl_page_tabs_v2';
-  const [tabs, setTabs] = useState<PageTab[]>(() => {
-    try {
-      const raw = sessionStorage.getItem(TAB_KEY);
-      return raw ? (JSON.parse(raw) as PageTab[]) : [];
-    } catch {
-      return [];
-    }
-  });
-  const activeTabKey = pathname.replace(/^\//, '');
 
-  useEffect(() => {
-    try {
-      sessionStorage.setItem(TAB_KEY, JSON.stringify(tabs));
-    } catch {
-      /* ignore */
-    }
-  }, [tabs]);
-
-  useEffect(() => {
-    const homeKey = defaultRoute;
-    setTabs((cur) => {
-      const next = cur.filter((t) => t.key !== homeKey);
-      const homeTab: PageTab = { key: homeKey, path: `/${homeKey}`, name: '首页', closable: false };
-      const key = pathname.replace(/^\//, '');
-      if (!key || key === homeKey) return [homeTab, ...next];
-      if (next.some((t) => t.key === key)) return [homeTab, ...next];
-      const route = flattenRoutes.find((r) => r.key === key);
-      const name = (route && route.name) || key;
-      return [homeTab, ...next, { key, path: `/${key}`, name, closable: true }];
-    });
-  }, [pathname, flattenRoutes, defaultRoute]);
-
-  const closeTab = (tab: PageTab) => {
-    setTabs((cur) => {
-      const next = cur.filter((t) => t.key !== tab.key);
-      if (tab.key === activeTabKey) {
-        const fallback = next[next.length - 1];
-        if (fallback) history.push(fallback.path);
-        else history.push(`/${defaultRoute}`);
-      }
-      return next;
-    });
-  };
 
   function onClickMenuItem(key) {
     const currentRoute = flattenRoutes.find((r) => r.key === key);
@@ -391,12 +346,6 @@ function PageLayout() {
           )}
           <Layout className={styles['layout-content']} style={paddingStyle} id="tour-content">
             <div className={styles['layout-content-wrapper']}>
-              <PageTabs
-                tabs={tabs}
-                activeKey={activeTabKey}
-                onSelect={(tab) => history.push(tab.path)}
-                onClose={closeTab}
-              />
               {!!breadcrumb.length && (
                 <div className={styles['layout-breadcrumb']}>
                   <Breadcrumb>
