@@ -139,7 +139,7 @@ function AmountCell({
             autoFocus
           />
         ) : (
-          <div className="amt-static">{text.replace(/\./g, '')}</div>
+          <div className="amt-static">{text.trim() ? Number(text).toFixed(2).replace('.', '') : ''}</div>
         )}
       </div>
     </td>
@@ -251,7 +251,8 @@ export default function VoucherNewPage() {
   }, [allData, enterprise, currentId]);
 
   /** 单据只读：已审核 / 已记账 都不可改 */
-  const readonly = !!currentVoucher && currentVoucher.status !== 'draft';
+  // 只有期间结账/锁账才禁止编辑；已记账/已审核凭证仍可打开修改
+  const readonly = !!locked;
 
   const loadVoucher = (v: any) => {
     if (!v) return;
