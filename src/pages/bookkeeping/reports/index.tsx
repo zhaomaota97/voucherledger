@@ -102,7 +102,7 @@ function KdBalanceSheet({
     ['短期投资', ['1101'], 2],
     ['应收票据', ['1121'], 3],
     ['应收账款', ['1122'], 4],
-    ['预付款项', ['1123'], 5],
+    ['预付账款', ['1123'], 5],
     ['其他应收款', ['1221'], 8],
     ['存货', ['1405'], 9],
     ['固定资产原价', ['1601'], 18],
@@ -112,7 +112,7 @@ function KdBalanceSheet({
     ['短期借款', ['2001'], 31],
     ['应付票据', ['2201'], 32],
     ['应付账款', ['2202'], 33],
-    ['预收款项', ['2203'], 34],
+    ['预收账款', ['2203'], 34],
     ['应付职工薪酬', ['2211'], 35],
     ['应交税费', ['2221'], 36],
     ['其他应付款', ['2241'], 39],
@@ -132,7 +132,7 @@ function KdBalanceSheet({
   const assetLines = ASSETS.map(([name, codes, no]) => {
     const e = pick(assets, codes, 'ending');
     const o = pick(assets, codes, 'opening');
-    return { name, no, ending: pos(e), opening: pos(o), reclassEnding: neg(e), reclassOpening: neg(o) };
+    return { name, no, ending: e, opening: o };
   });
   const reclassInto = (codes: string[], key: 'ending' | 'opening') =>
     assetLines
@@ -150,7 +150,7 @@ function KdBalanceSheet({
     ...EQUITY.map(([name, codes, no]) => {
       const e = pick(equity, codes, 'ending');
       const o = pick(equity, codes, 'opening');
-      return { name, no, ending: Math.max(0, -e), opening: Math.max(0, -o) };
+      return { name, no, ending: -e, opening: -o };
     }),
   ];
 
