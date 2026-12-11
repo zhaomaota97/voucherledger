@@ -1352,8 +1352,8 @@ export default function VoucherNewPage() {
       </Modal>
       <AttachViewer
         visible={attachViewerOpen}
-        voucherId={currentId ? Number(currentId) : null}
-        voucherNumber={currentVoucher?.number}
+        voucherId={null}
+        voucherNumber={currentVoucher?.number || (currentId ? String(currentId) : undefined)}
         onClose={() => setAttachViewerOpen(false)}
         onChanged={() => openAttachments()}
       />
