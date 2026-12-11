@@ -83,6 +83,7 @@ function KdBalanceSheet({
   assetOpeningTotal,
   liabilityEquityOpeningTotal,
   trial = [],
+  janOpening = [],
 }: {
   periodKey: string;
   assets: any[];
@@ -93,6 +94,7 @@ function KdBalanceSheet({
   assetOpeningTotal?: number;
   liabilityEquityOpeningTotal?: number;
   trial?: any[];
+  janOpening?: any[];
 }) {
   const pick = (rows: any[], prefixes: string[], key: 'ending' | 'opening') =>
     rows
@@ -136,6 +138,20 @@ function KdBalanceSheet({
     return side === 'debit' ? debit - credit : credit - debit;
   };
 
+  // 「年初数」= 2026-01 那份期初余额（不是当期期初）
+  const janPick = (prefixes: string[], side: 'debit' | 'credit') => {
+    let debit = 0;
+    let credit = 0;
+    (janOpening || []).forEach((r: any) => {
+      const code = String(r.code || '');
+      if (!prefixes.some((p) => code.startsWith(p))) return;
+      debit += Number(r.debit ?? 0) || 0;
+      credit += Number(r.credit ?? 0) || 0;
+    });
+    return side === 'debit' ? debit - credit : credit - debit;
+  };
+  const hasJan = (janOpening || []).length > 0;
+
   const EQUITY: [string, string[], number][] = [
     ['实收资本', ['3001'], 48],
     ['盈余公积', ['3101'], 50],
@@ -150,7 +166,7 @@ function KdBalanceSheet({
   const hasTrial = (trial || []).length > 0;
   const assetLines = ASSETS.map(([name, codes, no]) => {
     const e = hasTrial ? trialPick(codes, 'end', 'debit') : pick(assets, codes, 'ending');
-    const o = hasTrial ? trialPick(codes, 'begin', 'debit') : pick(assets, codes, 'opening');
+    const o = hasJan ? janPick(codes, 'debit') : hasTrial ? trialPick(codes, 'begin', 'debit') : pick(assets, codes, 'opening');
     return { name, no, ending: e, opening: o };
   });
   const reclassInto = (codes: string[], key: 'ending' | 'opening') =>
@@ -165,13 +181,14 @@ function KdBalanceSheet({
     ...LIABS.map(([name, codes, no]) => {
       // 优先用余额表（与期末同源），保证期初/期末口径一致
       const e = hasTrial ? trialPick(codes, 'end') : pick(liabilities, codes, 'ending');
-      const o = hasTrial ? trialPick(codes, 'begin') : pick(liabilities, codes, 'opening');
+      const o = hasJan ? janPick(codes, 'credit') : hasTrial ? trialPick(codes, 'begin') : pick(liabilities, codes, 'opening');
       return { name, no, ending: e, opening: o };
     }),
     ...EQUITY.map(([name, codes, no]) => {
       const e = hasTrial ? trialPick(codes, 'end') : pick(equity, codes, 'ending');
-      let o = hasTrial ? trialPick(codes, 'begin') : pick(equity, codes, 'opening');
-      if (name.includes('未分配利润') && hasTrial) o = equityOpeningOnly3104;
+      let o = hasJan ? janPick(codes, 'credit') : hasTrial ? trialPick(codes, 'begin') : pick(equity, codes, 'opening');
+      if (name.includes('未分配利润') && hasJan) o = janPick(['3104'], 'credit');
+      else if (name.includes('未分配利润') && hasTrial) o = equityOpeningOnly3104;
       return { name, no, ending: e, opening: o };
     }),
   ];
@@ -726,6 +743,7 @@ export default function ReportsPage() {
           assetOpeningTotal={assetOpeningTotal}
           liabilityEquityOpeningTotal={liabilityEquityOpeningTotal}
           trial={trialBalance as any}
+          janOpening={(((allData as any)?.[enterprise?.id]?.openings || {})['2026-01'] || []) as any}
         />
       </Tabs.TabPane>
 
