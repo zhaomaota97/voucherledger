@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { Button, DatePicker, Dropdown, Input, Menu, Message, Modal, Select, Switch, Tag } from '@arco-design/web-react';
 import { IconDown } from '@arco-design/web-react/icon';
 import moneyRp from '@/assets/money_rp.png';
+import AttachViewer from '@/components/AttachViewer';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { createCustomVoucher, voucherStatusText } from '@/bookkeeping/utils';
 import { getUser } from '@/utils/auth';
@@ -171,6 +172,7 @@ export default function VoucherNewPage() {
   const [attachOpen, setAttachOpen] = useState(false);
   const [attachItems, setAttachItems] = useState<any[]>([]);
   const [attachBusy, setAttachBusy] = useState(false);
+  const [attachViewerOpen, setAttachViewerOpen] = useState(false);
   const [attachAll, setAttachAll] = useState<any[]>([]);
   const [cfOpen, setCfOpen] = useState<string | null>(null);
   const [cfItems, setCfItems] = useState<{ name: string; group: string }[]>([]);
@@ -858,7 +860,7 @@ export default function VoucherNewPage() {
             <span
               className="attach-btn"
               title="凭证附件（点击上传/查看）"
-              onClick={openAttachments}
+              onClick={() => setAttachViewerOpen(true)}
             >
               📎 附件{Number(attach) > 0 ? `(${attach})` : ''}
             </span>
@@ -1348,6 +1350,13 @@ export default function VoucherNewPage() {
           </div>
         </div>
       </Modal>
+      <AttachViewer
+        visible={attachViewerOpen}
+        voucherId={currentId ? Number(currentId) : null}
+        voucherNumber={currentVoucher?.number}
+        onClose={() => setAttachViewerOpen(false)}
+        onChanged={() => openAttachments()}
+      />
       <AccountPicker
         visible={!!pickerRow}
         accounts={(accounts || []).map((a) => ({ code: a.code, name: a.name, category: (a as any).category }))}
