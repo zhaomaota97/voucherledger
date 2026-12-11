@@ -17,6 +17,7 @@ import { useHistory } from 'react-router-dom';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { formatDate, formatMoney, removeVoucher, voucherStatusText } from '@/bookkeeping/utils';
 import { buildVoucherEntriesCsv, downloadCsv } from '@/bookkeeping/export';
+import { enterpriseApi } from '@/utils/apiClient';
 
 const money = (v: number) => (v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -82,6 +83,86 @@ export default function VoucherListPage() {
     Message.success(`${label} ${targets.length} 张`);
     setSelected([]);
   };
+  const buildNumber = async (word = '记') => {
+    const key = period?.key || '2026-11';
+    const tag = key.replace('-', '');
+    try {
+      const res: any = await enterpriseApi.nextVoucherNumber(key, word);
+      return `${word}-${tag}-${String(res.next).padStart(3, '0')}`;
+    } catch {
+      const count = (data?.vouchers || []).filter((v: any) => (v.date || '').startsWith(key)).length;
+      return `${word}-${tag}-${String(count + 1).padStart(3, '0')}`;
+    }
+  };
+
+  /** 冲销：生成一张借贷方向相反、摘要带「冲销」的凭证 */
+  const writeOff = async (v: any) => {
+    const number = await buildNumber(String(v.number || '记').split('-')[0]);
+    const entries = (v.entries || []).map((e: any, i: number) => ({
+      ...e,
+      id: `${number}-w${i}`,
+      debit: Number(e.credit) || 0,
+      credit: Number(e.debit) || 0,
+      summary: `冲销 ${v.number}`.slice(0, 60),
+    }));
+    updateData((current: any) => ({
+      ...current,
+      vouchers: [
+        {
+          id: `v-${Date.now()}`,
+          number,
+          date: v.date,
+          summary: `冲销 ${v.number}`,
+          status: 'draft',
+          source: 'manual',
+          entries,
+        },
+        ...current.vouchers,
+      ],
+    }));
+    log?.('冲销凭证', `${v.number} → ${number}`);
+    Message.success(`已生成冲销凭证 ${number}`);
+  };
+
+  /** 合并：把选中的多张凭证并成一张（日期必须相同） */
+  const mergeSelected = async () => {
+    const picked = (data?.vouchers || []).filter((v: any) => selected.includes(v.id));
+    if (picked.length < 2) {
+      Message.info('至少选两张凭证');
+      return;
+    }
+    const dates = new Set(picked.map((v: any) => v.date));
+    if (dates.size > 1) {
+      Message.error('只能合并日期相同的凭证');
+      return;
+    }
+    const word = String(picked[0].number || '记').split('-')[0];
+    const number = await buildNumber(word);
+    const entries = picked.flatMap((v: any) =>
+      (v.entries || []).map((e: any, i: number) => ({
+        ...e,
+        id: `${number}-m${entriesSafe(v)}-${i}`,
+      }))
+    );
+    const merged = {
+      id: `v-${Date.now()}`,
+      number,
+      date: picked[0].date,
+      summary: `合并 ${picked.map((v: any) => v.number).join('、')}`.slice(0, 80),
+      status: 'draft',
+      source: 'manual',
+      entries,
+    };
+    updateData((current: any) => ({
+      ...current,
+      vouchers: [merged, ...current.vouchers.filter((v: any) => !selected.includes(v.id))],
+    }));
+    log?.('合并凭证', `${picked.length} 张 → ${number}`);
+    Message.success(`已合并为 ${number}`);
+    setSelected([]);
+  };
+
+  const entriesSafe = (v: any) => String(v.id).replace(/[^a-zA-Z0-9]/g, '').slice(-6);
   const remove = (v: any) => {
     Modal.confirm({
       title: `删除凭证 ${v.number}？`,
@@ -152,6 +233,7 @@ export default function VoucherListPage() {
         <Space size={8}>
           <a onClick={() => setViewing(v)}>查看</a>
           <a onClick={() => copyVoucher(v)}>复制</a>
+          <a onClick={() => writeOff(v)}>冲销</a>
           <Popconfirm title="确认删除？" onOk={() => remove(v)}>
             <a style={{ color: '#f53f3f' }}>删除</a>
           </Popconfirm>
@@ -201,6 +283,9 @@ export default function VoucherListPage() {
           </Button>
           <Button disabled={!selected.length} onClick={() => setStatus('posted', 'audited', '取消记账')}>
             取消记账
+          </Button>
+          <Button disabled={selected.length < 2} onClick={mergeSelected}>
+            合并
           </Button>
           <Button
             onClick={() => {
