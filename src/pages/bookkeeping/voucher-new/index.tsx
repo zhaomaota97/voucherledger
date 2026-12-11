@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Button, DatePicker, Dropdown, Input, Menu, Message, Modal, Select, Switch, Tag } from '@arco-design/web-react';
 import { IconDown } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
@@ -142,6 +143,7 @@ function AmountCell({
 
 export default function VoucherNewPage() {
   const { enterprise, data, accounts, period, updateData, locked } = useEnterprise();
+  const location = useLocation();
   const [word, setWord] = useState('记');
   const [number, setNumber] = useState('');
   const [date, setDate] = useState<Date | undefined>(undefined);
@@ -241,6 +243,14 @@ export default function VoucherNewPage() {
     setRows(entries.length ? [...entries, ...Array.from({ length: Math.max(0, ROWS_MIN - entries.length) }, emptyRow)] : Array.from({ length: ROWS_MIN }, emptyRow));
     setCurrentId(String(v.id));
   };
+
+  // 从「查凭证 → 修改」跳过来时直接载入该单据
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get('edit');
+    if (!id) return;
+    const target = ((data as any).vouchers || []).find((v: any) => String(v.id) === String(id));
+    if (target) loadVoucher(target);
+  }, [location.search, (data as any).vouchers.length]);
 
   const resetNew = () => {
     setCurrentId(null);

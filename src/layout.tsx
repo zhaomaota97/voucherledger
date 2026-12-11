@@ -133,8 +133,23 @@ function PageLayout() {
   const [routes, defaultRoute] = useRoute(userInfo?.permissions, scope);
   const defaultSelectedKeys = [currentComponent || defaultRoute];
   const paths = (currentComponent || defaultRoute).split('/');
+  /** 找到某个菜单项在路由树里的祖先分组 key（不含自己） */
+  function findAncestorKeys(list: any[], targetKey: string, trail: string[] = []): string[] | null {
+    for (const item of list || []) {
+      if (item.key === targetKey) return trail;
+      if (item.children && item.children.length) {
+        const found = findAncestorKeys(item.children, targetKey, [...trail, item.key]);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+
   const defaultOpenKeys = Array.from(
-    new Set([routes[0]?.key, ...paths.slice(0, paths.length - 1)].filter(Boolean))
+    new Set([
+      routes[0]?.key,
+      ...(findAncestorKeys(routes, (currentComponent || defaultRoute).replace(/^\//, '')) || []),
+    ].filter(Boolean))
   );
 
   const [breadcrumb, setBreadCrumb] = useState([]);
@@ -252,23 +267,12 @@ function PageLayout() {
   }
 
   function updateMenuStatus() {
-    const pathKeys = pathname.split('/');
-    const newSelectedKeys: string[] = [];
-    const newOpenKeys: string[] = [...openKeys];
-    while (pathKeys.length > 0) {
-      const currentRouteKey = pathKeys.join('/');
-      const menuKey = currentRouteKey.replace(/^\//, '');
-      const menuType = menuMap.current.get(menuKey);
-      if (menuType && menuType.menuItem) {
-        newSelectedKeys.push(menuKey);
-      }
-      if (menuType && menuType.subMenu && !openKeys.includes(menuKey)) {
-        newOpenKeys.push(menuKey);
-      }
-      pathKeys.pop();
-    }
+    const menuKey = pathname.replace(/^\//, '');
+    const newSelectedKeys: string[] = [menuKey];
+    // 手风琴：只展开当前页面所在的那条分支
+    const ancestors = findAncestorKeys(routes, menuKey) || [];
     setSelectedKeys(newSelectedKeys);
-    setOpenKeys(newOpenKeys);
+    setOpenKeys(ancestors);
   }
 
   useEffect(() => {
@@ -304,11 +308,14 @@ function PageLayout() {
               <div className={styles['menu-wrapper']} id="tour-menu">
                 <Menu
                   collapse={collapsed}
+                  accordion
                   onClickMenuItem={onClickMenuItem}
                   selectedKeys={selectedKeys}
                   openKeys={openKeys}
-                  onClickSubMenu={(_, openKeys) => {
-                    setOpenKeys(openKeys);
+                  onClickSubMenu={(key) => {
+                    // 手风琴：点谁就只展开那条分支
+                    const ancestors = findAncestorKeys(routes, String(key)) || [];
+                    setOpenKeys(Array.from(new Set([...ancestors, String(key)])));
                   }}
                 >
                   {renderRoutes(locale)(routes, 1)}
