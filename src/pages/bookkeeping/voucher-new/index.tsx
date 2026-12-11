@@ -282,13 +282,14 @@ export default function VoucherNewPage() {
     setCurrentId(String(v.id));
   };
 
-  // 从「查凭证 → 修改」跳过来时直接载入该单据
+  // 从「查凭证 → 修改」跳过来时直接载入该单据（跨期间，必须用全量数据）
   useEffect(() => {
     const id = new URLSearchParams(location.search).get('edit');
     if (!id) return;
-    const target = ((data as any).vouchers || []).find((v: any) => String(v.id) === String(id));
+    const all: any[] = ((allData as any)?.[enterprise?.id]?.vouchers || []) as any[];
+    const target = all.find((v: any) => String(v.id) === String(id));
     if (target) loadVoucher(target);
-  }, [location.search, (data as any).vouchers.length]);
+  }, [location.search, (data as any).vouchers.length, allData]);
 
   const resetNew = () => {
     setCurrentId(null);
