@@ -38,7 +38,7 @@ const toEditable = (rows: OpeningRow[]): EditableRow[] =>
   rows.map((row) => ({ ...row, _key: makeKey() }));
 
 export default function OpeningPage() {
-  const { enterprise, opening, setOpening, accounts } = useEnterprise();
+  const { enterprise, opening, setOpening, accounts, data, allData, period } = useEnterprise() as any;
   const [rows, setRows] = useState<EditableRow[]>(() => toEditable(opening));
   const [importing, setImporting] = useState(false);
   const [keyword, setKeyword] = useState('');
@@ -46,6 +46,38 @@ export default function OpeningPage() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const totals = useMemo(() => openingTotals(rows), [rows]);
+
+  const periodKey = (period?.key as string) || '2026-11';
+
+  /** 本年累计借贷：年初到当前期间的所有分录 */
+  const ytdMap = useMemo(() => {
+    const map = new Map<string, { d: number; c: number }>();
+    const vouchers = ((allData?.[enterprise?.id]?.vouchers || []) as any[]);
+    vouchers.forEach((v) => {
+      const month = String(v.date || '').slice(0, 7);
+      if (!month || month > periodKey) return;
+      (v.entries || []).forEach((e: any) => {
+        const code = String(e.accountCode || '');
+        if (!code) return;
+        const cur = map.get(code) || { d: 0, c: 0 };
+        cur.d += Number(e.debit) || 0;
+        cur.c += Number(e.credit) || 0;
+        map.set(code, cur);
+      });
+    });
+    return map;
+  }, [allData, enterprise, periodKey]);
+
+  /** 年初余额：当年第一期（2026-01）的期初 */
+  const yearBeginMap = useMemo(() => {
+    const map = new Map<string, number>();
+    const openings = (allData?.[enterprise?.id]?.openings || {}) as Record<string, any[]>;
+    const jan = openings[`${periodKey.slice(0, 4)}-01`] || [];
+    jan.forEach((o: any) => {
+      map.set(String(o.code), (Number(o.debit) || 0) - (Number(o.credit) || 0));
+    });
+    return map;
+  }, [allData, enterprise, periodKey]);
 
   /** 显示视图：404 个科目时默认只看有余额的，避免翻页找数 */
   const visibleRows = useMemo(() => {
@@ -90,6 +122,14 @@ export default function OpeningPage() {
     setRows((current) => current.map((row, i) => (i === index ? { ...row, ...next } : row)));
   };
 
+  const patchByKey = (key: string, next: Partial<OpeningRow>) => {
+    setRows((current) => current.map((row) => (row._key === key ? { ...row, ...next } : row)));
+  };
+
+  const removeByKey = (key: string) => {
+    setRows((current) => current.filter((row) => row._key !== key));
+  };
+
   const addRow = () => {
     setRows((current) => [...current, { _key: makeKey(), code: '', name: '', debit: 0, credit: 0 }]);
   };
@@ -120,66 +160,78 @@ export default function OpeningPage() {
   const columns = [
     {
       title: '科目编码',
-      width: 150,
-      render: (_: unknown, __: EditableRow, index: number) => (
-        <Input
-          value={rows[index].code}
-          placeholder="如 1002"
-          onChange={(value) => patch(index, { code: value })}
-        />
-      ),
+      width: 125,
+      render: (_: unknown, row: EditableRow) => row.code,
     },
     {
       title: '科目名称',
-      width: 260,
-      render: (_: unknown, __: EditableRow, index: number) => (
-        <Input
-          value={rows[index].name}
-          placeholder="如 银行存款"
-          onChange={(value) => patch(index, { name: value })}
-        />
+      width: 255,
+      render: (_: unknown, row: EditableRow) => row.name,
+    },
+    {
+      title: '方向',
+      width: 65,
+      align: 'center' as const,
+      render: (_: unknown, row: EditableRow) => (
+        <select
+          value={(Number(row.debit) || 0) - (Number(row.credit) || 0) >= 0 ? '借' : '贷'}
+          style={{ width: 52, height: 28, border: '1px solid #e5e6eb', borderRadius: 3 }}
+          onChange={(e) => {
+            const signed = (Number(row.debit) || 0) - (Number(row.credit) || 0);
+            const amount = Math.abs(signed);
+            patchByKey(row._key, e.target.value === '贷' ? { debit: 0, credit: amount } : { debit: amount, credit: 0 });
+          }}
+        >
+          <option value="借">借</option>
+          <option value="贷">贷</option>
+        </select>
       ),
     },
     {
-      title: '期初借方',
-      width: 200,
+      title: '期初余额',
+      width: 105,
       align: 'right' as const,
-      render: (_: unknown, __: EditableRow, index: number) => (
+      render: (_: unknown, row: EditableRow) => (
         <InputNumber
-          value={rows[index].debit}
+          value={Math.abs((Number(row.debit) || 0) - (Number(row.credit) || 0))}
           min={0}
           precision={2}
           hideControl
           style={{ width: '100%' }}
-          onChange={(value) => patch(index, { debit: Number(value) || 0 })}
+          onChange={(value) => {
+            const amount = Number(value) || 0;
+            const isCredit = (Number(row.debit) || 0) - (Number(row.credit) || 0) < 0;
+            patchByKey(row._key, isCredit ? { debit: 0, credit: amount } : { debit: amount, credit: 0 });
+          }}
         />
       ),
     },
     {
-      title: '期初贷方',
-      width: 200,
+      title: '本年累计借方',
+      width: 105,
       align: 'right' as const,
-      render: (_: unknown, __: EditableRow, index: number) => (
-        <InputNumber
-          value={rows[index].credit}
-          min={0}
-          precision={2}
-          hideControl
-          style={{ width: '100%' }}
-          onChange={(value) => patch(index, { credit: Number(value) || 0 })}
-        />
-      ),
+      render: (_: unknown, row: EditableRow) => formatMoney(ytdMap.get(row.code)?.d || 0),
+    },
+    {
+      title: '本年累计贷方',
+      width: 105,
+      align: 'right' as const,
+      render: (_: unknown, row: EditableRow) => formatMoney(ytdMap.get(row.code)?.c || 0),
+    },
+    {
+      title: '年初余额',
+      width: 105,
+      align: 'right' as const,
+      render: (_: unknown, row: EditableRow) => {
+        const v = yearBeginMap.get(row.code) || 0;
+        return v ? formatMoney(Math.abs(v)) : '';
+      },
     },
     {
       title: '',
-      width: 60,
-      render: (_: unknown, __: EditableRow, index: number) => (
-        <Button
-          type="text"
-          status="danger"
-          icon={<IconDelete />}
-          onClick={() => removeRow(index)}
-        />
+      width: 50,
+      render: (_: unknown, row: EditableRow) => (
+        <Button type="text" status="danger" icon={<IconDelete />} onClick={() => removeByKey(row._key)} />
       ),
     },
   ];
