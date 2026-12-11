@@ -4,6 +4,7 @@ import {
   Checkbox,
   DatePicker,
   Dropdown,
+  Form,
   Input,
   Menu,
   Message,
@@ -24,21 +25,26 @@ import { enterpriseApi } from '@/utils/apiClient';
 const money = (v: number) => (v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
- * 查凭证：照金蝶「查凭证」复刻
- * 工具栏：期间 | 快捷查询 | 刷新            新增 复制 打印 导出 审核 更多 回收站
- * 表头：□ 日期↑ | 凭证字号 | 附单据 | 摘要 | 科目 | 借方金额 | 贷方金额 | 制单人 | 审核人 | 操作
- * 每条分录一行，日期/凭证字号/附单据/制单人/审核人/操作按凭证合并单元格；操作 = 修改/删除/插入
+ * 查凭证：逆向自金蝶 voucher-list.jsp
+ * 过滤项（JS 里的 filter-* 控件）：凭证字 mark / 凭证号 num / 摘要 summary / 科目 subject /
+ *   金额 fromAmount-toAmount / 审核状态 status / 制单人 userName / 期间 fromPeriod-toPeriod
+ * 菜单：复制▾ 打印▾ 审核▾ 更多▾（凭证号整理 / 凭证号移动 / 导入凭证 / 导出列表 / 批量删除 / 凭证合并 / 凭证合并设置）
+ * 列宽（实测 DOM）：25 / 85 / 85 / 85 / 310 / 463 / 105 / 105 / 85 / 85 / 55
  */
 export default function VoucherListPage() {
   const { data, period, updateData, log } = useEnterprise() as any;
   const history = useHistory();
-  const [keyword, setKeyword] = useState('');
-  const [accountFilter, setAccountFilter] = useState('');
+  const [filters, setFilters] = useState<any>({});
   const [range, setRange] = useState<any>(undefined);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [form] = Form.useForm();
   const [selected, setSelected] = useState<string[]>([]);
   const [viewing, setViewing] = useState<any>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(100);
+  const [mergeCfgOpen, setMergeCfgOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [moveTo, setMoveTo] = useState('');
 
   const periodKey = period?.key || '';
 
@@ -56,25 +62,36 @@ export default function VoucherListPage() {
         if (rangeBounds) {
           if (day < rangeBounds.from || day > rangeBounds.to) return false;
         } else if (!day.startsWith(periodKey)) return false;
-        if (keyword) {
-          const text = [v.number, v.summary, ...(v.entries || []).map((e: any) => `${e.accountCode} ${e.accountName} ${e.summary}`)]
-            .join(' ');
-          if (!text.includes(keyword)) return false;
+
+        const f = filters || {};
+        if (f.mark && !String(v.number || '').startsWith(`${f.mark}-`)) return false;
+        if (f.num && !String(v.number || '').endsWith(`-${String(f.num).padStart(3, '0')}`)) return false;
+        if (f.status === 'draft' && v.status !== 'draft') return false;
+        if (f.status === 'audited' && v.status !== 'audited') return false;
+        if (f.status === 'posted' && v.status !== 'posted') return false;
+        if (f.userName && !String(v.createdBy || '').includes(f.userName)) return false;
+        if (f.summary && !(v.entries || []).some((e: any) => String(e.summary || v.summary).includes(f.summary))) return false;
+        if (f.subject && !(v.entries || []).some((e: any) => `${e.accountCode} ${e.accountName}`.includes(f.subject))) return false;
+        if (f.fromAmount || f.toAmount) {
+          const debit = (v.entries || []).reduce((s: number, e: any) => s + (Number(e.debit) || 0), 0);
+          const from = Number(f.fromAmount || 0);
+          const to = Number(f.toAmount || Number.MAX_SAFE_INTEGER);
+          if (debit < from || debit > to) return false;
         }
-        if (accountFilter && !(v.entries || []).some((e: any) => String(e.accountCode).startsWith(accountFilter))) return false;
         return true;
       })
       .slice()
       .sort((a: any, b: any) => String(a.date).localeCompare(String(b.date)) || String(a.number).localeCompare(String(b.number)));
-  }, [data, periodKey, rangeBounds, keyword, accountFilter]);
+  }, [data, periodKey, rangeBounds, filters]);
 
   const paged = useMemo(() => {
     const start = (page - 1) * pageSize;
     return vouchers.slice(start, start + pageSize);
   }, [vouchers, page, pageSize]);
-
   const totalPages = Math.max(1, Math.ceil(vouchers.length / pageSize));
-  const entryCount = vouchers.reduce((s: number, v: any) => s + Math.max(1, (v.entries || []).length), 0);
+  const allChecked = paged.length > 0 && paged.every((v: any) => selected.includes(String(v.id)));
+  const selectedVouchers = () => (data?.vouchers || []).filter((v: any) => selected.includes(String(v.id)));
+
   const totalDebit = vouchers.reduce(
     (s: number, v: any) => s + (v.entries || []).reduce((x: number, e: any) => x + (Number(e.debit) || 0), 0),
     0
@@ -84,26 +101,20 @@ export default function VoucherListPage() {
     0
   );
 
-  const selectedVouchers = () => (data?.vouchers || []).filter((v: any) => selected.includes(String(v.id)));
-  const allChecked = paged.length > 0 && paged.every((v: any) => selected.includes(String(v.id)));
-
   const toggleAll = () => {
-    if (allChecked) {
-      setSelected((cur) => cur.filter((id) => !paged.some((v: any) => String(v.id) === id)));
-    } else {
-      setSelected((cur) => Array.from(new Set([...cur, ...paged.map((v: any) => String(v.id))])));
-    }
+    if (allChecked) setSelected((cur) => cur.filter((id) => !paged.some((v: any) => String(v.id) === id)));
+    else setSelected((cur) => Array.from(new Set([...cur, ...paged.map((v: any) => String(v.id))])));
   };
 
   const setStatus = (from: string, to: string, label: string) => {
     const ids = new Set(selected);
     if (!ids.size) {
-      Message.info('请先勾选凭证');
+      Message.info(`请先选择你想要${label}的凭证！`);
       return;
     }
     const targets = (data?.vouchers || []).filter((v: any) => ids.has(v.id) && v.status === from);
     if (!targets.length) {
-      Message.warning(`所选凭证里没有「${(voucherStatusText as any)[from]}」的`);
+      Message.warning(`所选凭证状态不符，无法${label}`);
       return;
     }
     updateData((current: any) => ({
@@ -111,25 +122,7 @@ export default function VoucherListPage() {
       vouchers: current.vouchers.map((v: any) => (ids.has(v.id) && v.status === from ? { ...v, status: to } : v)),
     }));
     log?.(label, `${targets.length} 张`);
-    Message.success(`${label} ${targets.length} 张`);
-    setSelected([]);
-  };
-
-  const copySelected = () => {
-    const picked = selectedVouchers();
-    if (!picked.length) {
-      Message.info('请先勾选凭证');
-      return;
-    }
-    const copies = picked.map((v: any) => ({
-      ...v,
-      id: `v-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      number: `${v.number}-复制`,
-      status: 'draft',
-      entries: (v.entries || []).map((e: any, i: number) => ({ ...e, id: `${v.id}-c${i}` })),
-    }));
-    updateData((current: any) => ({ ...current, vouchers: [...copies, ...current.vouchers] }));
-    Message.success(`已复制 ${copies.length} 张`);
+    Message.success(`${label}成功 ${targets.length} 张`);
     setSelected([]);
   };
 
@@ -143,6 +136,88 @@ export default function VoucherListPage() {
     }
   };
 
+  const copyVouchers = async () => {
+    const picked = selectedVouchers();
+    if (!picked.length) {
+      Message.info('请选择要复制的凭证！');
+      return;
+    }
+    // 金蝶「复制凭证」是复制到指定月份；这里默认复制到当前期间，号由服务端取
+    const copies = [];
+    for (const v of picked) {
+      const number = await buildNumber(String(v.number || '记').split('-')[0], periodKey);
+      copies.push({
+        ...v,
+        id: `v-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        number,
+        date: `${periodKey}-01`,
+        status: 'draft',
+        entries: (v.entries || []).map((e: any, i: number) => ({ ...e, id: `${number}-c${i}` })),
+      });
+    }
+    updateData((current: any) => ({ ...current, vouchers: [...copies, ...current.vouchers] }));
+    Message.success(`复制成功 ${copies.length} 张（已复制到 ${periodKey}）`);
+    setSelected([]);
+  };
+
+  /** 凭证号整理：按日期顺序把本期间凭证重新编号 */
+  const renumber = () => {
+    const list = (data?.vouchers || [])
+      .filter((v: any) => String(v.date || '').startsWith(periodKey))
+      .slice()
+      .sort((a: any, b: any) => String(a.date).localeCompare(String(b.date)) || String(a.number).localeCompare(String(b.number)));
+    const counters = new Map<string, number>();
+    const updates = new Map<string, string>();
+    list.forEach((v: any) => {
+      const word = String(v.number || '记').split('-')[0];
+      const next = (counters.get(word) || 0) + 1;
+      counters.set(word, next);
+      updates.set(String(v.id), `${word}-${periodKey.replace('-', '')}-${String(next).padStart(3, '0')}`);
+    });
+    updateData((current: any) => ({
+      ...current,
+      vouchers: current.vouchers.map((v: any) =>
+        updates.has(String(v.id)) ? { ...v, number: updates.get(String(v.id)) } : v
+      ),
+    }));
+    log?.('凭证号整理', `${updates.size} 张`);
+    Message.success(`已整理 ${updates.size} 张凭证的凭证号`);
+  };
+
+  /** 凭证号移动：把选中的一张凭证移到指定号，其它顺延 */
+  const doMove = () => {
+    const picked = selectedVouchers();
+    if (picked.length !== 1) {
+      Message.info('请选择一张凭证再移动号');
+      return;
+    }
+    const target = Number(moveTo);
+    if (!Number.isFinite(target) || target <= 0) {
+      Message.error('请输入目标凭证号');
+      return;
+    }
+    const v = picked[0];
+    const word = String(v.number || '记').split('-')[0];
+    const tag = String(v.number || '').split('-')[1];
+    const list = (data?.vouchers || [])
+      .filter((x: any) => String(x.number || '').startsWith(`${word}-${tag}-`) && x.id !== v.id)
+      .slice()
+      .sort((a: any, b: any) => String(a.number).localeCompare(String(b.number)));
+    const ordered = [...list];
+    ordered.splice(Math.min(target - 1, ordered.length), 0, v);
+    const updates = new Map<string, string>();
+    ordered.forEach((x: any, i: number) => updates.set(String(x.id), `${word}-${tag}-${String(i + 1).padStart(3, '0')}`));
+    updateData((current: any) => ({
+      ...current,
+      vouchers: current.vouchers.map((x: any) =>
+        updates.has(String(x.id)) ? { ...x, number: updates.get(String(x.id)) } : x
+      ),
+    }));
+    Message.success(`已把 ${v.number} 移动到 ${word}-${tag}-${String(target).padStart(3, '0')}`);
+    setMoveOpen(false);
+    setSelected([]);
+  };
+
   const insertVoucher = async (v: any) => {
     const word = String(v.number || '记').split('-')[0];
     const month = String(v.date).slice(0, 7);
@@ -154,7 +229,6 @@ export default function VoucherListPage() {
         ...current.vouchers,
       ],
     }));
-    log?.('插入凭证', number);
     Message.success(`已插入 ${number}，点「修改」补录分录`);
   };
 
@@ -175,13 +249,13 @@ export default function VoucherListPage() {
         ...current.vouchers,
       ],
     }));
-    Message.success(`已生成冲销凭证 ${number}`);
+    Message.success('冲销成功');
   };
 
   const mergeSelected = async () => {
     const picked = selectedVouchers();
     if (picked.length < 2) {
-      Message.info('至少选两张凭证');
+      Message.info('请勾选两张以上凭证进行合并！');
       return;
     }
     if (new Set(picked.map((v: any) => v.date)).size > 1) {
@@ -207,7 +281,7 @@ export default function VoucherListPage() {
         ...current.vouchers.filter((v: any) => !selected.includes(String(v.id))),
       ],
     }));
-    Message.success(`已合并为 ${number}`);
+    Message.success(`合并成功 ${number}`);
     setSelected([]);
   };
 
@@ -220,68 +294,120 @@ export default function VoucherListPage() {
     Message.success('已删除，可在回收站恢复');
   };
 
+  const batchDelete = () => {
+    const picked = selectedVouchers();
+    if (!picked.length) {
+      Message.info('请先选择你想要删除的凭证！');
+      return;
+    }
+    Modal.confirm({
+      title: `批量删除 ${picked.length} 张凭证？`,
+      content: '删除后进入回收站，可恢复。',
+      okButtonProps: { status: 'danger' },
+      onOk: () => {
+        let current = { vouchers: data.vouchers, invoices: data.invoices };
+        picked.forEach((v: any) => {
+          current = removeVoucher(current.vouchers, current.invoices, v.id);
+        });
+        updateData((c: any) => ({ ...c, vouchers: current.vouchers, invoices: current.invoices }));
+        Message.success(`已删除 ${picked.length} 张`);
+        setSelected([]);
+      },
+    });
+  };
+
+  const exportList = () => {
+    if (!vouchers.length) {
+      Message.info('没有需要导出的数据哦！');
+      return;
+    }
+    const { headers, rows } = buildVoucherEntriesCsv(vouchers as any);
+    downloadCsv(`凭证-${periodKey}.csv`, headers, rows);
+  };
+
+  const printList = () => {
+    if (!vouchers.length) {
+      Message.info('没有需要打印的数据哦！');
+      return;
+    }
+    window.print();
+  };
+
+  const openFilter = () => {
+    form.setFieldsValue(filters);
+    setFilterOpen(true);
+  };
+
+  const applyFilter = async () => {
+    const values = await form.validate();
+    setFilters(values || {});
+    setFilterOpen(false);
+    setPage(1);
+  };
+
   return (
     <div style={{ padding: 0, background: '#f7f8fa', minHeight: 'calc(100vh - 60px)' }}>
       <style>{styles}</style>
 
-      {/* 顶部工具栏 */}
       <div className="vch-toolbar">
         <div className="left">
           <span className="page-title">查凭证</span>
-          <DatePicker.RangePicker value={range} onChange={setRange} size="small" style={{ width: 220 }} />
-          <Input
-            size="small"
-            placeholder="快捷查询：摘要 / 凭证号 / 科目"
-            value={keyword}
-            onChange={setKeyword}
-            style={{ width: 220 }}
-            allowClear
-          />
+          <DatePicker.RangePicker value={range} onChange={setRange} size="small" style={{ width: 210 }} />
+          <Button size="small" onClick={openFilter}>
+            快捷查询
+          </Button>
           <Button
             size="small"
             onClick={() => {
-              setKeyword('');
-              setAccountFilter('');
+              setFilters({});
               setRange(undefined);
               setPage(1);
+              form.resetFields();
             }}
           >
             刷新
           </Button>
+          {Object.keys(filters || {}).length > 0 && <Tag color="arcoblue">已筛选</Tag>}
         </div>
         <div className="right">
           <Button type="primary" size="small" onClick={() => history.push('/bookkeeping/voucher-new')}>
             新增
           </Button>
-          <Button size="small" onClick={copySelected}>
-            复制
-          </Button>
-          <Button size="small" onClick={() => window.print()}>
-            打印
-          </Button>
-          <Button
-            size="small"
-            onClick={() => {
-              const { headers, rows } = buildVoucherEntriesCsv(vouchers as any);
-              downloadCsv(`凭证-${periodKey}.csv`, headers, rows);
-            }}
+          <Dropdown
+            droplist={
+              <Menu onClickMenuItem={(key) => (key === 'copy' ? copyVouchers() : undefined)}>
+                <Menu.Item key="copy">复制凭证</Menu.Item>
+              </Menu>
+            }
           >
+            <Button size="small">复制 ▾</Button>
+          </Dropdown>
+          <Dropdown
+            droplist={
+              <Menu
+                onClickMenuItem={(key) => {
+                  if (key === 'print') printList();
+                }}
+              >
+                <Menu.Item key="print">打印凭证</Menu.Item>
+              </Menu>
+            }
+          >
+            <Button size="small">打印 ▾</Button>
+          </Dropdown>
+          <Button size="small" onClick={exportList}>
             导出
           </Button>
           <Dropdown
             droplist={
               <Menu
                 onClickMenuItem={(key) => {
-                  if (key === 'audit') setStatus('draft', 'audited', '审核');
-                  if (key === 'unaudit') setStatus('audited', 'draft', '反审核');
-                  if (key === 'post') setStatus('audited', 'posted', '记账');
-                  if (key === 'unpost') setStatus('posted', 'audited', '取消记账');
+                  if (key === 'audit') setStatus('draft', 'audited', '审核凭证');
+                  if (key === 'unaudit') setStatus('audited', 'draft', '反审核凭证');
                 }}
               >
-                <Menu.Item key="audit">审核</Menu.Item>
-                <Menu.Item key="unaudit">反审核</Menu.Item>
-                <Menu.Item key="post">记账</Menu.Item>
-                <Menu.Item key="unpost">取消记账</Menu.Item>
+                <Menu.Item key="audit">审核凭证</Menu.Item>
+                <Menu.Item key="unaudit">反审核凭证</Menu.Item>
               </Menu>
             }
           >
@@ -291,28 +417,22 @@ export default function VoucherListPage() {
             droplist={
               <Menu
                 onClickMenuItem={(key) => {
+                  if (key === 'renumber') renumber();
+                  if (key === 'move') setMoveOpen(true);
+                  if (key === 'import') history.push('/bookkeeping/import');
+                  if (key === 'export') exportList();
+                  if (key === 'batch-delete') batchDelete();
                   if (key === 'merge') mergeSelected();
-                  if (key === 'writeoff') {
-                    const picked = selectedVouchers();
-                    if (!picked.length) Message.info('请先勾选凭证');
-                    else picked.forEach((v: any) => writeOff(v));
-                  }
-                  if (key === 'delete') {
-                    const picked = selectedVouchers();
-                    if (!picked.length) Message.info('请先勾选凭证');
-                    else
-                      Modal.confirm({
-                        title: `删除选中的 ${picked.length} 张凭证？`,
-                        content: '删除后进入回收站，可恢复。',
-                        okButtonProps: { status: 'danger' },
-                        onOk: () => picked.forEach((v: any) => remove(v)),
-                      });
-                  }
+                  if (key === 'merge-cfg') setMergeCfgOpen(true);
                 }}
               >
-                <Menu.Item key="merge">合并凭证</Menu.Item>
-                <Menu.Item key="writeoff">冲销凭证</Menu.Item>
-                <Menu.Item key="delete">删除凭证</Menu.Item>
+                <Menu.Item key="renumber">凭证号整理</Menu.Item>
+                <Menu.Item key="move">凭证号移动</Menu.Item>
+                <Menu.Item key="import">导入凭证</Menu.Item>
+                <Menu.Item key="export">导出列表</Menu.Item>
+                <Menu.Item key="batch-delete">批量删除</Menu.Item>
+                <Menu.Item key="merge">凭证合并</Menu.Item>
+                <Menu.Item key="merge-cfg">凭证合并设置</Menu.Item>
               </Menu>
             }
           >
@@ -324,21 +444,20 @@ export default function VoucherListPage() {
         </div>
       </div>
 
-      {/* 凭证表 */}
       <div className="vch-table-wrap">
         <table className="vch-table">
           <colgroup>
-            <col style={{ width: 40 }} />
-            <col style={{ width: 110 }} />
-            <col style={{ width: 120 }} />
-            <col style={{ width: 80 }} />
-            <col />
-            <col style={{ width: 300 }} />
-            <col style={{ width: 130 }} />
-            <col style={{ width: 130 }} />
-            <col style={{ width: 90 }} />
-            <col style={{ width: 90 }} />
-            <col style={{ width: 70 }} />
+            <col style={{ width: 25 }} />
+            <col style={{ width: 85 }} />
+            <col style={{ width: 85 }} />
+            <col style={{ width: 85 }} />
+            <col style={{ width: 310 }} />
+            <col style={{ width: 463 }} />
+            <col style={{ width: 105 }} />
+            <col style={{ width: 105 }} />
+            <col style={{ width: 85 }} />
+            <col style={{ width: 85 }} />
+            <col style={{ width: 55 }} />
           </colgroup>
           <thead>
             <tr>
@@ -361,7 +480,7 @@ export default function VoucherListPage() {
             {paged.length === 0 && (
               <tr>
                 <td colSpan={11} style={{ textAlign: 'center', padding: 24, color: '#86909c' }}>
-                  当前期间没有凭证
+                  当前条件没有凭证
                 </td>
               </tr>
             )}
@@ -389,9 +508,7 @@ export default function VoucherListPage() {
                         <td rowSpan={entries.length}>
                           <a onClick={() => setViewing(v)}>{v.number}</a>
                         </td>
-                        <td rowSpan={entries.length} className="center">
-                          {`${v.attachCount ?? v.attachments?.length ?? 0} 张`}
-                        </td>
+                        <td rowSpan={entries.length} className="center">{`${v.attachCount ?? v.attachments?.length ?? 0} 张`}</td>
                       </>
                     )}
                     <td className="summary">{entry.summary || v.summary}</td>
@@ -421,18 +538,24 @@ export default function VoucherListPage() {
         </table>
       </div>
 
-      {/* 底部：共几条 + 分页 */}
       <div className="vch-footer">
         <span style={{ color: '#86909c', fontSize: 12 }}>
-          借方合计 {money(totalDebit)} ／ 贷方合计 {money(totalCredit)} ／ {vouchers.length} 张凭证 · {entryCount} 条分录
+          借方合计 {money(totalDebit)} ／ 贷方合计 {money(totalCredit)} ／ {vouchers.length} 张凭证
         </span>
         <Space size={8}>
           <Button size="mini" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
             ‹
           </Button>
-          <span style={{ fontSize: 12 }}>
-            {page} / {totalPages}
-          </span>
+          <Input
+            size="mini"
+            value={String(page)}
+            onChange={(v) => {
+              const n = Number(v);
+              if (n >= 1 && n <= totalPages) setPage(n);
+            }}
+            style={{ width: 60 }}
+          />
+          <span style={{ fontSize: 12 }}>共 {totalPages} 页</span>
           <Button size="mini" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
             ›
           </Button>
@@ -443,12 +566,88 @@ export default function VoucherListPage() {
               setPageSize(Number(v));
               setPage(1);
             }}
-            options={[50, 100, 200].map((n) => ({ label: `${n} 条/页`, value: n }))}
-            style={{ width: 100 }}
+            options={[100, 200, 500].map((n) => ({ label: String(n), value: n }))}
+            style={{ width: 80 }}
           />
-          <span style={{ color: '#86909c', fontSize: 12 }}>- {vouchers.length} 共 {vouchers.length} 条</span>
+          <span style={{ color: '#86909c', fontSize: 12 }}>
+            {vouchers.length ? `${(page - 1) * pageSize + 1} - ${Math.min(page * pageSize, vouchers.length)}` : '0'} 共 {vouchers.length} 条
+          </span>
         </Space>
       </div>
+
+      {/* 快捷查询：字段与金蝶 filter-* 一致 */}
+      <Modal
+        visible={filterOpen}
+        title="快捷查询"
+        onCancel={() => setFilterOpen(false)}
+        onOk={applyFilter}
+        okText="查询"
+        cancelText="重置"
+        style={{ width: 640 }}
+      >
+        <Form form={form} layout="vertical">
+          <Space size={12} style={{ display: 'flex' }}>
+            <Form.Item label="凭证字" field="mark" style={{ width: 120 }}>
+              <Input placeholder="记" />
+            </Form.Item>
+            <Form.Item label="凭证号" field="num" style={{ width: 120 }}>
+              <Input placeholder="1" />
+            </Form.Item>
+            <Form.Item label="审核状态" field="status" style={{ width: 160 }}>
+              <Select
+                allowClear
+                options={[
+                  { label: '未审核', value: 'draft' },
+                  { label: '已审核', value: 'audited' },
+                  { label: '已记账', value: 'posted' },
+                ]}
+              />
+            </Form.Item>
+            <Form.Item label="制单人" field="userName" style={{ width: 140 }}>
+              <Input />
+            </Form.Item>
+          </Space>
+          <Form.Item label="摘要包含" field="summary">
+            <Input placeholder="如 工资" />
+          </Form.Item>
+          <Form.Item label="科目包含" field="subject">
+            <Input placeholder="如 管理费用 / 5602" />
+          </Form.Item>
+          <Space size={12} style={{ display: 'flex' }}>
+            <Form.Item label="金额从" field="fromAmount" style={{ width: 200 }}>
+              <Input />
+            </Form.Item>
+            <Form.Item label="金额到" field="toAmount" style={{ width: 200 }}>
+              <Input />
+            </Form.Item>
+          </Space>
+        </Form>
+      </Modal>
+
+      {/* 凭证号移动 */}
+      <Modal
+        visible={moveOpen}
+        title="凭证号移动"
+        onCancel={() => setMoveOpen(false)}
+        onOk={doMove}
+        okText="移动"
+        style={{ width: 420 }}
+      >
+        <div style={{ marginBottom: 8, color: '#86909c', fontSize: 12 }}>
+          选中一张凭证后，输入目标号，其余凭证顺延。
+        </div>
+        <Input value={moveTo} onChange={setMoveTo} placeholder="目标凭证号，如 2" />
+      </Modal>
+
+      {/* 凭证合并设置 */}
+      <Modal visible={mergeCfgOpen} title="凭证合并设置" onCancel={() => setMergeCfgOpen(false)} footer={null} style={{ width: 520 }}>
+        <div style={{ lineHeight: 1.9, fontSize: 13 }}>
+          <div>· 合并条件：同一日期、同一凭证字</div>
+          <div>· 合并方式：把多张凭证的分录按顺序拼接成一张</div>
+          <div>· 合并后：原凭证删除，新凭证号由服务端按期间顺序取号</div>
+          <div>· 未审核/已审核凭证都可合并；已记账的凭证建议先取消记账</div>
+        </div>
+      </Modal>
 
       <Modal
         visible={!!viewing}
@@ -476,7 +675,10 @@ export default function VoucherListPage() {
               ]}
             />
             <div style={{ marginTop: 12, textAlign: 'right' }}>
-              <Button onClick={() => window.print()}>打印</Button>
+              <Space>
+                <Button onClick={() => writeOff(viewing)}>冲销</Button>
+                <Button onClick={() => window.print()}>打印</Button>
+              </Space>
             </div>
           </div>
         )}
@@ -486,29 +688,19 @@ export default function VoucherListPage() {
 }
 
 const styles = `
-.vch-toolbar {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 8px; padding: 8px 12px; background: #fff; border-bottom: 1px solid #e5e6eb;
-}
-.vch-toolbar .left, .vch-toolbar .right { display: flex; align-items: center; gap: 8px; }
-.vch-toolbar .page-title { font-size: 14px; font-weight: 600; color: #1d2129; margin-right: 4px; }
-.vch-table-wrap { background: #fff; }
-.vch-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
-.vch-table th, .vch-table td { border: 1px solid #e5e6eb; padding: 6px 8px; vertical-align: middle; }
-.vch-table thead th { background: #fafafa; font-weight: 600; color: #1d2129; text-align: center; }
-.vch-table tbody tr:hover { background: #f7f8fa; }
-.vch-table tbody tr.selected { background: #e8f3ff; }
-.vch-table td.center { text-align: center; }
-.vch-table td.summary { color: #1d2129; }
-.vch-table td.amount { text-align: right; font-variant-numeric: tabular-nums; }
-.vch-table td.ops { display: flex; flex-direction: column; gap: 2px; align-items: center; }
-.vch-table td.ops a { font-size: 12px; }
-.vch-footer {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 8px 12px; background: #fff; border-top: 1px solid #e5e6eb;
-}
-@media print {
-  .vch-toolbar, .vch-footer { display: none; }
-  .vch-table th, .vch-table td { border-color: #000; }
-}
+.vch-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; background:#fff; border-bottom:1px solid #e5e6eb; }
+.vch-toolbar .left, .vch-toolbar .right { display:flex; align-items:center; gap:8px; }
+.vch-toolbar .page-title { font-size:14px; font-weight:600; color:#1d2129; margin-right:4px; }
+.vch-table-wrap { background:#fff; overflow-x:auto; }
+.vch-table { width:100%; min-width:1400px; border-collapse:collapse; table-layout:fixed; font-size:13px; }
+.vch-table th, .vch-table td { border:1px solid #e5e6eb; padding:6px 8px; vertical-align:middle; }
+.vch-table thead th { background:#fafafa; font-weight:600; color:#1d2129; text-align:center; }
+.vch-table tbody tr:hover { background:#f7f8fa; }
+.vch-table tbody tr.selected { background:#e8f3ff; }
+.vch-table td.center { text-align:center; }
+.vch-table td.amount { text-align:right; font-variant-numeric:tabular-nums; }
+.vch-table td.ops { }
+.vch-table td.ops a { display:block; font-size:12px; line-height:18px; }
+.vch-footer { display:flex; align-items:center; justify-content:space-between; padding:8px 12px; background:#fff; border-top:1px solid #e5e6eb; }
+@media print { .vch-toolbar, .vch-footer { display:none; } .vch-table th, .vch-table td { border-color:#000; } }
 `;
