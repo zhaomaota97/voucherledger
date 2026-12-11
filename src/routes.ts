@@ -50,6 +50,7 @@ export const enterpriseRoutes: IRoute[] = [
       { name: '科目表', key: 'bookkeeping/accounts' },
       { name: '凭证汇总表', key: 'bookkeeping/summary' },
       { name: '多栏账', key: 'bookkeeping/multicolumn' },
+      { name: '纳税一览表', key: 'bookkeeping/tax' },
       { name: '结转结账', key: 'bookkeeping/closing' },
       { name: '账簿报表', key: 'bookkeeping/reports' },
       {
