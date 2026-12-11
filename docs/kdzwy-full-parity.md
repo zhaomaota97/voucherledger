@@ -36,7 +36,7 @@
 | 凭证字 | 基础设置 | 待逆向 |  |
 | 币别 | 基础设置 | 部分 |  |
 | 套打模版 | 基础设置 | 部分 | 纸张/边距/字体已接打印 |
-| 附件管理 | 基础设置 | 部分 | 上传/列表/删除已通 |
+| 附件管理 | 基础设置 | 已完成 | 按金蝶重做：上传表单（名称/文件/上传/重置）+ 列表（名称/上传人/上传时间/关联凭证/操作 查看·删除）+ 分页；金蝶 26 个全局附件已下载导入 |
 | 凭证回收站 | 基础设置 | 部分 |  |
 | 系统参数 | 基础设置 | 待逆向 |  |
 | 备份与恢复 | 系统设置 | 部分 |  |
@@ -62,6 +62,56 @@
 - **多栏账**：日期85 / 凭证字号105 / 摘要105 / 借方105 / 贷方105 / 方向45 / 余额105（工具栏仅「导出」）
 - **数量金额明细账**：日期85 / 凭证字号105 / 摘要255 / 借方发生额(数量65·单价65·金额105) / 贷方发生额(同) / 余额(方向45·数量65·单价65·金额105)；工具栏 打印/连续打印/导出/搜索
 - **数量金额总账**：待抓
+
+## 凭证附件（上传预览）逆向结果
+
+- 查凭证 iframe：`/voucher/voucher-list.jsp`，**期间可用 URL 参数 `?showPeriod=YYYYMM` 指定**（`showPeriod` 内部会覆盖 `SYSTEM.CURPERIOD`）
+- 凭证页：`/voucher/voucher.jsp?source=vlist&id=<vchId>&time=<ts>`，`vchId` = 查凭证 grid 的 `tr.id`
+- 凭证附件弹窗 DOM 结构（真实抓取）：
+
+```html
+<div class="dialog voucher-dialog" data-voucherid="238316237688006">
+  <div class="upload-preview">
+    <div class="top-btns">
+      <div class="btn upload-add">上传附件</div>
+      <div class="btn choose-attachment">选择已有票据</div>
+      <div class="btn clear">取消关联</div>
+      <div class="btn sub-btn video-guide">视频指引</div>
+      <div class="btn">关闭</div>
+    </div>
+    <div class="content">
+      <div class="head">全选 / 列表 / 图像</div>
+      <ul class="pic">
+        <li class="one-bill" data-billid="1957178">
+          <label>202610085</label>
+          <div class="sfile"
+               data-original="https://ks3-cn-shanghai.ksyun.com/prodzwy/PRINT/PDFSPLITE/9400001143556/xxx.png"
+               data-filepath="https://ks3-cn-shanghai.ksyun.com/prodzwy/ebook/9400001143556/xxx.pdf"
+               style="background-image:url(...png)"></div>
+        </li>
+      </ul>
+    </div>
+  </div>
+</div>
+```
+
+- 每个附件给两个 KS3 直链：`data-original`（缩略图 PNG）、`data-filepath`（原始 PDF），以及票据 id `data-billid`
+- 附单据数量在查凭证 grid 的「附单据」列（`N 张`）
+
+### 已扫描到的凭证附件规模（2026 全年）
+
+| 期间 | 凭证数 | 带附件 |
+|---|---|---|
+| 202601 | 61 | 53 |
+| 202602 | 51 | 41 |
+| 202603 | 55 | 46 |
+| 202604 | 58 | 49 |
+| 202605 | 63 | 58 |
+| 202606 | 66 | 59 |
+| 202607 | 86 | 79 |
+| 202608+ | ≥100（分页未取全） | 约 100% |
+
+合计**至少 684 张凭证带附件**（8–10 月因每页 100 条未翻页而截断，实际更多）。
 
 ## 已逆向的关键资产
 - `src/assets/money_rp.png`：金额分栏导线（蓝/红线），来自 `vip6.kdzwy.com:34/css/img/money_rp.png`
