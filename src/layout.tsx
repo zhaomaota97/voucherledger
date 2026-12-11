@@ -203,8 +203,23 @@ function PageLayout() {
   const showFooter = settings.footer && urlParams.footer !== false;
 
   const flattenRoutes = useMemo(() => getFlattenRoutes(routes) || [], [routes]);
+  /** 首页页签 = 第一个叶子路由（分组不能当首页） */
+  const firstLeaf = useMemo(() => {
+    const walk = (list: any[]): any => {
+      for (const item of list || []) {
+        if (item.children && item.children.length) {
+          const found = walk(item.children);
+          if (found) return found;
+        } else {
+          return item;
+        }
+      }
+      return null;
+    };
+    return walk(routes);
+  }, [routes]);
   // 顶部页签：每打开一个页面就多一个，刷新后保留
-  const TAB_KEY = 'vl_page_tabs';
+  const TAB_KEY = 'vl_page_tabs_v2';
   const [tabs, setTabs] = useState<PageTab[]>(() => {
     try {
       const raw = sessionStorage.getItem(TAB_KEY);
@@ -224,21 +239,18 @@ function PageLayout() {
   }, [tabs]);
 
   useEffect(() => {
-    const key = pathname.replace(/^\//, '');
-    if (!key) return;
-    const route = flattenRoutes.find((r) => r.key === key);
-    const name = (route && route.name) || key;
+    const homeKey = defaultRoute;
     setTabs((cur) => {
-      if (cur.some((t) => t.key === key)) return cur;
-      const homeKey = (routes[0]?.children?.[0]?.key as string) || defaultRoute;
-      const next = [...cur];
-      if (!next.length && key !== homeKey) {
-        next.push({ key: homeKey, path: `/${homeKey}`, name: '首页', closable: false });
-      }
-      next.push({ key, path: `/${key}`, name, closable: key !== homeKey });
-      return next;
+      const next = cur.filter((t) => t.key !== homeKey);
+      const homeTab: PageTab = { key: homeKey, path: `/${homeKey}`, name: '首页', closable: false };
+      const key = pathname.replace(/^\//, '');
+      if (!key || key === homeKey) return [homeTab, ...next];
+      if (next.some((t) => t.key === key)) return [homeTab, ...next];
+      const route = flattenRoutes.find((r) => r.key === key);
+      const name = (route && route.name) || key;
+      return [homeTab, ...next, { key, path: `/${key}`, name, closable: true }];
     });
-  }, [pathname, flattenRoutes, defaultRoute, routes]);
+  }, [pathname, flattenRoutes, defaultRoute]);
 
   const closeTab = (tab: PageTab) => {
     setTabs((cur) => {
