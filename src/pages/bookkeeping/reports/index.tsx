@@ -701,6 +701,8 @@ export default function ReportsPage() {
           equity={equity as any}
           assetTotal={assetTotal}
           liabilityEquityTotal={liabilityEquityTotal}
+          assetOpeningTotal={assetOpeningTotal}
+          liabilityEquityOpeningTotal={liabilityEquityOpeningTotal}
         />
       </Tabs.TabPane>
 
