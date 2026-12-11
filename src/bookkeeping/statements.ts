@@ -608,6 +608,32 @@ export function computeBalanceSheetByAccounts(
   const liabilities = pick('liability');
   const equity = pick('equity');
 
+  // 损益类科目（5xxx/6xxx）期末未结转到本年利润，资产负债表必须把它并入权益，
+  // 否则「资产 = 负债 + 所有者权益」会差出当期利润（账无忧这里就是漏了）。
+  const profitRows = trial.filter((row) => {
+    const info = lookupAccount(index, row.code);
+    return info && info.category === 'profit';
+  });
+  const profitEnding = round2(
+    sum(profitRows.map((row) => round2(row.endingCredit - row.endingDebit)))
+  );
+  const profitOpening = round2(
+    opening
+      .filter((row) => {
+        const info = lookupAccount(index, String(row.code || '').slice(0, 4));
+        return info && info.category === 'profit';
+      })
+      .reduce((total, row) => total + (row.credit - row.debit), 0)
+  );
+  if (profitEnding !== 0 || profitOpening !== 0) {
+    equity.push({
+      code: '',
+      name: '本年利润（未结转损益）',
+      ending: profitEnding,
+      opening: profitOpening,
+    });
+  }
+
   const assetTotal = round2(sum(assets.map((row) => row.ending)));
   const liabilityTotal = round2(sum(liabilities.map((row) => row.ending)));
   const equityTotal = round2(sum(equity.map((row) => row.ending)));
