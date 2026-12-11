@@ -1221,8 +1221,9 @@ const styles = `
 .field { display: inline-flex; align-items: center; gap: 6px; }
 .vp-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .vp-table th, .vp-table td { border: 1px solid #666; height: 40px; font-size: 12px; font-family: "Microsoft Yahei", 微软雅黑, Tahoma, Arial, Helvetica, STHeiti; }
-.vp-table thead th { background: #fff; font-weight: 600; color: #555; }
-.digit-head { font-size: 12px; font-weight: 400 !important; color: #555; text-align: center; border-color: #b9b9b9 !important; }
+.vp-table thead th { background: #fff; font-weight: 600; color: #555; border-color: #666; }
+.vp-table tbody td { border-color: #cfd4da; }
+.digit-head { font-size: 12px; font-weight: 400 !important; color: #555; text-align: center; border-color: #cfd4da !important; }
 .thead-money-block th.digit-head:first-of-type { border-left-color: #666 !important; }
 .text-cell { padding: 0; position: relative; }
 .cell-input { width: 100%; height: 100%; border: 0; outline: none; padding: 0 8px; font-size: 13px; background: transparent; }
@@ -1231,7 +1232,7 @@ const styles = `
 .amt-cell { position: relative; padding: 0; cursor: text; }
 .amt-cell .digits { display: flex; height: 100%; }
 .amt-cell .digits { display: flex; height: 100%; }
-.amt-cell .digits span { flex: 1 1 0; min-width: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 13px; border-right: 1px solid #b9b9b9; }
+.amt-cell .digits span { flex: 1 1 0; min-width: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 13px; border-right: 1px solid #cfd4da; }
 .amt-cell .digits span:last-child { border-right: 0; }
 .amt-cell .digits span.dec { color: #333; }
 .amt-input { position: absolute; inset: 0; color: transparent; caret-color: #165dff; background: transparent; border: 0; outline: none; width: 100%; cursor: text; text-align: right; box-sizing: border-box; padding-right: 4px; }
