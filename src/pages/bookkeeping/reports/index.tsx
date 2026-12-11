@@ -116,7 +116,8 @@ function KdBalanceSheet({
   const EQUITY: [string, string[], number][] = [
     ['实收资本', ['4001'], 48],
     ['盈余公积', ['4101'], 50],
-    ['未分配利润', ['4104'], 51],
+    ['本年利润', ['4103'], 52],
+    ['未分配利润', ['4104', '4104'].slice(0, 1), 51],
   ];
 
   // 按「自然方向」取数：资产取借方余额，负债/权益取贷方余额，
@@ -155,8 +156,8 @@ function KdBalanceSheet({
   const rightOpening = rightLines.reduce((sum, r) => sum + (Number(r.opening) || 0), 0);
 
   // 未归集的资产/负债（如固定资产净值、存货明细）补到总计，保证与配平后的报表一致
-  const left = [...assetLines, { name: '资产总计', no: 30, ending: assetEnding, opening: assetOpening }];
-  const right = [...rightLines, { name: '负债和所有者权益总计', no: 53, ending: rightEnding, opening: rightOpening }];
+  const left = [...assetLines, { name: '资产总计', no: 30, ending: assetTotal, opening: assetOpening }];
+  const right = [...rightLines, { name: '负债和所有者权益总计', no: 53, ending: liabilityEquityTotal, opening: rightOpening }];
 
   const show = (v: number) =>
     v ? Math.abs(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
