@@ -72,6 +72,80 @@ interface DetailLine {
 }
 
 
+
+/** 金蝶「利润表」：项目 | 行次 | 本年累计金额 | 本月金额 */
+function KdIncomeStatement({
+  periodKey,
+  income,
+  ytd,
+}: {
+  periodKey: string;
+  income: any;
+  ytd: any;
+}) {
+  const n = (v: any) => Number(v) || 0;
+  const rows = [
+    { no: 1, name: '一、营业收入', cur: n(income?.revenue), ytd: n(ytd?.revenue), bold: true },
+    { no: 2, name: '减：营业成本', cur: n(income?.cost), ytd: n(ytd?.cost) },
+    { no: 3, name: '税金及附加', cur: n(income?.tax), ytd: n(ytd?.tax) },
+    { no: 11, name: '销售费用', cur: n(income?.selling), ytd: n(ytd?.selling) },
+    { no: 14, name: '管理费用', cur: n(income?.admin), ytd: n(ytd?.admin) },
+    { no: 18, name: '财务费用', cur: n(income?.finance), ytd: n(ytd?.finance) },
+    { no: 20, name: '加：投资收益（损失以“-”号填列）', cur: n(income?.otherNet), ytd: n(ytd?.otherNet) },
+    { no: 21, name: '二、营业利润（亏损以“-”号填列）', cur: n(income?.profitBeforeTax), ytd: n(ytd?.profitBeforeTax), bold: true },
+    { no: 22, name: '加：营业外收入', cur: n(income?.otherIncome), ytd: n(ytd?.otherIncome) },
+    { no: 24, name: '减：营业外支出', cur: n(income?.otherExpense), ytd: n(ytd?.otherExpense) },
+    { no: 30, name: '三、利润总额（亏损总额以“-”号填列）', cur: n(income?.profitBeforeTax), ytd: n(ytd?.profitBeforeTax), bold: true },
+    { no: 31, name: '减：所得税费用', cur: n(income?.incomeTax), ytd: n(ytd?.incomeTax) },
+    { no: 32, name: '四：净利润（净亏损以“-”号填列）', cur: n(income?.netProfit), ytd: n(ytd?.netProfit), bold: true },
+  ];
+  const show = (v: number) =>
+    v ? Number(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+  return (
+    <div style={{ background: '#fff', border: '1px solid #e5e6eb' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          padding: '8px 10px',
+          borderBottom: '1px solid #e5e6eb',
+        }}
+      >
+        <Space>
+          <Button size="small" onClick={() => window.print()}>
+            打印
+          </Button>
+          <Button size="small" onClick={() => Message.info('导出：下一轮实现')}>
+            导出
+          </Button>
+        </Space>
+        <span style={{ color: '#86909c', fontSize: 12 }}>期间 {periodKey}</span>
+      </div>
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+        <thead>
+          <tr style={{ background: '#fafafa' }}>
+            <th style={{ padding: 6, textAlign: 'left' }}>项目</th>
+            <th style={{ width: 77 }}>行次</th>
+            <th style={{ width: 164 }}>本年累计金额</th>
+            <th style={{ width: 164 }}>本月金额</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.no} style={{ borderTop: '1px solid #f2f3f5' }}>
+              <td style={{ padding: '6px 8px', fontWeight: r.bold ? 600 : 400 }}>{r.name}</td>
+              <td style={{ textAlign: 'center' }}>{r.no}</td>
+              <td style={{ textAlign: 'right', fontWeight: r.bold ? 600 : 400 }}>{show(r.ytd)}</td>
+              <td style={{ textAlign: 'right', fontWeight: r.bold ? 600 : 400 }}>{show(r.cur)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** 金蝶「资产负债表」：资产 | 行次 | 期末数 | 年初数 ‖ 负债和所有者权益 | 行次 | 期末数 | 年初数 */
 function KdBalanceSheet({
   periodKey,
@@ -748,24 +822,11 @@ export default function ReportsPage() {
       </Tabs.TabPane>
 
       <Tabs.TabPane key="income" title="利润表">
-        {reportCard(
-          '利润表',
-          <>
-            <Table
-              rowKey={(row: IncomeRow) => `${row.code}-${row.name}`}
-              columns={incomeColumns}
-              data={incomeRows}
-              pagination={false}
-              size="small"
-            />
-            <div style={{ marginTop: 10 }}>
-              <Text type="secondary" style={{ fontSize: 12 }}>
-                按损益类科目当期发生额计算，期末结转凭证不计入本期损益；
-                营业利润与利润总额按「营业收入 − 营业成本 − 税金及附加 − 销售费用 − 管理费用 − 财务费用」计算，本期无营业外收支。
-              </Text>
-            </div>
-          </>
-        )}
+        <KdIncomeStatement
+          periodKey={String(period?.key || '2026-11').replace('-', '')}
+          income={income as any}
+          ytd={incomeYtd as any}
+        />
       </Tabs.TabPane>
 
       <Tabs.TabPane key="cash" title="现金流量表">
