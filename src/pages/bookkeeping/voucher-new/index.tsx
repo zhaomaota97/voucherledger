@@ -171,6 +171,7 @@ export default function VoucherNewPage() {
   const [attachOpen, setAttachOpen] = useState(false);
   const [attachItems, setAttachItems] = useState<any[]>([]);
   const [attachBusy, setAttachBusy] = useState(false);
+  const [attachAll, setAttachAll] = useState<any[]>([]);
   const [cfOpen, setCfOpen] = useState<string | null>(null);
   const [cfItems, setCfItems] = useState<{ name: string; group: string }[]>([]);
   const [summaryOpen, setSummaryOpen] = useState<string | null>(null);
@@ -308,10 +309,23 @@ export default function VoucherNewPage() {
     else loadVoucher(periodVouchers[0]);
   };
 
+  const loadAttachments = async () => {
+    try {
+      const res: any = await enterpriseApi.attachments();
+      const items = (res?.items || []) as any[];
+      setAttachItems(items.filter((x) => Number(x.voucher_id) === Number(currentId)));
+      setAttachAll(items.filter((x) => Number(x.voucher_id) !== Number(currentId)));
+    } catch {
+      setAttachItems([]);
+      setAttachAll([]);
+    }
+  };
+
   const openAttachments = async () => {
     setAttachOpen(true);
     setAttachBusy(true);
     try {
+      await loadAttachments();
       const res: any = await enterpriseApi.attachments();
       const mine = (res.items || []).filter((a: any) => String(a.voucher_id) === String(currentId));
       setAttachItems(mine);
@@ -1268,7 +1282,7 @@ export default function VoucherNewPage() {
             </span>
           </div>
         )}
-        <div style={{ maxHeight: 320, overflow: 'auto' }}>
+        <div style={{ maxHeight: 260, overflow: 'auto' }}>
           {attachBusy && <div className="ph">加载中…</div>}
           {!attachBusy && attachItems.length === 0 && <div className="ph">这张凭证还没有附件</div>}
           {attachItems.map((a: any) => (
@@ -1295,6 +1309,43 @@ export default function VoucherNewPage() {
               </a>
             </div>
           ))}
+        </div>
+
+        <div style={{ marginTop: 12, borderTop: '1px solid #f2f3f5', paddingTop: 8 }}>
+          <div style={{ fontSize: 12, color: '#4e5969', marginBottom: 6 }}>全部附件（点击「关联」挂到本凭证）</div>
+          <div style={{ maxHeight: 220, overflow: 'auto' }}>
+            {attachItems
+              .filter(() => false)
+              .map(() => null)}
+            {(attachAll || []).map((a: any) => (
+              <div
+                key={`all-${a.id}`}
+                style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0', borderBottom: '1px solid #f7f8fa' }}
+              >
+                <a href={a.url} target="_blank" rel="noreferrer" style={{ flex: 1, fontSize: 12 }}>
+                  {a.filename}
+                </a>
+                <span style={{ color: '#86909c', fontSize: 12 }}>
+                  {String(a.created_at || '').slice(0, 10)}
+                </span>
+                <a
+                  style={{ color: '#165dff', fontSize: 12 }}
+                  onClick={async () => {
+                    try {
+                      await enterpriseApi.linkAttachment(Number(a.id), Number(currentId));
+                      Message.success('已关联到本凭证');
+                      openAttachments();
+                      loadAttachments();
+                    } catch {
+                      Message.error('关联失败');
+                    }
+                  }}
+                >
+                  关联
+                </a>
+              </div>
+            ))}
+          </div>
         </div>
       </Modal>
       <AccountPicker
