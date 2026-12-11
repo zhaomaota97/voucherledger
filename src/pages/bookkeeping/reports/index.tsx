@@ -80,6 +80,8 @@ function KdBalanceSheet({
   equity,
   assetTotal,
   liabilityEquityTotal,
+  assetOpeningTotal,
+  liabilityEquityOpeningTotal,
 }: {
   periodKey: string;
   assets: any[];
@@ -87,6 +89,8 @@ function KdBalanceSheet({
   equity: any[];
   assetTotal: number;
   liabilityEquityTotal: number;
+  assetOpeningTotal?: number;
+  liabilityEquityOpeningTotal?: number;
 }) {
   const pick = (rows: any[], prefixes: string[], key: 'ending' | 'opening') =>
     rows
@@ -156,8 +160,8 @@ function KdBalanceSheet({
   const rightOpening = rightLines.reduce((sum, r) => sum + (Number(r.opening) || 0), 0);
 
   // 未归集的资产/负债（如固定资产净值、存货明细）补到总计，保证与配平后的报表一致
-  const left = [...assetLines, { name: '资产总计', no: 30, ending: assetTotal, opening: assetOpening }];
-  const right = [...rightLines, { name: '负债和所有者权益总计', no: 53, ending: liabilityEquityTotal, opening: rightOpening }];
+  const left = [...assetLines, { name: '资产总计', no: 30, ending: assetTotal, opening: assetOpeningTotal ?? assetOpening }];
+  const right = [...rightLines, { name: '负债和所有者权益总计', no: 53, ending: liabilityEquityTotal, opening: liabilityEquityOpeningTotal ?? rightOpening }];
 
   const show = (v: number) =>
     v ? Math.abs(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
