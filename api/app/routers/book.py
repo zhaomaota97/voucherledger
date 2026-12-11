@@ -252,6 +252,16 @@ def save_as_template(
     v = db.get(Voucher, vid)
     if v is None or v.enterprise_id != ent.id:
         raise HTTPException(404, "凭证不存在")
+    base_name = (name or f"模板-{v.number}").strip() or f"模板-{v.number}"
+    # 模板名在同一账套内唯一：重名自动加序号
+    exists = {
+        n for n in db.scalars(select(VoucherTemplate.name).where(VoucherTemplate.enterprise_id == ent.id)).all()
+    }
+    final_name = base_name
+    idx = 2
+    while final_name in exists:
+        final_name = f"{base_name}（{idx}）"
+        idx += 1
     entries = []
     for seq, e in enumerate(v.entries, 1):
         entries.append(
@@ -269,7 +279,7 @@ def save_as_template(
     row = VoucherTemplate(
         enterprise_id=ent.id,
         category=category or "日常支出",
-        name=name or f"模板-{v.number}",
+        name=final_name,
         summary_template=v.summary,
         entries=entries,
         enabled=True,
