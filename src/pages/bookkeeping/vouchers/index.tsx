@@ -56,6 +56,21 @@ export default function VoucherListPage() {
   const [moveTo, setMoveTo] = useState('');
 
   const periodKey = period?.key || '';
+  /** 上一期 / 下一期：跨年自动进位 */
+  const goPeriod = (delta: number) => {
+    let month = selMonth + delta;
+    let year = selYear;
+    if (month < 1) {
+      month = 12;
+      year -= 1;
+    } else if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+    setSelMonth(month);
+    setSelYear(year);
+    setPage(1);
+  };
   // 查凭证要查历史各期，必须用未按期间切片的原始数据
   const rawVouchers: any[] = (allData?.[enterprise?.id]?.vouchers || []) as any[];
   const patchAll = (fn: (cur: any) => any) =>
@@ -370,9 +385,56 @@ export default function VoucherListPage() {
       <div className="vch-toolbar">
         <div className="left">
           <span className="page-title">查凭证</span>
-          <Button size="small" onClick={() => setPeriodOpen(true)}>
-            {periodLabel} ▾
-          </Button>
+          <Dropdown
+            trigger="click"
+            position="bl"
+            droplist={
+              <div className="period-panel">
+                <div className="row">
+                  <span className="label">年份</span>
+                  <Select
+                    size="small"
+                    value={selYear}
+                    onChange={(v) => {
+                      setSelYear(Number(v));
+                      setPage(1);
+                    }}
+                    options={[2024, 2025, 2026, 2027, 2028].map((y) => ({ label: `${y}年`, value: y }))}
+                    style={{ width: 110 }}
+                  />
+                  <span className="label">期间</span>
+                  <Select
+                    size="small"
+                    value={selMonth}
+                    onChange={(v) => {
+                      setSelMonth(Number(v));
+                      setPage(1);
+                    }}
+                    options={Array.from({ length: 12 }).map((_, i) => ({ label: `第${i + 1}期`, value: i + 1 }))}
+                    style={{ width: 100 }}
+                  />
+                </div>
+                <div className="row quick">
+                  <a onClick={() => goPeriod(-1)}>‹ 上一期</a>
+                  <a onClick={() => goPeriod(1)}>下一期 ›</a>
+                  {[1, 4, 7, 10].map((m) => (
+                    <a
+                      key={m}
+                      onClick={() => {
+                        setSelMonth(m);
+                        setPage(1);
+                      }}
+                    >
+                      第{m}期
+                    </a>
+                  ))}
+                </div>
+                <div className="row hint">{periodLabel}（{selectedPeriod}）</div>
+              </div>
+            }
+          >
+            <Button size="small">{periodLabel} ▾</Button>
+          </Dropdown>
           <Button size="small" onClick={openFilter}>
             快捷查询
           </Button>
@@ -594,43 +656,6 @@ export default function VoucherListPage() {
         </Space>
       </div>
 
-      {/* 期间选择：金蝶是「2026年第11期」弹窗，选年 + 期 */}
-      <Modal
-        visible={periodOpen}
-        title="选择会计期间"
-        onCancel={() => setPeriodOpen(false)}
-        onOk={() => {
-          setPeriodOpen(false);
-          setPage(1);
-        }}
-        okText="确定"
-        style={{ width: 420 }}
-      >
-        <Space size={16} style={{ display: 'flex' }}>
-          <div style={{ flex: 1 }}>
-            <div style={{ color: '#86909c', fontSize: 12, marginBottom: 6 }}>年份</div>
-            <Select
-              value={selYear}
-              onChange={(v) => setSelYear(Number(v))}
-              options={[2024, 2025, 2026, 2027, 2028].map((y) => ({ label: `${y}年`, value: y }))}
-              style={{ width: '100%' }}
-            />
-          </div>
-          <div style={{ flex: 1 }}>
-            <div style={{ color: '#86909c', fontSize: 12, marginBottom: 6 }}>期间</div>
-            <Select
-              value={selMonth}
-              onChange={(v) => setSelMonth(Number(v))}
-              options={Array.from({ length: 12 }).map((_, i) => ({ label: `第${i + 1}期`, value: i + 1 }))}
-              style={{ width: '100%' }}
-            />
-          </div>
-        </Space>
-        <div style={{ marginTop: 12, color: '#86909c', fontSize: 12 }}>
-          当前选择：{periodLabel}（{selectedPeriod}）
-        </div>
-      </Modal>
-
       {/* 快捷查询：字段与金蝶 filter-* 一致 */}
       <Modal
         visible={filterOpen}
@@ -769,6 +794,12 @@ const styles = `
 .vch-table td.amount { text-align:right; font-variant-numeric:tabular-nums; }
 .vch-table td.ops { }
 .vch-table td.ops a { display:block; font-size:12px; line-height:18px; }
+.period-panel { background:#fff; border:1px solid #e5e6eb; border-radius:4px; padding:10px 12px; box-shadow:0 4px 16px rgba(0,0,0,.08); min-width:300px; }
+.period-panel .row { display:flex; align-items:center; gap:8px; }
+.period-panel .row + .row { margin-top:8px; }
+.period-panel .label { color:#86909c; font-size:12px; }
+.period-panel .quick a { font-size:12px; margin-right:10px; }
+.period-panel .hint { color:#86909c; font-size:12px; }
 .vch-footer { display:flex; align-items:center; justify-content:space-between; padding:8px 12px; background:#fff; border-top:1px solid #e5e6eb; }
 @media print { .vch-toolbar, .vch-footer { display:none; } .vch-table th, .vch-table td { border-color:#000; } }
 `;
