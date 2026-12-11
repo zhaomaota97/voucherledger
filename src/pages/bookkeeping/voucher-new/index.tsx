@@ -47,48 +47,43 @@ const num = (s: string) => {
 
 /** 金额 → 11 个数字位（亿千百十万千百十元角分），按分取整 */
 const CN_NUM = ['零', '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'];
-const CN_UNIT = ['', '拾', '佰', '仟'];
-const CN_BIG = ['', '万', '亿', '兆'];
+const CN_FRACTION = ['角', '分'];
+const CN_UNIT = [
+  ['元', '万', '亿'],
+  ['', '拾', '佰', '仟'],
+];
 
-/** 金额转中文大写（打印凭证用） */
+/** 金额转中文大写（打印凭证用），如 40500 → 肆万零伍佰元整 */
 export function amountToChinese(n: number): string {
-  if (!n) return '零元整';
-  const neg = n < 0;
-  let cents = Math.round(Math.abs(n) * 100);
-  const jiao = Math.floor((cents % 100) / 10);
-  const fen = cents % 10;
-  let yuan = Math.floor(cents / 100);
+  if (!Number.isFinite(n) || n === 0) return '零元整';
+  const head = n < 0 ? '负' : '';
+  let num = Math.abs(n);
+  let s = '';
 
-  let intStr = '';
-  let group = 0;
-  while (yuan > 0) {
-    const part = yuan % 10000;
-    let s = '';
-    let p = part;
-    let bit = 0;
-    let zero = false;
-    while (p > 0) {
-      const digit = p % 10;
-      if (digit === 0) {
-        zero = true;
-      } else {
-        s = CN_NUM[digit] + CN_UNIT[bit] + (zero ? '零' : '') + s;
-        zero = false;
-      }
-      p = Math.floor(p / 10);
-      bit += 1;
-    }
-    intStr = s + CN_BIG[group] + intStr;
-    yuan = Math.floor(yuan / 10000);
-    group += 1;
+  for (let i = 0; i < CN_FRACTION.length; i += 1) {
+    s += (CN_NUM[Math.floor(num * 10 * 10 ** i) % 10] + CN_FRACTION[i]).replace(/零./, '');
   }
-  if (!intStr) intStr = '零';
-  let out = `${neg ? '负' : ''}${intStr}元`;
-  if (jiao === 0 && fen === 0) return `${out}整`;
-  if (jiao) out += `${CN_NUM[jiao]}角`;
-  if (fen) out += `${CN_NUM[fen]}分`;
-  return out;
+  s = s || '整';
+  num = Math.floor(num);
+
+  for (let i = 0; i < CN_UNIT[0].length && num > 0; i += 1) {
+    let part = '';
+    for (let j = 0; j < CN_UNIT[1].length && num > 0; j += 1) {
+      part = CN_NUM[num % 10] + CN_UNIT[1][j] + part;
+      num = Math.floor(num / 10);
+    }
+    s = part.replace(/(零.)*零$/, '').replace(/^$/, '零') + CN_UNIT[0][i] + s;
+  }
+
+  return (
+    head +
+    s
+      .replace(/(零.)*零元/, '元')
+      .replace(/(零.)+/g, '零')
+      .replace(/^整$/, '零元整')
+  );
 }
+
 const digitCells = (text: string) => {
   const v = parseFloat(String(text || '').replace(/,/g, ''));
   if (!Number.isFinite(v) || v === 0) return Array.from({ length: 11 }).map(() => '');
@@ -460,6 +455,22 @@ export default function VoucherNewPage() {
         data.vouchers,
         accounts
       );
+      // createCustomVoucher 只保留标准字段，数量/外币/现金流等项目要补回去
+      const voucherWithExtras = {
+        ...voucher,
+        entries: (voucher.entries || []).map((entry: any, i: number) => {
+          const source = lines[i] || {};
+          return {
+            ...entry,
+            cashflowItem: (source as any).cashflowItem,
+            qty: (source as any).qty,
+            price: (source as any).price,
+            currency: (source as any).currency,
+            amountFx: (source as any).amountFx,
+            rate: (source as any).rate,
+          };
+        }),
+      };
       // 凭证字号尊重页面上填的「凭证字 + 号」，与金蝶一致：记-2
       const tag = (period?.key || '2026-11').replace('-', '');
       const tail = String(number || '1').padStart(3, '0');
@@ -496,7 +507,7 @@ export default function VoucherNewPage() {
 
       updateData((current: any) => ({
         ...current,
-        vouchers: [{ ...voucher, number: finalNumber, attachCount: Number(attach) || 0 }, ...current.vouchers],
+        vouchers: [{ ...voucherWithExtras, number: finalNumber, attachCount: Number(attach) || 0 }, ...current.vouchers],
       }));
       Message.success(`已保存 ${finalNumber}`);
       if (andNew) {
@@ -727,6 +738,55 @@ export default function VoucherNewPage() {
                     <span className="ph">点击选择科目</span>
                   )}
                 </td>
+                {extras === 'qty' && (
+                  <>
+                    <td className="text-cell">
+                      <input
+                        className="cell-input num"
+                        value={r.qty}
+                        readOnly={readonly}
+                        onChange={(e) => updateRow(r.key, { qty: e.target.value.replace(/[^\d.-]/g, '') })}
+                      />
+                    </td>
+                    <td className="text-cell">
+                      <input
+                        className="cell-input num"
+                        value={r.price}
+                        readOnly={readonly}
+                        onChange={(e) => updateRow(r.key, { price: e.target.value.replace(/[^\d.-]/g, '') })}
+                      />
+                    </td>
+                  </>
+                )}
+                {extras === 'fx' && (
+                  <>
+                    <td className="text-cell">
+                      <input
+                        className="cell-input"
+                        value={r.currency}
+                        readOnly={readonly}
+                        placeholder="USD"
+                        onChange={(e) => updateRow(r.key, { currency: e.target.value.toUpperCase() })}
+                      />
+                    </td>
+                    <td className="text-cell">
+                      <input
+                        className="cell-input num"
+                        value={r.amountFx}
+                        readOnly={readonly}
+                        onChange={(e) => updateRow(r.key, { amountFx: e.target.value.replace(/[^\d.-]/g, '') })}
+                      />
+                    </td>
+                    <td className="text-cell">
+                      <input
+                        className="cell-input num"
+                        value={r.rate}
+                        readOnly={readonly}
+                        onChange={(e) => updateRow(r.key, { rate: e.target.value.replace(/[^\d.-]/g, '') })}
+                      />
+                    </td>
+                  </>
+                )}
                 <AmountCell
                   text={r.debit}
                   readOnly={readonly}
