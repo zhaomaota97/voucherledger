@@ -117,27 +117,31 @@ function AmountCell({
     <td
       className={`amt-cell${active ? ' active' : ''}`}
       colSpan={11}
-      onClick={() => inputRef.current?.focus()}
+      onClick={() => {
+        onFocus();
+        setTimeout(() => inputRef.current?.focus(), 0);
+      }}
     >
-      <div className="digits" style={{ backgroundImage: `url(${moneyRp})` }}>
-        {cells.map((d, i) => (
-          <span key={i} className={i >= 9 ? 'dec' : ''}>
-            {d}
-          </span>
-        ))}
+      <div className="amt-wrap" style={{ backgroundImage: `url(${moneyRp})` }}>
+        {active ? (
+          <input
+            ref={(el) => {
+              inputRef.current = el;
+              cellRef?.(el);
+            }}
+            className="amt-input"
+            value={text}
+            onFocus={onFocus}
+            onChange={(e) => onChange(e.target.value.replace(/[^\d.]/g, ''))}
+            onKeyDown={onKeyDown}
+            inputMode="decimal"
+            readOnly={readOnly}
+            autoFocus
+          />
+        ) : (
+          <div className="amt-static">{text.replace(/\./g, '')}</div>
+        )}
       </div>
-      <input
-        ref={(el) => {
-          inputRef.current = el;
-          cellRef?.(el);
-        }}
-        className="amt-input"
-        value={text}
-        onFocus={onFocus}
-        onChange={(e) => onChange(e.target.value.replace(/[^\d.]/g, ''))}
-        onKeyDown={onKeyDown}
-        inputMode="decimal"
-      />
     </td>
   );
 }
@@ -1099,17 +1103,13 @@ export default function VoucherNewPage() {
                 {!balanced && <span className="bad">（差额 {diff.toFixed(2)}）</span>}
               </td>
               <td className="amt-cell total" colSpan={11}>
-                <div className="digits" style={{ backgroundImage: `url(${moneyRp})` }}>
-                  {digitCells(debitTotal ? debitTotal.toFixed(2) : '').map((d, i) => (
-                    <span key={i} className={i >= 9 ? 'dec' : ''}>{d}</span>
-                  ))}
+                <div className="amt-wrap" style={{ backgroundImage: `url(${moneyRp})` }}>
+                  <div className="amt-static">{debitTotal ? debitTotal.toFixed(2).replace('.', '') : ''}</div>
                 </div>
               </td>
               <td className="amt-cell total" colSpan={11}>
-                <div className="digits" style={{ backgroundImage: `url(${moneyRp})` }}>
-                  {digitCells(creditTotal ? creditTotal.toFixed(2) : '').map((d, i) => (
-                    <span key={i} className={i >= 9 ? 'dec' : ''}>{d}</span>
-                  ))}
+                <div className="amt-wrap" style={{ backgroundImage: `url(${moneyRp})` }}>
+                  <div className="amt-static">{creditTotal ? creditTotal.toFixed(2).replace('.', '') : ''}</div>
                 </div>
               </td>
             </tr>
@@ -1306,6 +1306,7 @@ const styles = `
 .vp-table th:first-child, .vp-table td:first-child { border-left-width: 2px; }
 .vp-table th:last-child, .vp-table td:last-child { border-right-width: 2px; }
 .vp-table td { height: 60px; }
+.amt-static { width: 100%; height: 100%; display: flex; align-items: center; justify-content: flex-end; padding-right: 4px; box-sizing: border-box; font-family: tahoma, 'Microsoft Yahei', 微软雅黑, sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 11px; }
 .col_operate { width: 26px; text-align: center; border: 1px solid #fff; border-right: 1px solid #ccc; }
 .col_operate .operate a { display: block; width: 16px; height: 16px; line-height: 14px; margin: 0 auto; color: #666; font-size: 14px; cursor: pointer; }
 .col_operate .operate a:hover { color: #0089bd; }
@@ -1325,11 +1326,9 @@ const styles = `
 .cell-input:focus, .amt-cell.active { background: #f2f8ff; }
 .cell-input.num { text-align: right; }
 .amt-cell { position: relative; padding: 0; cursor: text; }
-.amt-cell .digits { display: flex; height: 100%; width: 220px; margin-left: auto; background-repeat: repeat-y; background-position: right top; }
-.amt-cell .digits span { flex: 1 1 0; min-width: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 13px; border-right: 0; }
+.amt-wrap { width: 220px; height: 100%; margin-left: auto; background-repeat: repeat-y; background-position: right top; }
+.amt-input { display: block; width: 100%; height: 100%; border: 0; outline: none; background: transparent; box-sizing: border-box; padding: 0 4px 0 0; font-family: tahoma, 'Microsoft Yahei', 微软雅黑, sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 11px; text-align: right; }
 
-.amt-cell .digits span.dec { color: #333; }
-.amt-input { position: absolute; inset: 0; color: transparent; caret-color: #165dff; background: transparent; border: 0; outline: none; width: 100%; cursor: text; text-align: right; box-sizing: border-box; padding-right: 4px; }
 .total-label { text-align: right; padding-right: 8px; font-weight: 600; }
 .total .digits span { font-weight: 600; }
 .bad { color: #f53f3f; font-weight: 400; margin-left: 8px; }
