@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -110,6 +111,92 @@ class LinkIn(BaseModel):
     invoice_id: str | None = None
 
 
+@router.post("/attachments/batch")
+async def upload_batch(
+    eid: str,
+    files: list[UploadFile] = File(...),
+    voucher_id: int | None = Form(None),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """批量导入发票影像：按文件名里的发票号或凭证号自动挂到对应凭证。"""
+    ent = resolve_enterprise(db, user, eid)
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+    invoices = db.scalars(select(Invoice).where(Invoice.enterprise_id == ent.id)).all()
+    vouchers = db.scalars(select(Voucher).where(Voucher.enterprise_id == ent.id)).all()
+    inv_by_number = [(re.sub(r"\D", "", i.number or ""), i) for i in invoices if i.number]
+    voucher_by_number = {v.number: v for v in vouchers}
+
+    fixed: Voucher | None = None
+    if voucher_id:
+        fixed = db.get(Voucher, voucher_id)
+        if fixed is not None and fixed.enterprise_id != ent.id:
+            fixed = None
+
+    results = []
+    for f in files:
+        suffix = Path(f.filename or "").suffix.lower()
+        if suffix not in ALLOWED:
+            results.append({"filename": f.filename, "matched": "skip", "reason": f"不支持的类型 {suffix}"})
+            continue
+        data = await f.read()
+        if len(data) > 20 * 1024 * 1024:
+            results.append({"filename": f.filename, "matched": "skip", "reason": "超过 20MB"})
+            continue
+        digest = hashlib.sha256(data).hexdigest()
+        dest = UPLOAD_DIR / f"{digest[:16]}{suffix}"
+        dest.write_bytes(data)
+
+        target: Voucher | None = fixed
+        matched = "voucher" if fixed else "none"
+        name = f.filename or ""
+
+        if target is None:
+            digits = re.sub(r"\D", "", Path(name).stem)
+            # 发票号匹配：取文件名里长度 ≥8 的数字串，与发票号码做包含匹配
+            hit_inv = None
+            for number, inv in inv_by_number:
+                if digits and (digits in number or number in digits):
+                    hit_inv = inv
+                    break
+            if hit_inv is not None and hit_inv.voucher_id:
+                target = db.get(Voucher, hit_inv.voucher_id)
+                matched = "invoice"
+
+        if target is None:
+            for number, v in voucher_by_number.items():
+                if number and number in name:
+                    target = v
+                    matched = "voucher"
+                    break
+
+        row = Attachment(
+            enterprise_id=ent.id,
+            voucher_id=target.id if target else None,
+            filename=name or dest.name,
+            stored_path=str(dest.relative_to(STORAGE)).replace("\\", "/"),
+            content_type=f.content_type or "",
+            size_bytes=len(data),
+            sha256=digest,
+            uploaded_by=user.id,
+        )
+        db.add(row)
+        db.flush()
+        results.append(
+            {
+                "filename": name,
+                "matched": matched,
+                "voucher": target.number if target else None,
+                "id": row.id,
+            }
+        )
+
+    db.add(AuditLog(user_id=user.id, enterprise_id=ent.id, action="attachment.batch", target=f"{len(results)} files"))
+    db.commit()
+    return {"ok": True, "results": results}
+
+
 @router.post("/vouchers/{vid}/attachments")
 async def upload_attachment(
     eid: str,
@@ -147,6 +234,52 @@ async def upload_attachment(
     db.commit()
     db.refresh(row)
     return {"ok": True, "id": row.id, "url": f"/api/enterprises/{eid}/attachments/{row.id}/file"}
+
+
+@router.post("/vouchers/{vid}/save-as-template")
+def save_as_template(
+    eid: str,
+    vid: int,
+    name: str = Form(""),
+    category: str = Form("日常支出"),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """把一张凭证的分录保存成「凭证模板」，等同于账无忧录凭证页的「保存为凭证模板」。"""
+    from ..models import VoucherTemplate
+
+    ent = resolve_enterprise(db, user, eid)
+    v = db.get(Voucher, vid)
+    if v is None or v.enterprise_id != ent.id:
+        raise HTTPException(404, "凭证不存在")
+    entries = []
+    for seq, e in enumerate(v.entries, 1):
+        entries.append(
+            {
+                "seq": seq,
+                "dc": 1 if (e.debit or 0) > 0 else -1,
+                "side": "debit" if (e.debit or 0) > 0 else "credit",
+                "accountNumber": e.account_code,
+                "accountName": e.account_name,
+                "amountSource": 0,
+                "amountSourceName": "手工录入金额",
+                "fabstract": e.summary or v.summary,
+            }
+        )
+    row = VoucherTemplate(
+        enterprise_id=ent.id,
+        category=category or "日常支出",
+        name=name or f"模板-{v.number}",
+        summary_template=v.summary,
+        entries=entries,
+        enabled=True,
+        version="1",
+    )
+    db.add(row)
+    db.add(AuditLog(user_id=user.id, enterprise_id=ent.id, action="template.save", target=v.number))
+    db.commit()
+    db.refresh(row)
+    return {"ok": True, "id": row.id, "name": row.name, "entries": len(entries)}
 
 
 @router.post("/attachments/{aid}/link")

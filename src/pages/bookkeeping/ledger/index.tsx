@@ -439,7 +439,7 @@ export default function LedgerPage() {
       return;
     }
 
-    // 选了「凭证模板」就按模板分录生成（口头记账的口径）
+    // 选了凭证模板就按模板分录生成（通用：任何重复业务都能用模板）
     const tpl = manualTplId ? voucherTpls.find((t) => t.id === manualTplId) : undefined;
     if (tpl) {
       try {
@@ -637,6 +637,19 @@ export default function LedgerPage() {
             </Button>
             <Button icon={<IconPlus />} onClick={openManual} disabled={locked}>
               口头记账
+            </Button>
+            <Button
+              disabled={locked}
+              onClick={() => {
+                setManualMode('quick');
+                setManualTplId(undefined);
+                setManualAmount(undefined);
+                setManualSummary('');
+                setManualDate(periodEndOfDate());
+                setManualOpen(true);
+              }}
+            >
+              从模板生成
             </Button>
             <input
               ref={appendRef}
@@ -1065,7 +1078,7 @@ export default function LedgerPage() {
 
           {manualMode === 'quick' && (
             <>
-              <Form.Item label="凭证模板（可选）">
+              <Form.Item label="凭证模板（选它就直接按模板出分录）">
                 <Select
                   allowClear
                   placeholder="选择模板后按模板分录生成"

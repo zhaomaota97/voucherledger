@@ -159,10 +159,11 @@ export default function TemplatesPage() {
 
   return (
     <div style={{ padding: 20 }}>
-      <Typography.Title heading={5}>凭证模板（口头记账用）</Typography.Title>
+      <Typography.Title heading={5}>凭证模板</Typography.Title>
       <Typography.Text type="secondary">
-        这些模板用于「口头记账」场景：发工资、提现、支付手续费、缴税等没有发票的业务。
-        选一个模板 → 填金额 → 生成凭证。分录可以自己维护，也可以从账无忧的 18 个模板里逐步补全。
+        对应账无忧「录凭证 → 更多 → 从模板生成凭证」。任何重复性业务都能用：
+        发工资、提现、付手续费、缴税，也包括固定分录的采购/销售。选模板 → 填金额 → 生成凭证；
+        任意一张已有凭证也能一键「存为凭证模板」。
       </Typography.Text>
       {error && <Alert type="error" content={error} style={{ marginTop: 12 }} />}
 

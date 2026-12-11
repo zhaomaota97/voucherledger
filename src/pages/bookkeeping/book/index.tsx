@@ -185,11 +185,26 @@ export default function BookPage() {
             <div style={{ marginTop: 8, textAlign: 'right' }}>
               合计：借 {money(current.debit)} / 贷 {money(current.credit)}
             </div>
+            <div style={{ marginTop: 12 }} className="no-print">
+              <Button
+                onClick={async () => {
+                  const name = window.prompt('模板名称', `模板-${current.number}`) || '';
+                  if (!name) return;
+                  try {
+                    await enterpriseApi.saveAsTemplate(current.id, name);
+                    Message.success('已保存为凭证模板，可在「口头记账」里选用');
+                  } catch (e) {
+                    Message.error(String((e as Error).message));
+                  }
+                }}
+              >
+                存为凭证模板
+              </Button>
+            </div>
           </Card>
 
           {/* 右页：发票 + 影像 */}
-          <Card style={{ flex: '1 1 420px', minWidth: 360 }} title="发票与影像">
-            <div style={{ marginBottom: 8 }}>
+          <Card style={{ flex: '1 1 420px', minWidth: 360 }} title="发票与影像">            <div style={{ marginBottom: 8 }}>
               <b>发票（{current.invoices.length}）</b>
             </div>
             {current.invoices.length === 0 ? (
@@ -245,7 +260,35 @@ export default function BookPage() {
                 style={{ display: 'none' }}
                 onChange={(e) => onPickFile(e.target.files)}
               />
-              <Button onClick={() => fileRef.current?.click()}>上传发票影像 / PDF</Button>
+              <Space>
+                <Button onClick={() => fileRef.current?.click()}>上传影像到本组</Button>
+                <Button
+                  onClick={async () => {
+                    const input = document.createElement('input');
+                    input.type = 'file';
+                    input.multiple = true;
+                    input.accept = '.jpg,.jpeg,.png,.webp,.pdf,.ofd';
+                    input.onchange = async () => {
+                      const files = Array.from(input.files || []);
+                      if (!files.length) return;
+                      try {
+                        const res = await enterpriseApi.uploadAttachmentsBatch(files);
+                        const matched = res.results.filter((r) => r.matched !== 'none' && r.matched !== 'skip');
+                        Message.success(`导入 ${res.results.length} 个，自动挂接 ${matched.length} 个`);
+                        res.results.forEach((r) => {
+                          if (r.matched === 'none') Message.info(`${r.filename}：未匹配到凭证`);
+                        });
+                        load();
+                      } catch (e) {
+                        Message.error(String((e as Error).message));
+                      }
+                    };
+                    input.click();
+                  }}
+                >
+                  批量导入（按发票号/凭证号自动挂接）
+                </Button>
+              </Space>
             </div>
           </Card>
         </div>

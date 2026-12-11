@@ -80,6 +80,19 @@ export const enterpriseApi = {
   audit: (limit = 100) => request<{ items: any[] }>(`/audit?limit=${limit}`),
   book: (period?: string) =>
     request<{ groups: any[]; count: number }>(`/book${period ? `?period=${encodeURIComponent(period)}` : ''}`),
+  saveAsTemplate: async (voucherId: number, name: string, category = '日常支出') => {
+    const token = getToken();
+    const form = new FormData();
+    form.append('name', name);
+    form.append('category', category);
+    const res = await fetch(`/api/enterprises/${EID}/vouchers/${voucherId}/save-as-template`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: form,
+    });
+    if (!res.ok) throw new Error((await res.text()) || `保存失败 ${res.status}`);
+    return res.json();
+  },
   attachments: () => request<{ items: any[] }>('/attachments'),
   uploadAttachment: async (voucherId: number, file: File) => {
     const token = getToken();
@@ -92,5 +105,20 @@ export const enterpriseApi = {
     });
     if (!res.ok) throw new Error((await res.text()) || `上传失败 ${res.status}`);
     return res.json();
+  },
+  uploadAttachmentsBatch: async (files: File[], voucherId?: number) => {
+    const token = getToken();
+    const form = new FormData();
+    files.forEach((f) => form.append('files', f));
+    if (voucherId) form.append('voucher_id', String(voucherId));
+    const res = await fetch(`/api/enterprises/${EID}/attachments/batch`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: form,
+    });
+    if (!res.ok) throw new Error((await res.text()) || `上传失败 ${res.status}`);
+    return res.json() as Promise<{
+      results: { filename: string; matched: string; voucher?: string; id?: number; reason?: string }[];
+    }>;
   },
 };
