@@ -143,6 +143,33 @@ export default function AttachViewer({
     }
   };
 
+  // 预加载所有图片附件，左侧每张都能显示缩略图
+  useEffect(() => {
+    if (!visible) return;
+    let cancelled = false;
+    (async () => {
+      for (const a of linked) {
+        if (!isImage(a)) continue;
+        const id = Number(a.id);
+        if (urls[id]) continue;
+        try {
+          const u = await toBlobUrl(a.url);
+          if (cancelled) {
+            URL.revokeObjectURL(u);
+            return;
+          }
+          setUrls((cur) => (cur[id] ? cur : { ...cur, [id]: u }));
+        } catch {
+          /* ignore */
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, linked]);
+
   const idx = linked.findIndex((x) => Number(x.id) === Number(activeId));
 
   return (
@@ -197,7 +224,7 @@ export default function AttachViewer({
           关闭
         </Button>
         <span style={{ marginLeft: 'auto', color: '#86909c', fontSize: 12 }}>
-          共 {linked.length} 个附件 · 全部 {all.length + linked.length} 个 · 凭证 {voucherNumber || '未识别'}
+          共 {linked.length} 个附件
         </span>
       </div>
 
