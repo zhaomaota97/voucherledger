@@ -196,9 +196,25 @@ def detail(
         if o.account_code.startswith(account):
             begin += float(o.debit or 0) - float(o.credit or 0)
 
+    # 金蝶明细账要显示「凭证字号 + 摘要」，这里单独取
+    detail_rows = db.execute(
+        select(
+            VoucherEntry.account_code,
+            VoucherEntry.account_name,
+            VoucherEntry.summary,
+            VoucherEntry.debit,
+            VoucherEntry.credit,
+            Voucher.date,
+            Voucher.number,
+            Voucher.id,
+        )
+        .join(Voucher, Voucher.id == VoucherEntry.voucher_id)
+        .where(Voucher.enterprise_id == ent.id, Voucher.deleted_at.is_(None))
+    ).all()
+
     lines = []
     balance = begin
-    for code, name, debit, credit, date in rows:
+    for code, name, summary, debit, credit, date, number, voucher_id in detail_rows:
         p = (date or "")[:7].replace("-", "")
         if p != period or not str(code or "").startswith(account):
             continue
@@ -208,6 +224,9 @@ def detail(
         lines.append(
             {
                 "date": date,
+                "number": number,
+                "voucherId": voucher_id,
+                "summary": summary or "",
                 "accountCode": code,
                 "accountName": name,
                 "debit": _r2(debit),
@@ -216,13 +235,23 @@ def detail(
                 "dcType": "借" if balance >= 0 else "贷",
             }
         )
-    lines.sort(key=lambda x: (x["date"] or "", x["accountCode"]))
+    lines.sort(key=lambda x: (x["date"] or "", x["number"] or ""))
+
+    # 本期合计 / 本年累计
+    pdeb = sum(v[0] for k, v in cur.items() if str(k).startswith(account))
+    pcre = sum(v[1] for k, v in cur.items() if str(k).startswith(account))
+    ydeb = sum(v[0] for k, v in ytd.items() if str(k).startswith(account))
+    ycre = sum(v[1] for k, v in ytd.items() if str(k).startswith(account))
+
     return {
         "ok": True,
         "account": account,
         "accountName": acc.name if acc else "",
         "beginBalance": _r2(begin),
         "rows": lines,
+        "periodTotal": {"debit": _r2(pdeb), "credit": _r2(pcre)},
+        "yearTotal": {"debit": _r2(ydeb), "credit": _r2(ycre)},
+        "endBalance": _r2(balance),
     }
 
 

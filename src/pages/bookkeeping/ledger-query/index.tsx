@@ -1,26 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Alert,
-  Button,
-  Card,
-  Input,
-  Message,
-  Select,
-  Space,
-  Table,
-  Tabs,
-  Tag,
-  Typography,
-} from '@arco-design/web-react';
+import { Alert, Button, Card, Input, Message, Select, Space, Table, Tabs, Tag, Typography } from '@arco-design/web-react';
 import { enterpriseApi } from '@/utils/apiClient';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 
 const money = (v: number) => (v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** 账簿查询：数据全部来自服务端 /report/* 接口（逆向自金蝶账簿报表） */
+/**
+ * 账簿查询：逆向自金蝶「账簿」菜单
+ * 金蝶真实菜单：明细账 / 总账 / 凭证汇总表 / 科目余额表 / 数量金额明细账 / 数量金额总账 / 多栏账 / 核算项目余额表 / 核算项目明细账
+ * 明细账结构：工具栏（期间 / 快捷查询 / 刷新 / ◀▶ / 打印·连续打印·导出）+ 右侧「快速切换」科目树 + 表格（凭证字号/摘要/借方/贷方/方向/余额）
+ * 表格含 期初余额 / 明细行 / 本期合计 / 本年累计 四类行
+ */
 export default function LedgerQueryPage() {
-  const { accounts, period } = useEnterprise();
-  const [tab, setTab] = useState('trial');
+  const { accounts, period } = useEnterprise() as any;
+  const [tab, setTab] = useState('detail');
   const [periodKey, setPeriodKey] = useState(((period?.key || '2026-11').replace('-', '')) as string);
   const [level, setLevel] = useState(1);
   const [account, setAccount] = useState('1001');
@@ -28,6 +21,10 @@ export default function LedgerQueryPage() {
   const [rows, setRows] = useState<any[]>([]);
   const [columns, setColumns] = useState<any[]>([]);
   const [beginBalance, setBeginBalance] = useState(0);
+  const [periodTotal, setPeriodTotal] = useState<any>({ debit: 0, credit: 0 });
+  const [yearTotal, setYearTotal] = useState<any>({ debit: 0, credit: 0 });
+  const [endBalance, setEndBalance] = useState(0);
+  const [acctSearch, setAcctSearch] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -44,6 +41,9 @@ export default function LedgerQueryPage() {
       if (tab === 'detail') {
         setRows(res.rows || []);
         setBeginBalance(res.beginBalance || 0);
+        setPeriodTotal(res.periodTotal || { debit: 0, credit: 0 });
+        setYearTotal(res.yearTotal || { debit: 0, credit: 0 });
+        setEndBalance(res.endBalance || 0);
       } else if (tab === 'multicolumn') {
         setRows(res.rows || []);
         setColumns(res.columns || []);
@@ -55,19 +55,45 @@ export default function LedgerQueryPage() {
       .finally(() => setLoading(false));
   };
 
-  useEffect(load, [tab]);
+  useEffect(load, [tab, account, periodKey]);
+
+  const monthOptions = useMemo(
+    () =>
+      Array.from({ length: 12 }).map((_, i) => {
+        const m = String(i + 1).padStart(2, '0');
+        return { label: `2026年第${i + 1}期`, value: `2026${m}` };
+      }),
+    []
+  );
+
+  const leafAccounts = useMemo(() => {
+    const all = (accounts || []) as any[];
+    const codes = all.map((a) => String(a.code));
+    // 金蝶「快速切换」只列末级科目
+    const leaves = all.filter((a) => !codes.some((c) => c !== String(a.code) && c.startsWith(String(a.code))));
+    return leaves
+      .filter((a) => !acctSearch || `${a.code} ${a.name}`.includes(acctSearch))
+      .slice()
+      .sort((a: any, b: any) => String(a.code).localeCompare(String(b.code)));
+  }, [accounts, acctSearch]);
 
   const exportCsv = () => {
     if (!rows.length) {
-      Message.info('没有可导出的数据');
+      Message.info('没有可导出的数据哦！');
       return;
     }
-    const keys = Object.keys(rows[0]);
-    const csv = [keys.join(','), ...rows.map((r) => keys.map((k) => `"${r[k] ?? ''}"`).join(','))].join('\n');
-    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+    const head = ['凭证字号', '摘要', '借方', '贷方', '方向', '余额'];
+    const lines = [
+      head.join(','),
+      `期初余额,,,,,${beginBalance.toFixed(2)}`,
+      ...rows.map((r) => [r.number, `"${(r.summary || '').replace(/"/g, '""')}"`, r.debit.toFixed(2), r.credit.toFixed(2), r.dcType, r.balance.toFixed(2)].join(',')),
+      `本期合计,,${periodTotal.debit.toFixed(2)},${periodTotal.credit.toFixed(2)},,${endBalance.toFixed(2)}`,
+      `本年累计,,${yearTotal.debit.toFixed(2)},${yearTotal.credit.toFixed(2)},,${endBalance.toFixed(2)}`,
+    ];
+    const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `账簿-${tab}-${periodKey}.csv`;
+    a.download = `明细账-${account}-${periodKey}.csv`;
     a.click();
   };
 
@@ -97,15 +123,6 @@ export default function LedgerQueryPage() {
     { title: '期末余额', dataIndex: 'endBalance', align: 'right' as const, render: money },
   ];
 
-  const detailCols = [
-    { title: '日期', dataIndex: 'date', width: 120 },
-    { title: '科目', render: (_: any, r: any) => `${r.accountCode} ${r.accountName}` },
-    { title: '借方', dataIndex: 'debit', align: 'right' as const, render: money },
-    { title: '贷方', dataIndex: 'credit', align: 'right' as const, render: money },
-    { title: '方向', dataIndex: 'dcType', width: 80 },
-    { title: '余额', dataIndex: 'balance', align: 'right' as const, render: money },
-  ];
-
   const multiCols = useMemo(() => {
     if (tab !== 'multicolumn') return [];
     return [
@@ -120,82 +137,232 @@ export default function LedgerQueryPage() {
     ];
   }, [tab, columns]);
 
+  const acc = (accounts || []).find((a: any) => a.code === account);
+  const currentIndex = leafAccounts.findIndex((a: any) => a.code === account);
+
   return (
-    <div style={{ padding: 20 }}>
-      <Typography.Title heading={5}>账簿查询</Typography.Title>
-      <Typography.Text type="secondary">
-        数据来自服务端 /report 接口（逆向自金蝶「账簿」）：科目余额表、总账、明细账、多栏账。
-      </Typography.Text>
-      {error && <Alert type="error" content={error} style={{ marginTop: 12 }} />}
+    <div style={{ padding: 12, background: '#f7f8fa', minHeight: 'calc(100vh - 60px)' }}>
+      <style>{styles}</style>
 
-      <Card style={{ marginTop: 12 }}>
-        <Space wrap style={{ marginBottom: 12 }}>
-          <span>期间：</span>
-          <Input value={periodKey} onChange={setPeriodKey} style={{ width: 110 }} placeholder="202611" />
-          {tab === 'trial' && (
-            <>
-              <span>级次：</span>
-              <Select value={level} onChange={setLevel} style={{ width: 90 }}>
-                <Select.Option value={1}>一级</Select.Option>
-                <Select.Option value={2}>明细</Select.Option>
-              </Select>
-            </>
-          )}
-          {tab === 'detail' && (
-            <>
-              <span>科目：</span>
+      <Tabs activeTab={tab} onChange={setTab} type="rounded" style={{ marginBottom: 8 }}>
+        <Tabs.TabPane key="detail" title="明细账" />
+        <Tabs.TabPane key="general" title="总账" />
+        <Tabs.TabPane key="trial" title="科目余额表" />
+        <Tabs.TabPane key="multicolumn" title="多栏账" />
+      </Tabs>
+
+      {error && <Alert type="error" content={error} style={{ marginBottom: 8 }} />}
+
+      {tab === 'detail' ? (
+        <div className="lq-wrap">
+          <div className="lq-toolbar">
+            <div className="left">
               <Select
-                showSearch
-                style={{ width: 260 }}
-                value={account}
-                onChange={setAccount}
-                options={(accounts || []).map((a) => ({ label: `${a.code} ${a.name}`, value: a.code }))}
-                filterOption={(input, option: any) => String(option.props?.label || '').includes(input)}
+                size="small"
+                value={periodKey}
+                onChange={(v) => setPeriodKey(String(v))}
+                options={monthOptions}
+                style={{ width: 130 }}
               />
-            </>
-          )}
-          {tab === 'multicolumn' && (
-            <>
-              <span>上级科目：</span>
-              <Select
-                showSearch
-                style={{ width: 260 }}
-                value={parent}
-                onChange={setParent}
-                options={(accounts || []).filter((a) => a.code.length === 4).map((a) => ({ label: `${a.code} ${a.name}`, value: a.code }))}
-                filterOption={(input, option: any) => String(option.props?.label || '').includes(input)}
-              />
-            </>
-          )}
-          <Button type="primary" onClick={load} loading={loading}>
-            查询
-          </Button>
-          <Button onClick={exportCsv}>导出 CSV</Button>
-          <Tag color="arcoblue">{rows.length} 行</Tag>
-        </Space>
-
-        <Tabs activeTab={tab} onChange={setTab}>
-          <Tabs.TabPane key="trial" title="科目余额表" />
-          <Tabs.TabPane key="general" title="总账" />
-          <Tabs.TabPane key="detail" title="明细账" />
-          <Tabs.TabPane key="multicolumn" title="多栏账" />
-        </Tabs>
-
-        {tab === 'detail' && (
-          <div style={{ marginBottom: 8 }}>
-            期初余额：<b>{money(beginBalance)}</b>
+              <Button size="small" onClick={() => Message.info('快捷查询：按凭证字号/摘要/金额过滤，下一轮补齐')}>
+                快捷查询
+              </Button>
+              <Button size="small" onClick={load} loading={loading}>
+                刷新
+              </Button>
+              <Button
+                size="small"
+                disabled={currentIndex <= 0}
+                onClick={() => currentIndex > 0 && setAccount(leafAccounts[currentIndex - 1].code)}
+              >
+                ◀
+              </Button>
+              <Button
+                size="small"
+                disabled={currentIndex < 0 || currentIndex >= leafAccounts.length - 1}
+                onClick={() => currentIndex >= 0 && setAccount(leafAccounts[currentIndex + 1].code)}
+              >
+                ▶
+              </Button>
+            </div>
+            <div className="right">
+              <Button type="primary" size="small" onClick={() => window.print()}>
+                打印
+              </Button>
+              <Button size="small" onClick={() => Message.info('连续打印：一次打印多科目明细账，下一轮补齐')}>
+                连续打印
+              </Button>
+              <Button size="small" onClick={exportCsv}>
+                导出 ▾
+              </Button>
+            </div>
           </div>
-        )}
 
-        <Table
-          rowKey={(r: any) => `${r.number || r.period}-${r.accountCode || ''}-${r.date || ''}`}
-          loading={loading}
-          pagination={{ pageSize: 30 }}
-          data={rows}
-          scroll={{ x: 'max-content' }}
-          columns={(tab === 'trial' ? trialCols : tab === 'general' ? generalCols : tab === 'detail' ? detailCols : multiCols) as any}
-        />
-      </Card>
+          <div className="lq-body">
+            <div className="lq-main">
+              <table className="lq-table">
+                <thead>
+                  <tr>
+                    <th className="col-title">{acc ? `${acc.code} ${acc.name}` : account}</th>
+                    <th style={{ width: 110 }}>凭证字号</th>
+                    <th>摘要</th>
+                    <th style={{ width: 120 }}>借方</th>
+                    <th style={{ width: 120 }}>贷方</th>
+                    <th style={{ width: 60 }}>方向</th>
+                    <th style={{ width: 130 }}>余额</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="lq-open">
+                    <td />
+                    <td />
+                    <td>期初余额</td>
+                    <td />
+                    <td />
+                    <td>{beginBalance >= 0 ? '借' : '贷'}</td>
+                    <td className="num">{money(Math.abs(beginBalance))}</td>
+                  </tr>
+                  {rows.map((r: any, i: number) => (
+                    <tr key={`${r.number}-${i}`}>
+                      <td />
+                      <td className="center">
+                        <a
+                          style={{ color: '#165dff' }}
+                          onClick={() => {
+                            if (r.voucherId) window.location.href = `/bookkeeping/voucher-new?edit=${r.voucherId}`;
+                          }}
+                        >
+                          {r.number}
+                        </a>
+                      </td>
+                      <td>{r.summary}</td>
+                      <td className="num">{r.debit ? money(r.debit) : ''}</td>
+                      <td className="num">{r.credit ? money(r.credit) : ''}</td>
+                      <td className="center">{r.dcType}</td>
+                      <td className="num">{money(Math.abs(r.balance))}</td>
+                    </tr>
+                  ))}
+                  <tr className="lq-total">
+                    <td />
+                    <td />
+                    <td>本期合计</td>
+                    <td className="num">{periodTotal.debit ? money(periodTotal.debit) : ''}</td>
+                    <td className="num">{periodTotal.credit ? money(periodTotal.credit) : ''}</td>
+                    <td className="center">{endBalance >= 0 ? '借' : '贷'}</td>
+                    <td className="num">{money(Math.abs(endBalance))}</td>
+                  </tr>
+                  <tr className="lq-total">
+                    <td />
+                    <td />
+                    <td>本年累计</td>
+                    <td className="num">{yearTotal.debit ? money(yearTotal.debit) : ''}</td>
+                    <td className="num">{yearTotal.credit ? money(yearTotal.credit) : ''}</td>
+                    <td className="center">{endBalance >= 0 ? '借' : '贷'}</td>
+                    <td className="num">{money(Math.abs(endBalance))}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div className="lq-footer">
+                <span>共 {rows.length + 4} 条</span>
+                <span className="pager">
+                  ‹ ‹‹ 1 共 1 页 › ››
+                  <Select size="mini" value={500} options={[{ label: '500', value: 500 }]} style={{ width: 70 }} />
+                </span>
+              </div>
+            </div>
+
+            <div className="lq-side">
+              <div className="side-title">» 快速切换</div>
+              <Input
+                size="small"
+                placeholder="搜索科目"
+                value={acctSearch}
+                onChange={setAcctSearch}
+                allowClear
+              />
+              <div className="side-list">
+                {leafAccounts.map((a: any) => (
+                  <div
+                    key={a.code}
+                    className={`side-item${a.code === account ? ' active' : ''}`}
+                    style={{ paddingLeft: 6 + Math.max(0, String(a.code).length - 4) * 6 }}
+                    onClick={() => setAccount(a.code)}
+                  >
+                    {String(a.code).length === 4 ? '▸ ' : ''}
+                    {a.code} {a.name}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <Card>
+          <Space wrap style={{ marginBottom: 12 }}>
+            <span>期间：</span>
+            <Select value={periodKey} onChange={(v) => setPeriodKey(String(v))} options={monthOptions} style={{ width: 140 }} />
+            {tab === 'trial' && (
+              <>
+                <span>级次：</span>
+                <Select value={level} onChange={setLevel} style={{ width: 90 }}>
+                  <Select.Option value={1}>一级</Select.Option>
+                  <Select.Option value={2}>明细</Select.Option>
+                </Select>
+              </>
+            )}
+            {tab === 'multicolumn' && (
+              <>
+                <span>上级科目：</span>
+                <Select
+                  showSearch
+                  style={{ width: 260 }}
+                  value={parent}
+                  onChange={setParent}
+                  options={(accounts || [])
+                    .filter((a: any) => a.code.length === 4)
+                    .map((a: any) => ({ label: `${a.code} ${a.name}`, value: a.code }))}
+                />
+              </>
+            )}
+            <Button type="primary" onClick={load} loading={loading}>
+              查询
+            </Button>
+            <Tag color="arcoblue">{rows.length} 行</Tag>
+          </Space>
+          <Table
+            rowKey={(r: any) => `${r.number || r.period}-${r.accountCode || ''}-${r.date || ''}`}
+            loading={loading}
+            pagination={{ pageSize: 50 }}
+            data={rows}
+            scroll={{ x: 'max-content' }}
+            columns={(tab === 'trial' ? trialCols : generalCols.length ? (tab === 'general' ? generalCols : multiCols) : multiCols) as any}
+          />
+        </Card>
+      )}
     </div>
   );
 }
+
+const styles = `
+.lq-wrap { background: #fff; border: 1px solid #e5e6eb; }
+.lq-toolbar { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-bottom: 1px solid #e5e6eb; gap: 8px; }
+.lq-toolbar .left, .lq-toolbar .right { display: flex; align-items: center; gap: 8px; }
+.lq-body { display: flex; min-height: 420px; }
+.lq-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lq-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.lq-table th, .lq-table td { border: 1px solid #e5e6eb; padding: 6px 8px; height: 34px; }
+.lq-table thead th { background: #fafafa; font-weight: 600; color: #1d2129; text-align: center; }
+.lq-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.lq-table td.center { text-align: center; }
+.lq-table .col-title { text-align: left; font-weight: 600; }
+.lq-table tr.lq-total td { background: #fafafa; font-weight: 600; }
+.lq-footer { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; color: #86909c; font-size: 12px; border-top: 1px solid #e5e6eb; }
+.lq-footer .pager { display: inline-flex; align-items: center; gap: 6px; }
+.lq-side { width: 260px; border-left: 1px solid #e5e6eb; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: #fff; }
+.lq-side .side-title { font-size: 13px; color: #1d2129; font-weight: 600; }
+.lq-side .side-list { flex: 1; overflow: auto; max-height: 520px; }
+.lq-side .side-item { padding: 4px 6px; font-size: 12px; color: #4e5969; cursor: pointer; border-radius: 3px; }
+.lq-side .side-item:hover { background: #f2f3f5; }
+.lq-side .side-item.active { background: #e8f3ff; color: #165dff; font-weight: 600; }
+@media print { .lq-toolbar, .lq-side, .lq-footer { display: none; } }
+`;
