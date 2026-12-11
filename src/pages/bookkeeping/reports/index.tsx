@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Grid, Message, Select, Space, Table, Tabs, Tag, Typography } from '@arco-design/web-react';
 import { IconDownload } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
+import { enterpriseApi } from '@/utils/apiClient';
 import { downloadCsv } from '@/bookkeeping/export';
 import { checkArticulation } from '@/bookkeeping/articulation';
 import { buildDeliveryPackage } from '@/bookkeeping/delivery';
@@ -68,6 +69,146 @@ interface DetailLine {
   credit: number;
   balance: number;
   bold?: boolean;
+}
+
+
+/** 金蝶「资产负债表」：资产 | 行次 | 期末数 | 年初数 ‖ 负债和所有者权益 | 行次 | 期末数 | 年初数 */
+function KdBalanceSheet({ periodKey }: { periodKey: string }) {
+  const [left, setLeft] = useState<any[]>([]);
+  const [right, setRight] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    const api: any = enterpriseApi as any;
+    Promise.all([api.reportTrial(periodKey, 1), api.reportTrial('202601', 1)])
+      .then(([cur, jan]: any[]) => {
+        if (!alive) return;
+        const curRows = cur.rows || [];
+        const janRows = jan.rows || [];
+        const sum = (rows: any[], prefixes: string[], mode: 'end' | 'begin') => {
+          let debit = 0;
+          let credit = 0;
+          rows.forEach((r: any) => {
+            const code = String(r.number || '');
+            if (!prefixes.some((p) => code.startsWith(p))) return;
+            if (mode === 'end') {
+              debit += Number(r.endDebit ?? 0) || 0;
+              credit += Number(r.endCredit ?? 0) || 0;
+            } else {
+              debit += Number(r.beginDebit ?? 0) || 0;
+              credit += Number(r.beginCredit ?? 0) || 0;
+            }
+          });
+          return debit - credit;
+        };
+
+        const ASSETS: [string, string[], number][] = [
+          ['货币资金', ['1001', '1002', '1012'], 1],
+          ['短期投资', ['1101'], 2],
+          ['应收票据', ['1121'], 3],
+          ['应收账款', ['1122'], 4],
+          ['预付款项', ['1123'], 5],
+          ['其他应收款', ['1221'], 8],
+          ['存货', ['1405'], 9],
+          ['固定资产原价', ['1601'], 18],
+          ['减：累计折旧', ['1602'], 19],
+        ];
+        const LIABS: [string, string[], number][] = [
+          ['短期借款', ['2001'], 31],
+          ['应付票据', ['2201'], 32],
+          ['应付账款', ['2202'], 33],
+          ['预收款项', ['2203'], 34],
+          ['应付职工薪酬', ['2211'], 35],
+          ['应交税费', ['2221'], 36],
+          ['其他应付款', ['2241'], 39],
+          ['实收资本', ['4001'], 48],
+          ['盈余公积', ['4101'], 50],
+          ['未分配利润', ['4104'], 51],
+        ];
+
+        const build = (lines: [string, string[], number][], totalName: string, totalNo: number) => {
+          const rows = lines.map(([name, codes, no]) => ({
+            name,
+            no,
+            ending: sum(curRows, codes, 'end'),
+            opening: sum(janRows, codes, 'begin'),
+          }));
+          rows.push({
+            name: totalName,
+            no: totalNo,
+            ending: rows.reduce((a, r) => a + Number(r.ending || 0), 0),
+            opening: rows.reduce((a, r) => a + Number(r.opening || 0), 0),
+          });
+          return rows;
+        };
+
+        setLeft(build(ASSETS, '资产总计', 30));
+        setRight(build(LIABS, '负债和所有者权益总计', 53));
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [periodKey]);
+
+  const show = (v: number) => (v ? Math.abs(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '');
+
+  return (
+    <div style={{ background: '#fff', border: '1px solid #e5e6eb' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', borderBottom: '1px solid #e5e6eb' }}>
+        <Space>
+          <Button size="small" onClick={() => window.print()}>
+            打印
+          </Button>
+          <Button size="small" onClick={() => Message.info('报表重分类：下一轮实现')}>
+            报表重分类
+          </Button>
+          <Button size="small" onClick={() => Message.info('导出：下一轮实现')}>
+            导出
+          </Button>
+        </Space>
+        <span style={{ color: '#86909c', fontSize: 12 }}>{loading ? '加载中…' : `期间 ${periodKey}`}</span>
+      </div>
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+        <thead>
+          <tr style={{ background: '#fafafa' }}>
+            <th style={{ width: 324, padding: 6 }}>资产</th>
+            <th style={{ width: 77 }}>行次</th>
+            <th style={{ width: 164 }}>期末数</th>
+            <th style={{ width: 179 }}>年初数</th>
+            <th style={{ width: 324 }}>负债和所有者（或股东）权益</th>
+            <th style={{ width: 77 }}>行次</th>
+            <th style={{ width: 164 }}>期末数</th>
+            <th style={{ width: 179 }}>年初数</th>
+          </tr>
+        </thead>
+        <tbody>
+          {Array.from({ length: Math.max(left.length, right.length) }).map((_, i) => {
+            const a = left[i];
+            const b = right[i];
+            const bold = (r: any) => r && /总计|合计/.test(r.name);
+            return (
+              <tr key={i} style={{ borderTop: '1px solid #f2f3f5' }}>
+                <td style={{ padding: '6px 8px', fontWeight: bold(a) ? 600 : 400 }}>{a?.name || ''}</td>
+                <td style={{ textAlign: 'center' }}>{a?.no ?? ''}</td>
+                <td style={{ textAlign: 'right', fontWeight: bold(a) ? 600 : 400 }}>{a ? show(a.ending) : ''}</td>
+                <td style={{ textAlign: 'right' }}>{a ? show(a.opening) : ''}</td>
+                <td style={{ padding: '6px 8px', fontWeight: bold(b) ? 600 : 400 }}>{b?.name || ''}</td>
+                <td style={{ textAlign: 'center' }}>{b?.no ?? ''}</td>
+                <td style={{ textAlign: 'right', fontWeight: bold(b) ? 600 : 400 }}>{b ? show(b.ending) : ''}</td>
+                <td style={{ textAlign: 'right' }}>{b ? show(b.opening) : ''}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 export default function ReportsPage() {
@@ -537,58 +678,7 @@ export default function ReportsPage() {
       {articulationCard}
       <Tabs activeTab={tab} onChange={setTab}>
       <Tabs.TabPane key="balance" title="资产负债表">
-        {reportCard(
-          '资产负债表',
-          <>
-            <Row gutter={16}>
-              <Col span={12}>
-                <div style={{ marginBottom: 8 }}>
-                  <Text bold>资产</Text>
-                </div>
-                <Table
-                  rowKey={(row: BalanceRow) => (row.code ? row.code : row.name)}
-                  columns={balanceColumns}
-                  data={assetRows}
-                  pagination={false}
-                  size="small"
-                />
-              </Col>
-              <Col span={12}>
-                <div style={{ marginBottom: 8 }}>
-                  <Text bold>负债和所有者权益</Text>
-                </div>
-                <Table
-                  rowKey={(row: BalanceRow) => (row.code ? row.code : row.name)}
-                  columns={balanceColumns}
-                  data={liabilityEquityRows}
-                  pagination={false}
-                  size="small"
-                />
-              </Col>
-            </Row>
-            <div
-              style={{
-                marginTop: 12,
-                padding: '10px 14px',
-                borderRadius: 4,
-                background: 'var(--color-fill-1)',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: 16,
-              }}
-            >
-              <Text type="secondary">
-                资产合计 {formatMoney(assetTotal)} ＝ 负债和所有者权益合计 {formatMoney(liabilityEquityTotal)}
-              </Text>
-              {near(assetTotal, liabilityEquityTotal) && balanced ? (
-                <Tag color="green">勾稽通过</Tag>
-              ) : (
-                <Tag color="red">勾稽不平，差额 {formatMoney(balanceDifference)}</Tag>
-              )}
-            </div>
-          </>
-        )}
+        <KdBalanceSheet periodKey={String(period?.key || '2026-11').replace('-', '')} />
       </Tabs.TabPane>
 
       <Tabs.TabPane key="income" title="利润表">
