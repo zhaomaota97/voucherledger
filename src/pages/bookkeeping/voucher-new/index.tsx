@@ -91,6 +91,7 @@ export default function VoucherNewPage() {
   const [tpls, setTpls] = useState<any[]>([]);
   const [tplId, setTplId] = useState<number | undefined>(undefined);
   const summaryRef = useRef<string>('');
+  const gridRef = useRef<HTMLDivElement>(null);
 
   const periodEnd = useMemo(() => {
     const key = period?.key || '2026-01';
@@ -138,6 +139,33 @@ export default function VoucherNewPage() {
     );
     if (!summaryRef.current) summaryRef.current = tpl.summary_template || tpl.name || '';
   };
+  useEffect(() => {
+    const el = gridRef.current;
+    if (!el) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== 'Tab') return;
+      const target = e.target as HTMLElement;
+      if (!target || !el.contains(target)) return;
+      const inputs = Array.from(el.querySelectorAll('input')) as HTMLElement[];
+      const idx = inputs.indexOf(target);
+      if (idx < 0) return;
+      const step = e.shiftKey ? -1 : 1;
+      e.preventDefault();
+      const next = inputs[idx + step];
+      if (next) {
+        next.focus();
+        (next as HTMLInputElement).select?.();
+      } else if (step > 0) {
+        setRows((cur) => [...cur, emptyRow()]);
+        setTimeout(() => {
+          const more = Array.from(el.querySelectorAll('input')) as HTMLElement[];
+          more[more.length - 1]?.focus();
+        }, 60);
+      }
+    };
+    el.addEventListener('keydown', onKey);
+    return () => el.removeEventListener('keydown', onKey);
+  }, []);
   const debitTotal = rows.reduce((s, r) => s + (Number(r.debit) || 0), 0);
   const creditTotal = rows.reduce((s, r) => s + (Number(r.credit) || 0), 0);
   const diff = Math.round((debitTotal - creditTotal) * 100) / 100;
@@ -389,6 +417,7 @@ export default function VoucherNewPage() {
 
         <Divider style={{ margin: '12px 0' }} />
 
+        <div className="entry-grid" ref={gridRef}>
         <Table
           rowKey="key"
           pagination={false}
@@ -405,6 +434,7 @@ export default function VoucherNewPage() {
             </Space>
           )}
         />
+        </div>
 
         {error && <Alert type="error" content={error} style={{ marginTop: 12 }} />}
 

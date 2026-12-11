@@ -419,3 +419,35 @@ def put_currencies(
     db.add(AuditLog(user_id=user.id, enterprise_id=ent.id, action="currencies.update", target=str(len(data.items))))
     db.commit()
     return {"ok": True, "items": data.items}
+
+# ------------------------------------------------------------------ 套打模版
+
+@router.get("/print-templates")
+def get_print_templates(eid: str, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    from ..models import AppSetting
+
+    ent = resolve_enterprise(db, user, eid)
+    row = db.get(AppSetting, f"print_templates:{ent.id}")
+    cfg = (row.value or {}) if row else {}
+    if not cfg:
+        cfg = {"paper": "A4", "perPage": 2, "showChinese": True, "font": "宋体", "margin": 10}
+    return {"ok": True, "config": cfg}
+
+
+@router.put("/print-templates")
+def put_print_templates(
+    eid: str, data: VoucherWordIn, user: User = Depends(current_user), db: Session = Depends(get_db)
+) -> dict:
+    from ..models import AppSetting
+
+    ent = resolve_enterprise(db, user, eid)
+    key = f"print_templates:{ent.id}"
+    payload = {"items": data.items}
+    row = db.get(AppSetting, key)
+    if row is None:
+        db.add(AppSetting(key=key, value=payload, note="套打模版"))
+    else:
+        row.value = payload
+    db.add(AuditLog(user_id=user.id, enterprise_id=ent.id, action="print_templates.update", target="cfg"))
+    db.commit()
+    return {"ok": True, "config": payload}

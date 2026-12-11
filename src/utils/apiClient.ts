@@ -107,6 +107,9 @@ export const enterpriseApi = {
     request('/periods/close', { method: 'POST', body: JSON.stringify({ period }) }),
   unclosePeriod: (period: string) =>
     request('/periods/unclose', { method: 'POST', body: JSON.stringify({ period }) }),
+  printTemplates: () => request<{ config: any }>('/print-templates'),
+  savePrintTemplates: (config: any) =>
+    request<{ config: any }>('/print-templates', { method: 'PUT', body: JSON.stringify({ items: [config] }) }),
   currencies: () => request<{ items: any[] }>('/currencies'),
   saveCurrencies: (items: any[]) =>
     request<{ items: any[] }>('/currencies', { method: 'PUT', body: JSON.stringify({ items }) }),
