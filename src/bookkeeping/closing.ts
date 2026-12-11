@@ -37,8 +37,14 @@ interface EntryRef {
   credit: number;
 }
 
-const VAT_RATE = 0.12;
+// 金蝶结转参数（70-smallTax.json / 70-accrueVch.json 逆向）：
+//   城建税 7% + 教育费附加 3% + 地方教育附加 2% = 12%，小微六税两费减免 50% → 实际 6%
+//   所得税税率 25%，小型微利减免 {k1:5,k2:5,k3:25} → 应纳税所得额 300 万以内实际 5%
+const SURCHARGE_RATE = 0.12;
+const SURCHARGE_REDUCE = 0.5;
 const INCOME_TAX_RATE = 0.25;
+const SMALL_PROFIT_INCOME_TAX_RATE = 0.05;
+const SMALL_PROFIT_LIMIT = 3000000;
 
 const collectEntries = (vouchers: Voucher[]): EntryRef[] =>
   vouchers
@@ -175,7 +181,7 @@ export function buildClosingPlan(
   const outputVat = Math.max(netOf(entries, [roles.vatOutput.code], 'credit'), 0);
   const inputVat = Math.max(netOf(entries, [roles.vatInput.code], 'debit'), 0);
   const payableVat = round2(Math.max(outputVat - inputVat, 0));
-  const surcharge = round2(payableVat * VAT_RATE);
+  const surcharge = round2(payableVat * SURCHARGE_RATE * (1 - SURCHARGE_REDUCE));
 
   const revenueAccounts = groupByAccount(entries, (row) => roles.isRevenue(row), 'credit');
   const baseExpenseAccounts = groupByAccount(entries, (row) => roles.isExpense(row), 'debit');
@@ -195,7 +201,12 @@ export function buildClosingPlan(
   const revenueTotal = round2(sum(revenueAccounts.map((item) => item.amount)));
   const expenseTotal = round2(sum(expenseAccounts.map((item) => item.amount)));
   const profit = round2(revenueTotal - expenseTotal);
-  const incomeTax = round2(Math.max(profit, 0) * INCOME_TAX_RATE);
+  const taxableProfit = Math.max(profit, 0);
+  // 小型微利：应纳税所得额 300 万以内按 5% 实际税负（金蝶 incomeTaxRateReduce）
+  const incomeTaxRate = taxableProfit > 0 && taxableProfit <= SMALL_PROFIT_LIMIT
+    ? SMALL_PROFIT_INCOME_TAX_RATE
+    : INCOME_TAX_RATE;
+  const incomeTax = round2(taxableProfit * incomeTaxRate);
 
   // 第 3 步：收入与费用分别结平，不能只把收入转过去
   const profitTransferLines: ClosingLine[] = [

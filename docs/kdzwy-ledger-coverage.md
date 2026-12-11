@@ -54,7 +54,22 @@
 | 结账 | `/checkout/checkout.jsp` | 期末结转（计提/结转成本/结转损益）、结账、误操作还原 | `/bookkeeping/closing` + `/bookkeeping/period-close` | ✅（反结账只允许撤最后一期） |
 | 检测报告 | `/checkout/finalInspection.jsp` | 结账前体检 | `/bookkeeping/inspection` | ✅（4/4 通过） |
 
-**逆向后端接口**：`/gl/closeperiod?m=findAcctByJz|findAcctBySc|findAcctByZZSJM|findSmallScaleTaxpayersTaxes|findAccrueVchData|findSccbParam|findVcByJz`，参数已落库（城建税 7%、教育费附加、地方教育附加、减免 50%、所得税 2261006/5801、结转成本 1405/5001/5401、sccbParam pro=80）。
+**逆向后端接口**：`/gl/closeperiod?m=findAcctByJz|findAcctBySc|findAcctByZZSJM|findSmallScaleTaxpayersTaxes|findAccrueVchData|findSccbParam|findVcByJz`
+
+**参数已落到 `src/bookkeeping/closing.ts`**（快照见 `api/seed/cloud-raw/70-*.json`）：
+
+| 参数 | 金蝶值 | 我们的实现 |
+|---|---|---|
+| 城建税税率 | 7%（`CMCTAXRATE`） | 并入 12% 附加税总率 |
+| 教育费附加 | 3%（`AETAXRATE`） | 同上 |
+| 地方教育附加 | 2% | 同上 |
+| 六税两费减免 | 50%（`CMCTAXRATE_REDUCE`） | `× (1 − 0.5)` → 实际 6% |
+| 所得税税率 | 25%（`INCOMETAXRATE`） | 超过 300 万利润时使用 |
+| 小型微利减免 | `{k1:5,k2:5,k3:25}` | 应纳税所得额 ≤ 300 万按 5% |
+| 应交所得税科目 | 2221006 | 自动匹配 |
+| 所得税费用科目 | 5801 | 自动匹配 |
+| 结转销售成本 | 1405 → 5401（`KZSP`） | 由库存商品数据决定，无数据为 0 |
+| 结转生产成本 | 5001 pro=80（`sccbParam`） | 同上 |
 
 ## 五、设置
 
