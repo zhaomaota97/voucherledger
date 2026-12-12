@@ -16,7 +16,9 @@ import {
 } from '@arco-design/web-react';
 import type { TableColumnProps } from '@arco-design/web-react';
 import { IconDelete, IconSearch, IconUpload } from '@arco-design/web-react/icon';
+import { useHistory } from 'react-router-dom';
 import { useEnterprise } from '@/bookkeeping/enterprise';
+import { setPendingImportPlan } from '@/bookkeeping/importPlanStore';
 import { parseInvoiceFile } from '@/bookkeeping/importInvoices';
 import { ATTACHMENT_BUDGET_BYTES, formatBytes, isImageAttachment, readFileAsAttachment, totalAttachmentBytes } from '@/bookkeeping/attachments';
 import {
@@ -89,6 +91,7 @@ const lineColumns: TableColumnProps<InvoiceLine>[] = [
 ];
 
 export default function InvoicesPage() {
+  const history = useHistory();
   const { enterprise, data, updateData, locked, accounts, period, log } = useEnterprise();
   const [tab, setTab] = useState<InvoiceTab>('all');
   const [keyword, setKeyword] = useState('');
@@ -136,7 +139,9 @@ export default function InvoicesPage() {
         return;
       }
       // 先预览，确认后才落库
-      setPlan(nextPlan);
+      setPendingImportPlan(nextPlan, '/bookkeeping/invoices');
+      history.push('/bookkeeping/import-preview');
+      return;
     } catch (error) {
       Message.error(error instanceof Error ? error.message : '导入失败，请检查文件格式');
     } finally {

@@ -30,6 +30,7 @@ import {
 } from '@arco-design/web-react/icon';
 import { useHistory } from 'react-router-dom';
 import { useEnterprise } from '@/bookkeeping/enterprise';
+import { setPendingImportPlan } from '@/bookkeeping/importPlanStore';
 import { enterpriseApi, VoucherTemplateRow } from '@/utils/apiClient';
 import { VoucherPrint, VoucherBatchPrint } from '@/components/VoucherPrint';
 import {
@@ -196,7 +197,9 @@ export default function LedgerPage() {
         Message.warning('没有新的发票：文件中的发票号都已导入过');
         return;
       }
-      setPlan(nextPlan);
+      setPendingImportPlan(nextPlan, '/bookkeeping/ledger');
+      history.push('/bookkeeping/import-preview');
+      return;
     } catch (error) {
       Message.error(error instanceof Error ? error.message : '导入失败，请检查文件格式');
     } finally {

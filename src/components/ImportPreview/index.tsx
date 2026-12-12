@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, Modal, Space, Table, Tag, Typography } from '@arco-design/web-react';
+import { Alert, Button, Modal, Space, Table, Tag, Typography } from '@arco-design/web-react';
 import type { ImportPlan } from '@/bookkeeping/importPlan';
 import { formatMoney } from '@/bookkeeping/utils';
 
@@ -10,24 +10,17 @@ export function ImportPreviewModal({
   plan,
   onConfirm,
   onCancel,
+  asPage = false,
 }: {
   plan: ImportPlan | null;
   onConfirm: () => void;
   onCancel: () => void;
+  asPage?: boolean;
 }) {
   if (!plan) return null;
 
-  return (
-    <Modal
-      visible
-      title="导入预览"
-      style={{ width: 820 }}
-      onCancel={onCancel}
-      onOk={onConfirm}
-      okText={`确认导入 ${plan.fresh.length} 张发票`}
-      cancelText="取消"
-      okButtonProps={{ disabled: plan.empty }}
-    >
+  const body = (
+    <>
       <div style={{ display: 'flex', gap: 24, marginBottom: 16 }}>
         <div>
           <Text type="secondary">文件</Text>
@@ -134,6 +127,40 @@ export function ImportPreviewModal({
           </Text>
         </Space>
       </div>
+    </>
+  );
+
+  if (asPage) {
+    return (
+      <div style={{ background: '#fff', border: '1px solid #e5e6eb' }}>
+        <div style={{ padding: '10px 14px', borderBottom: '1px solid #e5e6eb', fontWeight: 600 }}>
+          导入预览 · {plan.fileName}
+        </div>
+        <div style={{ padding: 14 }}>{body}</div>
+        <div style={{ padding: '10px 14px', borderTop: '1px solid #e5e6eb', textAlign: 'right' }}>
+          <Space>
+            <Button onClick={onCancel}>取消</Button>
+            <Button type="primary" disabled={plan.empty} onClick={onConfirm}>
+              确认导入 {plan.fresh.length} 张发票
+            </Button>
+          </Space>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <Modal
+      visible
+      title="导入预览"
+      style={{ width: 820 }}
+      onCancel={onCancel}
+      onOk={onConfirm}
+      okText={`确认导入 ${plan.fresh.length} 张发票`}
+      cancelText="取消"
+      okButtonProps={{ disabled: plan.empty }}
+    >
+      {body}
     </Modal>
   );
 }
