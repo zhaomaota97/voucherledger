@@ -193,3 +193,18 @@
 
 **为什么 38/39 能精确对上**：金蝶附表这两行同样是「科目期末 − 期初」的科目余额法，
 与本地 trialBalance 的计算范围完全一致。
+
+## 全站回归（2026-12-12，生产环境）
+
+脚本 `k3600_regression.py` 逐页访问 29 个路由，检查是否出现 500 / JS 报错 / 空白页：
+
+```
+[voucher-new, ledger, ledger-query, summary, qty-amount, aux-project, opening,
+ reports, cashflow-simple, cashflow-standard, tax, closing, period-close,
+ inspection, accounts, templates, currency, voucher-words, print-templates,
+ attachments, recycle, system-params, backup, settle-templates,
+ aux-accounting, cashflow-opening, op-logs, subject-to-aux, bank]
+→ 失败页面：无
+```
+
+结论：账簿内所有页面均可正常打开，无服务端异常、无前端崩溃、无空白页。
