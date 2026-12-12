@@ -1,6 +1,8 @@
 import React, { useMemo } from 'react';
 import { Card, Table, Tag, Typography } from '@arco-design/web-react';
 import { useEnterprise } from '@/bookkeeping/enterprise';
+import PeriodPicker from '@/components/PeriodPicker';
+import { useQueryPeriod } from '@/bookkeeping/period-scope';
 import { computeTrialBalance } from '@/bookkeeping/statements';
 
 const money = (v: number) => (v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -11,7 +13,7 @@ export default function TaxOverviewPage() {
 
   const rows = useMemo(() => {
     const current = (data as any).vouchers || [];
-    const key = period?.key || '';
+    const key = useQueryPeriod() || '';
     const year = key.slice(0, 4) || '2026';
     const month = Number(key.slice(5, 7) || 12);
     const all = (allData?.[enterprise?.id]?.vouchers as any[]) || [];
@@ -53,6 +55,9 @@ export default function TaxOverviewPage() {
       <Typography.Text type="secondary">
         对应账簿「报表 → 纳税一览表」：按应交税费与税金类科目汇总本期和本年累计发生额（正数为计提/转出，负数为缴纳）。
       </Typography.Text>
+      <div style={{ marginTop: 12 }}>
+        <PeriodPicker />
+      </div>
 
       <Card style={{ marginTop: 12 }}>
         <Table

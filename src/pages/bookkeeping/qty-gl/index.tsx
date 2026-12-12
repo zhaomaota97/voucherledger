@@ -1,6 +1,8 @@
 import React, { useMemo } from 'react';
 import { Alert, Card, Table, Typography } from '@arco-design/web-react';
 import { useEnterprise } from '@/bookkeeping/enterprise';
+import PeriodPicker from '@/components/PeriodPicker';
+import { useQueryPeriod } from '@/bookkeeping/period-scope';
 
 const money = (v: number) => (v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -10,7 +12,7 @@ const money = (v: number) => (v || 0).toLocaleString('zh-CN', { minimumFractionD
  */
 export default function QtyGeneralLedgerPage() {
   const { data, accounts, period } = useEnterprise() as any;
-  const periodKey = String(period?.key || '2026-11');
+  const periodKey = useQueryPeriod() || '2026-11';
 
   const hasQty = useMemo(
     () => ((data as any)?.vouchers || []).some((v: any) => (v.entries || []).some((e: any) => Number(e.qty) > 0)),
@@ -60,6 +62,9 @@ export default function QtyGeneralLedgerPage() {
       <Typography.Text type="secondary">
         对应账簿「账簿 → 数量金额总账」。按科目汇总期初、本期收发与期末的数量和金额。
       </Typography.Text>
+      <div style={{ marginTop: 12 }}>
+        <PeriodPicker />
+      </div>
 
       {!hasQty && (
         <Alert

@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Input, Message, Select, Space, Table, Tabs, Tag, Typography } from '@arco-design/web-react';
 import { enterpriseApi } from '@/utils/apiClient';
 import { useEnterprise } from '@/bookkeeping/enterprise';
+import PeriodPicker from '@/components/PeriodPicker';
+import { useQueryPeriod } from '@/bookkeeping/period-scope';
 
 const money = (v: number) => (v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -14,7 +16,8 @@ const money = (v: number) => (v || 0).toLocaleString('zh-CN', { minimumFractionD
 export default function LedgerQueryPage() {
   const { accounts, period } = useEnterprise() as any;
   const [tab, setTab] = useState('detail');
-  const periodKey = String(period?.key || '2026-11').replace('-', '');
+  const queryPeriod = useQueryPeriod() || '2026-11';
+  const periodKey = queryPeriod.replace('-', '');
   const [level, setLevel] = useState(1);
   const [account, setAccount] = useState('1001');
   const [parent, setParent] = useState('5602');
@@ -233,7 +236,7 @@ export default function LedgerQueryPage() {
         <div className="lq-wrap">
           <div className="lq-toolbar">
             <div className="left">
-              {periodLabel}
+              <PeriodPicker />
               <span style={{ fontSize: 12, color: '#86909c' }}>上级科目</span>
               <Select
                 size="small"
@@ -331,7 +334,7 @@ export default function LedgerQueryPage() {
         <div className="lq-wrap">
           <div className="lq-toolbar">
             <div className="left">
-              {periodLabel}
+              <PeriodPicker />
               <span style={{ fontSize: 12, color: '#86909c' }}>级次</span>
               <Select size="small" value={level} onChange={setLevel} options={[{ label: '一级', value: 1 }, { label: '明细', value: 2 }]} style={{ width: 90 }} />
               <Button size="small" onClick={load} loading={loading}>刷新</Button>
@@ -387,7 +390,7 @@ export default function LedgerQueryPage() {
         <div className="lq-wrap">
           <div className="lq-toolbar">
             <div className="left">
-              {periodLabel}
+              <PeriodPicker />
               <Button size="small" onClick={load} loading={loading}>刷新</Button>
             </div>
             <div className="right">
@@ -447,7 +450,7 @@ export default function LedgerQueryPage() {
         <div className="lq-wrap">
           <div className="lq-toolbar">
             <div className="left">
-              {periodLabel}
+              <PeriodPicker />
               <Button size="small" onClick={() => Message.info('快捷查询：按凭证字号/摘要/金额过滤，下一轮补齐')}>
                 快捷查询
               </Button>
@@ -584,7 +587,7 @@ export default function LedgerQueryPage() {
         <Card>
           <Space wrap style={{ marginBottom: 12 }}>
             <span>期间：</span>
-            {periodLabel}
+            <PeriodPicker />
             {tab === 'trial' && (
               <>
                 <span>级次：</span>

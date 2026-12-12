@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Button, Message, Select } from '@arco-design/web-react';
 import { useEnterprise } from '@/bookkeeping/enterprise';
+import PeriodPicker from '@/components/PeriodPicker';
+import { useQueryPeriod } from '@/bookkeeping/period-scope';
 
 const money = (v: number) => (v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -11,7 +13,7 @@ const money = (v: number) => (v || 0).toLocaleString('zh-CN', { minimumFractionD
  */
 export default function VoucherSummaryPage() {
   const { enterprise, data, allData, period } = useEnterprise() as any;
-  const periodKey = String(period?.key || '2026-11');
+  const periodKey = useQueryPeriod() || '2026-11';
   const accounts = ((useEnterprise() as any).accounts || []) as any[];
   const accountName = useMemo(() => {
     const map: Record<string, string> = {};
@@ -90,7 +92,7 @@ export default function VoucherSummaryPage() {
       <div className="vs-wrap">
         <div className="vs-toolbar">
           <div className="left">
-            <span style={{ fontSize: 12, color: '#4e5969' }}>{period?.label || periodKey}</span>
+            <PeriodPicker />
             <span style={{ fontSize: 12, color: '#4e5969' }}>
               {`${periodKey}-01 至 ${periodKey}-${new Date(Number(periodKey.slice(0, 4)), Number(periodKey.slice(5, 7)), 0).getDate()}`}
             </span>

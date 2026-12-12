@@ -20,6 +20,7 @@ import qs from 'query-string';
 import NProgress from 'nprogress';
 import Navbar from './components/NavBar';
 import MultiTab, { loadOpenTabs, saveOpenTabs, TabItem } from './components/MultiTab';
+import { PeriodScopeProvider, normalizePeriod, shortPeriodLabel } from '@/bookkeeping/period-scope';
 import Tour, { TourStep } from './components/Tour';
 import { getUser, getToken } from '@/utils/auth';
 import Footer from './components/Footer';
@@ -130,7 +131,7 @@ function PageLayout() {
     (state: GlobalState) => state
   );
 
-  const { scope } = useEnterprise();
+  const { scope, period: entPeriod } = useEnterprise() as any;
   const [routes, defaultRoute] = useRoute(userInfo?.permissions, scope);
   const defaultSelectedKeys = [currentComponent || defaultRoute];
   const paths = (currentComponent || defaultRoute).split('/');
@@ -215,6 +216,16 @@ function PageLayout() {
     return [{ key: homePath, title: '', pinned: true }, ...saved];
   });
   const [remount, setRemount] = useState<Record<string, number>>({});
+  /** 页签级查询期间覆盖：改过之后不再跟随顶部 */
+  const [periodOverrides, setPeriodOverrides] = useState<Record<string, string>>({});
+  const ENTRY_PAGES = ['/bookkeeping/voucher-new', '/bookkeeping/closing', '/bookkeeping/period-close'];
+  const currentPeriod = normalizePeriod(entPeriod?.key || '2026-11');
+  const periodForTab = (key: string) => {
+    if (ENTRY_PAGES.includes(key)) return currentPeriod;
+    return periodOverrides[key] || currentPeriod;
+  };
+  const followAllPeriods = () => setPeriodOverrides({});
+
 
   // 首页页签标题 & 固定不可关
   useEffect(() => {
@@ -435,13 +446,19 @@ function PageLayout() {
           )}
           <Layout className={styles['layout-content']} style={paddingStyle} id="tour-content">
             <MultiTab
-              tabs={openTabs}
+              tabs={openTabs.map((tab) => {
+                const eff = periodForTab(tab.key);
+                return eff !== currentPeriod
+                  ? { ...tab, badge: shortPeriodLabel(eff) }
+                  : { ...tab, badge: undefined };
+              })}
               activeKey={pathname}
               onSelect={(key) => history.push(key)}
               onClose={closeTab}
               onCloseOthers={closeOthers}
               onCloseAll={closeAll}
               onRefresh={refreshTab}
+              onFollowAll={followAllPeriods}
             />
             <div className={styles['layout-content-wrapper']}>
               <Content>
@@ -449,12 +466,31 @@ function PageLayout() {
                   const route = flattenRoutes.find((r: IRoute) => `/${r.key}` === tab.key);
                   if (!route) return null;
                   const Comp = route.component;
+                  const eff = periodForTab(tab.key);
+                  const allowOverride = !ENTRY_PAGES.includes(tab.key);
                   return (
                     <div
                       key={tab.key}
                       style={{ display: tab.key === pathname ? 'block' : 'none' }}
                     >
-                      <Comp key={`${tab.key}#${remount[tab.key] || 0}`} />
+                      <PeriodScopeProvider
+                        value={{
+                          currentKey: currentPeriod,
+                          queryKey: eff,
+                          overridden: allowOverride && !!periodOverrides[tab.key],
+                          allowOverride,
+                          setQueryKey: (key: string) =>
+                            setPeriodOverrides((prev) => ({ ...prev, [tab.key]: key })),
+                          resetToCurrent: () =>
+                            setPeriodOverrides((prev) => {
+                              const next = { ...prev };
+                              delete next[tab.key];
+                              return next;
+                            }),
+                        }}
+                      >
+                        <Comp key={`${tab.key}#${remount[tab.key] || 0}`} />
+                      </PeriodScopeProvider>
                     </div>
                   );
                 })}

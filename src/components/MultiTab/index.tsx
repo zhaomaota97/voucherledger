@@ -8,6 +8,8 @@ export interface TabItem {
   title: string;
   /** 固定页签：不可关闭（首页） */
   pinned?: boolean;
+  /** 查询期间与当前会计期间不一致时显示的徽标，如 10月 */
+  badge?: string;
 }
 
 interface Props {
@@ -18,6 +20,8 @@ interface Props {
   onCloseOthers: (key: string) => void;
   onCloseAll: () => void;
   onRefresh: (key: string) => void;
+  /** 所有页签的查询期间回到当前会计期间 */
+  onFollowAll?: () => void;
 }
 
 const STORAGE_KEY = 'vl-open-tabs';
@@ -55,6 +59,7 @@ export default function MultiTab({
   onCloseOthers,
   onCloseAll,
   onRefresh,
+  onFollowAll,
 }: Props) {
   if (!tabs.length) return null;
 
@@ -65,6 +70,7 @@ export default function MultiTab({
         if (key === 'others') onCloseOthers(tab.key);
         if (key === 'all') onCloseAll();
         if (key === 'refresh') onRefresh(tab.key);
+        if (key === 'followAll' && onFollowAll) onFollowAll();
       }}
     >
       <Menu.Item key="refresh">
@@ -77,6 +83,9 @@ export default function MultiTab({
         关闭其他
       </Menu.Item>
       <Menu.Item key="all">关闭全部</Menu.Item>
+      <Menu.Item key="followAll" disabled={!onFollowAll}>
+        全部跟随当前期间
+      </Menu.Item>
     </Menu>
   );
 
@@ -96,6 +105,7 @@ export default function MultiTab({
               title={tab.title}
             >
               <span className={styles.title}>{tab.title}</span>
+              {tab.badge && <span className={styles.badge}>{tab.badge}</span>}
               {!tab.pinned && (
                 <IconClose
                   className={styles.close}

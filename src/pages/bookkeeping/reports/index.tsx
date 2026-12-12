@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Grid, Message, Select, Space, Table, Tabs, Tag, Typography } from '@arco-design/web-react';
 import { IconDownload } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
+import { useQueryPeriod } from '@/bookkeeping/period-scope';
+import PeriodPicker from '@/components/PeriodPicker';
 import { enterpriseApi } from '@/utils/apiClient';
 import { downloadCsv } from '@/bookkeeping/export';
 import { checkArticulation } from '@/bookkeeping/articulation';
@@ -553,6 +555,7 @@ function KdBalanceSheet({
 
 export default function ReportsPage() {
   const { enterprise, data, opening, accounts, usesCustomAccounts, allData, period } = useEnterprise();
+  const queryPeriod = useQueryPeriod() || String(period?.key || '2026-11');
   const [tab, setTab] = useState(
     () => new URLSearchParams(window.location.search).get('tab') || 'balance'
   );
@@ -678,7 +681,7 @@ export default function ReportsPage() {
   // 本年累计：直接取全量凭证里「本年度且不晚于当前期间」的部分，避免依赖可能被切片的数据
   const cashFlowYearVouchers: any[] = ((allData as any)?.[enterprise?.id]?.vouchers || []).filter((v: any) => {
     const key = String(v?.date || '').slice(0, 7);
-    return key.slice(0, 4) === String(period?.key || '').slice(0, 4) && key <= String(period?.key || '');
+    return key.slice(0, 4) === String(queryPeriod).slice(0, 4) && key <= String(queryPeriod);
   });
   const cashRowsYtd: CashRow[] = buildCashFlow(cashFlowYearVouchers as any, janOpeningRows as any, accounts);
 
@@ -1024,10 +1027,14 @@ export default function ReportsPage() {
   return (
     <div>
       {articulationCard}
+      <div style={{ padding: '0 0 8px', display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ fontSize: 12, color: '#86909c' }}>查询期间</span>
+        <PeriodPicker />
+      </div>
       <Tabs activeTab={tab} onChange={setTab}>
       <Tabs.TabPane key="balance" title="资产负债表">
         <KdBalanceSheet
-          periodKey={String(period?.key || '2026-11').replace('-', '')}
+          periodKey={String(queryPeriod).replace('-', '')}
           assets={assets as any}
           liabilities={liabilities as any}
           equity={equity as any}
@@ -1042,7 +1049,7 @@ export default function ReportsPage() {
 
       <Tabs.TabPane key="income" title="利润表">
         <KdIncomeStatement
-          periodKey={String(period?.key || '2026-11').replace('-', '')}
+          periodKey={String(queryPeriod).replace('-', '')}
           income={income as any}
           ytd={incomeYtd as any}
         />

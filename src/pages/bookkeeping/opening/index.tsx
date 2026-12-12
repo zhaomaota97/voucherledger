@@ -14,6 +14,7 @@ import {
 } from '@arco-design/web-react';
 import { IconDelete, IconDownload, IconPlus, IconRefresh, IconUpload } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
+import { useQueryPeriod } from '@/bookkeeping/period-scope';
 import { defaultOpeningRows, openingTotals } from '@/bookkeeping/opening';
 import type { OpeningRow } from '@/bookkeeping/opening';
 import {
@@ -47,7 +48,7 @@ export default function OpeningPage() {
 
   const totals = useMemo(() => openingTotals(rows), [rows]);
 
-  const periodKey = (period?.key as string) || '2026-11';
+  const periodKey = useQueryPeriod() || '2026-11';
 
   /** 本年累计借贷：年初到当前期间的所有分录 */
   const ytdMap = useMemo(() => {

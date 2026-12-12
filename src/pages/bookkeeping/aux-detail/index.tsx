@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, Card, Select, Space, Table, Typography } from '@arco-design/web-react';
 import { useEnterprise } from '@/bookkeeping/enterprise';
+import PeriodPicker from '@/components/PeriodPicker';
+import { useQueryPeriod } from '@/bookkeeping/period-scope';
 
 const money = (v: number) => (v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -11,7 +13,7 @@ const money = (v: number) => (v || 0).toLocaleString('zh-CN', { minimumFractionD
  */
 export default function AuxDetailPage() {
   const { data, accounts, period } = useEnterprise() as any;
-  const periodKey = String(period?.key || '2026-11');
+  const periodKey = useQueryPeriod() || '2026-11';
   const [code, setCode] = useState('');
 
   const options = useMemo(
@@ -72,7 +74,7 @@ export default function AuxDetailPage() {
             options={options}
             onChange={(v) => setCode(String(v))}
           />
-          <span style={{ color: '#86909c' }}>期间 {periodKey}</span>
+          <PeriodPicker />
         </Space>
 
         {!code && <Alert type="info" content="请选择核算项目后查看明细。" />}

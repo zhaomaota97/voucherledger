@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Button, Card, Select, Space, Table, Typography } from '@arco-design/web-react';
 import { useEnterprise } from '@/bookkeeping/enterprise';
+import PeriodPicker from '@/components/PeriodPicker';
+import { useQueryPeriod } from '@/bookkeeping/period-scope';
 
 const money = (v: number) => (v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -12,7 +14,7 @@ export default function MultiColumnPage() {
   const { data, accounts, period } = useEnterprise() as any;
   const [parent, setParent] = useState('5602');
 
-  const periodKey = String(period?.key || '2026-11');
+  const periodKey = useQueryPeriod() || '2026-11';
 
   const parentOptions = useMemo(() => {
     const list = (accounts || []) as any[];
@@ -114,7 +116,7 @@ export default function MultiColumnPage() {
             options={parentOptions}
             onChange={(v) => setParent(String(v))}
           />
-          <span style={{ color: '#86909c' }}>期间 {periodKey}</span>
+          <PeriodPicker />
           <Button size="small" onClick={() => window.print()}>
             打印
           </Button>
