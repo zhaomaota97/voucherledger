@@ -246,18 +246,6 @@ function PageLayout() {
     setRemount({});
   }, [scope]);
 
-  // 切换工作空间时，剔除不属于当前空间的页签（避免串页签）
-  useEffect(() => {
-    setOpenTabs((prev) => {
-      const next = prev.filter((t) => {
-        if (t.pinned) return true;
-        const path = t.key.split('?')[0];
-        return flattenRoutes.some((r: IRoute) => `/${r.key}` === path);
-      });
-      return next.length === prev.length ? prev : next;
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope, flattenRoutes]);
 
 
   // 首页页签标题 & 固定不可关（只保留当前空间自己的首页，清掉越界的固定页签）
@@ -267,7 +255,9 @@ function PageLayout() {
     if (!homeRoute) return;
     setOpenTabs((prev) => {
       const title = routeTitles[defaultRoute] || '首页';
-      const rest = prev.filter((t) => !t.pinned);
+      const rest = prev.filter(
+        (t) => !t.pinned && flattenRoutes.some((r: IRoute) => `/${r.key}` === t.key.split('?')[0])
+      );
       const home = { key: homePath, title, pinned: true };
       const changed =
         prev.length !== rest.length + 1 ||
@@ -279,7 +269,7 @@ function PageLayout() {
       return next;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [defaultRoute, routeTitles, scope]);
+  }, [defaultRoute, routeTitles, scope, flattenRoutes]);
 
   // 路由变化 -> 增加/更新页签（仅当前空间内的路由）
   useEffect(() => {
