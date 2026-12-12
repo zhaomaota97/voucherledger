@@ -790,7 +790,7 @@ export default function VoucherNewPage() {
                 } else if (key === 'options') {
                   setOptionsOpen(true);
                 } else if (key === 'print-cfg') {
-                  window.open('/bookkeeping/print-templates', '_blank');
+                  window.print();
                 } else if (key === 'print') {
                   window.print();
                 }
