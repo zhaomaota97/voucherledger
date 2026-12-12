@@ -11,6 +11,20 @@ import { enterpriseApi } from '@/utils/apiClient';
  *  结转项目列表（各项目金额 + 生成凭证）
  *  风险检测 ·（无「反结账」，误操作走「误操作还原」）
  */
+const KD_STEPS: { key: string; title: string; planKey?: string }[] = [
+  { key: 'manufacture', title: '结转制造费用' },
+  { key: 'production', title: '结转生产成本' },
+  { key: 'sales-cost', title: '结转销售成本' },
+  { key: 'salary', title: '计提工资' },
+  { key: 'prepaid', title: '摊销待摊费用' },
+  { key: 'vat-relief', title: '增值税减免' },
+  { key: 'vat-transfer', title: '结转未交增值税', planKey: 'vat-transfer' },
+  { key: 'surcharge', title: '计提税金', planKey: 'surcharge' },
+  { key: 'depreciation', title: '计提折旧' },
+  { key: 'reconcile', title: '往来冲销' },
+  { key: 'profit-transfer', title: '结转损益', planKey: 'profit-transfer' },
+];
+
 export default function PeriodClosePage() {
   const { period, data, allData, enterprise, accounts, updateAllData, log } = useEnterprise() as any;
   const history = useHistory();
@@ -44,7 +58,8 @@ export default function PeriodClosePage() {
 
   const amountOf = (step: any) => {
     const lines = step?.lines || [];
-    return lines.reduce((sum: number, l: any) => sum + (Number(l.debit) || 0), 0) / 2;
+    const total = lines.reduce((sum: number, l: any) => sum + (Number(l.debit) || 0), 0) / 2;
+    return Math.round(total * 100) / 100;
   };
 
   const doClose = async () => {
@@ -82,7 +97,7 @@ export default function PeriodClosePage() {
     setComputedAt(Date.now());
   };
 
-  const m = (v: number) => (v ? v.toLocaleString('zh-CN', { minimumFractionDigits: 2 }) : '');
+  const m = (v: number) => (v ? Number(v).toFixed(2).replace(/\.00$/, '.00') : '');
 
   return (
     <div style={{ padding: 20 }}>
@@ -112,7 +127,18 @@ export default function PeriodClosePage() {
           rowKey="key"
           pagination={false}
           size="small"
-          data={plan.map((step: any) => ({ ...step, amount: amountOf(step) }))}
+          data={KD_STEPS.map((row) => {
+            const step: any = plan.find((s: any) => s.key === row.planKey);
+            return {
+              key: row.key,
+              title: row.title,
+              step: step?.step ?? 0,
+              debitName: step?.debitName ?? '',
+              creditName: step?.creditName ?? '',
+              amount: step ? amountOf(step) : 0,
+              hasStep: !!step,
+            };
+          })}
           columns={[
             { title: '结转项目', dataIndex: 'title' },
             {
@@ -126,17 +152,20 @@ export default function PeriodClosePage() {
               title: '说明',
               dataIndex: 'step',
               width: 220,
-              render: (step: number, row: any) => (
-                <span style={{ color: '#86909c' }}>
-                  {row.debitName} → {row.creditName}
-                </span>
-              ),
+              render: (_: any, row: any) =>
+                row.hasStep ? (
+                  <span style={{ color: '#86909c' }}>
+                    {row.debitName} → {row.creditName}
+                  </span>
+                ) : (
+                  <span style={{ color: '#c9cdd4' }}>本期无此业务</span>
+                ),
             },
             {
               title: '操作',
               width: 120,
               render: (_: any, row: any) => (
-                <a onClick={generate} style={{ opacity: row.amount ? 1 : 0.4 }}>
+                <a onClick={generate} style={{ opacity: row.amount ? 1 : 0.35 }}>
                   生成凭证
                 </a>
               ),

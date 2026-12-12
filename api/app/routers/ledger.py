@@ -359,6 +359,11 @@ def multicolumn(
         "endBalance": _r2(begin + sum(period_col.values())),
     }
 
+def _closed_key(ent_id: int) -> str:
+    """已结账期间存放在 app_settings 的 key。"""
+    return f"closed_periods:{ent_id}"
+
+
 @router.get("/periods")
 def list_period_status(eid: str, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     from ..models import AppSetting
