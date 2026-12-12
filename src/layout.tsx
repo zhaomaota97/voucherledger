@@ -260,11 +260,14 @@ function PageLayout() {
   }, [scope, flattenRoutes]);
 
 
-  // 首页页签标题 & 固定不可关
+  // 首页页签标题 & 固定不可关（只保留当前空间自己的首页，清掉越界的固定页签）
   useEffect(() => {
+    // defaultRoute 可能随空间切换短暂滞后，确认它属于当前空间后再落页签
+    const homeRoute = flattenRoutes.find((r: IRoute) => `/${r.key}` === homePath);
+    if (!homeRoute) return;
     setOpenTabs((prev) => {
       const title = routeTitles[defaultRoute] || '首页';
-      const rest = prev.filter((t) => t.key !== homePath);
+      const rest = prev.filter((t) => !t.pinned);
       const home = { key: homePath, title, pinned: true };
       const changed =
         prev.length !== rest.length + 1 ||
