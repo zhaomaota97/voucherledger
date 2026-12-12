@@ -313,20 +313,7 @@ export function buildCashFlow(
     const cashIn = round2(
       ['1001', '1002', '1012'].reduce((total, prefix) => total + sumBy(prefix, 'debit'), 0)
     );
-    // 金蝶只统计「含现金科目的凭证」里的应收账款贷方（纯转账/票据不计入销售收现）
-    const hasCashVoucher = (v: any) =>
-      (v.entries || []).some((e: any) => ['1001', '1002', '1012'].some((p) => String(e.accountCode || '').startsWith(p)));
-    const sale = round2(
-      vouchers
-        .filter((v: any) => v.source !== 'closing' && hasCashVoucher(v))
-        .reduce((total, v: any) => {
-          const hit = (v.entries || []).reduce((acc: number, e: any) => {
-            if (!String(e.accountCode || '').startsWith('1122')) return acc;
-            return acc + (Number(e.credit) || 0);
-          }, 0);
-          return total + hit;
-        }, 0)
-    );
+    const sale = sumBy('1122', 'credit');
     const purchase = sumBy('2202', 'debit');
     const payroll = sumBy('2211', 'debit');
     const tax = sumBy('2221', 'debit');
