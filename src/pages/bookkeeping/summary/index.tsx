@@ -11,17 +11,7 @@ const money = (v: number) => (v || 0).toLocaleString('zh-CN', { minimumFractionD
  */
 export default function VoucherSummaryPage() {
   const { enterprise, data, allData, period } = useEnterprise() as any;
-  const [periodKey, setPeriodKey] = useState((period?.key || '2026-11') as string);
-
-  const monthOptions = useMemo(
-    () =>
-      Array.from({ length: 12 }).map((_, i) => {
-        const m = String(i + 1).padStart(2, '0');
-        return { label: `2026年第${i + 1}期`, value: `2026-${m}` };
-      }),
-    []
-  );
-
+  const periodKey = String(period?.key || '2026-11');
   const accounts = ((useEnterprise() as any).accounts || []) as any[];
   const accountName = useMemo(() => {
     const map: Record<string, string> = {};
@@ -100,7 +90,7 @@ export default function VoucherSummaryPage() {
       <div className="vs-wrap">
         <div className="vs-toolbar">
           <div className="left">
-            <Select size="small" value={periodKey} onChange={(v) => setPeriodKey(String(v))} options={monthOptions} style={{ width: 130 }} />
+            <span style={{ fontSize: 12, color: '#4e5969' }}>{period?.label || periodKey}</span>
             <span style={{ fontSize: 12, color: '#4e5969' }}>
               {`${periodKey}-01 至 ${periodKey}-${new Date(Number(periodKey.slice(0, 4)), Number(periodKey.slice(5, 7)), 0).getDate()}`}
             </span>
