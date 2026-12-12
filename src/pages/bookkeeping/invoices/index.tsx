@@ -42,7 +42,7 @@ const { Title, Text } = Typography;
 
 const moneyStyle: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 
-type InvoiceTab = 'all' | 'output' | 'input' | 'review';
+type InvoiceTab = 'all' | 'output' | 'input' | 'expense' | 'review';
 
 const statusColor: Record<Invoice['status'], string> = {
   pending: 'gray',
@@ -104,6 +104,7 @@ export default function InvoicesPage() {
       all: data.invoices.length,
       output: data.invoices.filter((invoice) => invoice.direction === 'output').length,
       input: data.invoices.filter((invoice) => invoice.direction === 'input').length,
+      expense: data.invoices.filter((invoice) => invoice.direction === 'input' && /费用/.test(invoice.templateName)).length,
       review: data.invoices.filter(isNeedsReview).length,
     }),
     [data.invoices],
@@ -506,6 +507,21 @@ export default function InvoicesPage() {
                 进项 <Text type="secondary">{counts.input}</Text>
               </span>
             }
+          />
+          <Tabs.TabPane
+
+            key="expense"
+
+            title={
+
+              <span>
+
+                费用 <Text type="secondary">{counts.expense}</Text>
+
+              </span>
+
+            }
+
           />
           <Tabs.TabPane
             key="review"

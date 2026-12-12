@@ -55,6 +55,7 @@ export const enterpriseRoutes: IRoute[] = [
             { name: '票据模板试算', key: 'bookkeeping/ticket-template-preview', ignore: true },
           { name: '凭证册', key: 'bookkeeping/book' },
           { name: '发票与归组', key: 'bookkeeping/invoices' },
+            { name: '电子凭证池', key: 'bookkeeping/evoucher-pool' },
         ],
       },
       {
