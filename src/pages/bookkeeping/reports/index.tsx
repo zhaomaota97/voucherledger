@@ -158,6 +158,9 @@ function KdCashFlow({ rows, ytdRows, income, opening, janOpening }: { rows: any[
           <Button size="small" onClick={() => Message.info('导出：下一轮实现')}>
             导出
           </Button>
+          <span style={{ color: '#f53f3f', fontSize: 12 }}>
+            {`dbg rows=${(rows || []).length} ytd=${(ytdRows || []).length}`}
+          </span>
         </Space>
       </div>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
