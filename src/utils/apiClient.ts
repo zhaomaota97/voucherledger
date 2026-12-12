@@ -132,7 +132,8 @@ export const enterpriseApi = {
     request<{ items: any[] }>('/currencies', { method: 'PUT', body: JSON.stringify({ items }) }),
   voucherWords: () => request<{ items: any[] }>('/voucher-words'),
   snapshots: () => request<{ items: any[] }>('/snapshots'),
-  createSnapshot: () => request<{ name: string; counts: any }>('/snapshots', { method: 'POST', body: JSON.stringify({}) }),
+  createSnapshot: (kind: string = 'manual') =>
+    request<{ name: string; counts: any }>('/snapshots', { method: 'POST', body: JSON.stringify({ kind }) }),
   restoreSnapshot: (name: string) =>
     request<{ restored: string; safety_snapshot: string }>(
       `/snapshots/${encodeURIComponent(name)}/restore`,

@@ -143,10 +143,18 @@ def list_snapshots(eid: str, user: User = Depends(current_user), db: Session = D
 
 
 @router.post("/snapshots")
-def create_snapshot(eid: str, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+def create_snapshot(
+    eid: str,
+    body: dict | None = None,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict:
     ent = resolve_enterprise(db, user, eid)
-    info = _write_snapshot(db, ent, "manual")
-    db.add(AuditLog(user_id=user.id, enterprise_id=ent.id, action="snapshot.create", target=info["name"]))
+    kind = str((body or {}).get("kind") or "manual")
+    if kind not in ("manual", "baseline"):
+        kind = "manual"
+    info = _write_snapshot(db, ent, kind)
+    db.add(AuditLog(user_id=user.id, enterprise_id=ent.id, action=f"snapshot.create.{kind}", target=info["name"]))
     db.commit()
     return {"ok": True, **info}
 

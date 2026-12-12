@@ -26,10 +26,10 @@ export default function BackupPage() {
   };
   useEffect(load, []);
 
-  const create = async () => {
-    setBusy('create');
+  const create = async (kind: 'manual' | 'baseline' = 'manual') => {
+    setBusy(kind);
     try {
-      const res: any = await enterpriseApi.createSnapshot();
+      const res: any = await enterpriseApi.createSnapshot(kind);
       Message.success(`已创建快照 ${res.name}`);
       load();
     } catch (e) {
@@ -88,8 +88,11 @@ export default function BackupPage() {
 
       <Card style={{ marginTop: 12 }}>
         <Space style={{ marginBottom: 12 }}>
-          <Button type="primary" loading={busy === 'create'} onClick={create}>
+          <Button type="primary" loading={busy === 'manual'} onClick={() => create('manual')}>
             立即创建快照
+          </Button>
+          <Button loading={busy === 'baseline'} onClick={() => create('baseline')}>
+            创建基线快照
           </Button>
           <Button icon={<IconRefresh />} onClick={load} loading={loading}>
             刷新
