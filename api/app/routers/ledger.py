@@ -359,6 +359,40 @@ def multicolumn(
         "endBalance": _r2(begin + sum(period_col.values())),
     }
 
+class SettingIn(BaseModel):
+    value: dict | list | str | int | float | None = None
+
+
+@router.get("/settings/{key}")
+def get_setting(
+    eid: str, key: str, user: User = Depends(current_user), db: Session = Depends(get_db)
+) -> dict:
+    """通用账套设置（对应金蝶「设置」下的辅助核算、现金流量初始金额等）。"""
+    ent = resolve_enterprise(db, user, eid)
+    row = db.get(AppSetting, f"ent:{ent.id}:{key}")
+    return {"ok": True, "key": key, "value": (row.value if row else None)}
+
+
+@router.put("/settings/{key}")
+def put_setting(
+    eid: str,
+    key: str,
+    data: SettingIn,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    ent = resolve_enterprise(db, user, eid)
+    pk = f"ent:{ent.id}:{key}"
+    row = db.get(AppSetting, pk)
+    value = data.value
+    if row is None:
+        db.add(AppSetting(key=pk, value=value, note=f"设置:{key}"))
+    else:
+        row.value = value
+    db.commit()
+    return {"ok": True, "key": key, "value": value}
+
+
 def _closed_key(ent_id: int) -> str:
     """已结账期间存放在 app_settings 的 key。"""
     return f"closed_periods:{ent_id}"

@@ -131,6 +131,13 @@ export const enterpriseApi = {
   saveCurrencies: (items: any[]) =>
     request<{ items: any[] }>('/currencies', { method: 'PUT', body: JSON.stringify({ items }) }),
   voucherWords: () => request<{ items: any[] }>('/voucher-words'),
+  setting: (key: string) =>
+    request<{ key: string; value: any }>(`/settings/${encodeURIComponent(key)}`),
+  saveSetting: (key: string, value: any) =>
+    request<{ key: string; value: any }>(`/settings/${encodeURIComponent(key)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ value }),
+    }),
   saveVoucherWords: (items: any[]) =>
     request<{ items: any[] }>('/voucher-words', { method: 'PUT', body: JSON.stringify({ items }) }),
   uploadAttachment: async (voucherId: number | string, file: File) => {
