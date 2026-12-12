@@ -354,6 +354,11 @@ function PageLayout() {
             </Sider>
           )}
           <Layout className={styles['layout-content']} style={paddingStyle} id="tour-content">
+            <MultiTab
+              routeTitles={routeTitles}
+              defaultPath={`/${defaultRoute}`}
+              onRefresh={() => setContentKey((k) => k + 1)}
+            />
             <div className={styles['layout-content-wrapper']}>
               {!!breadcrumb.length && (
                 <div className={styles['layout-breadcrumb']}>
@@ -366,11 +371,6 @@ function PageLayout() {
                   </Breadcrumb>
                 </div>
               )}
-              <MultiTab
-                routeTitles={routeTitles}
-                defaultPath={`/${defaultRoute}`}
-                onRefresh={() => setContentKey((k) => k + 1)}
-              />
               <Content key={contentKey}>
                 <Switch>
                   {flattenRoutes.map((route, index) => {
