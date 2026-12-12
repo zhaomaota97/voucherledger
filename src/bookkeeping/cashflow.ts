@@ -236,10 +236,6 @@ export function collectCashMovements(vouchers: Voucher[], accounts?: AccountRow[
   const movements: CashMovement[] = [];
   vouchers
     .filter((voucher) => voucher.source !== 'closing')
-    // 金蝶现金流量表不统计「取现/存现」等现金内部划转
-    .filter(
-      (voucher) => !/取现|存现|现金存入|现金取出|内部划转/.test(String((voucher as any).summary || ''))
-    )
     .forEach((voucher) => {
       // 金蝶账套：凭证上已指定现金流量项目，直接采用（与金蝶报表口径一致）
       const explicitMoves = voucherCashflowMovements(voucher);
