@@ -131,8 +131,6 @@ export const globalRoutes: IRoute[] = [
       { name: '客户总览', key: 'bookkeeping/clients' },
       { name: '新建客户', key: 'bookkeeping/enterprise' },
 
-      { name: '对账报告', key: 'bookkeeping/reconcile', ignore: true },
-      { name: '报表比对', key: 'bookkeeping/compare', ignore: true },
       userSettingGroup(),
       adminGroup(),
     ],
