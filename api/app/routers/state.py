@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from datetime import datetime
 
@@ -18,6 +19,14 @@ from ..security import current_user, user_enterprise_ids
 router = APIRouter()
 
 
+def _load_cashflow(v: Voucher) -> list:
+    """金蝶「现金流量项目指定」原始行（主表/附表）。"""
+    try:
+        return json.loads(v.cashflow_json or "[]")
+    except Exception:
+        return []
+
+
 def _voucher_out(v: Voucher, attach_count: int | None = None) -> dict:
     return {
         "id": v.number,
@@ -29,6 +38,7 @@ def _voucher_out(v: Voucher, attach_count: int | None = None) -> dict:
         "templateName": v.template_name,
         "invoiceIds": [],
         "attachCount": int(attach_count if attach_count is not None else (v.attach_count or 0)),
+        "cashflow": _load_cashflow(v),
         "entries": [
             {
                 "id": f"{v.number}-{e.seq}",
@@ -181,6 +191,9 @@ def put_state(body: dict, user: User = Depends(current_user), db: Session = Depe
             voucher.source = v.get("source") or "manual"
             voucher.template_name = v.get("templateName") or ""
             voucher.attach_count = len(v.get("attachments") or [])
+            cashflow_rows = v.get("cashflow") or []
+            if cashflow_rows or not (voucher.cashflow_json or ''):
+                voucher.cashflow_json = json.dumps(cashflow_rows, ensure_ascii=False)
             db.flush()
 
             # 只重写这张凭证的分录（凭证 id 保持不变）

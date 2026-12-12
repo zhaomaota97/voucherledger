@@ -151,6 +151,8 @@ class Voucher(Base, TimestampMixin):
     source: Mapped[str] = mapped_column(String(16), default="manual")
     template_name: Mapped[str] = mapped_column(String(64), default="")
     attach_count: Mapped[int] = mapped_column(Integer, default=0)
+    # 金蝶「现金流量项目指定」原始行（JSON 数组）：code/dc/amount/item/schedule
+    cashflow_json: Mapped[str] = mapped_column(Text, default="")
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
 

@@ -214,12 +214,35 @@ const INFLOW_ITEMS = [
   '取得借款收到的现金',
 ];
 
+
+/** 把金蝶「现金流量项目指定」行转换成流量（流入正、流出负） */
+function voucherCashflowMovements(voucher: any): CashMovement[] {
+  const rows = Array.isArray(voucher && voucher.cashflow) ? voucher.cashflow : [];
+  if (!rows.length) return [];
+  const out: CashMovement[] = [];
+  rows.forEach((row: any) => {
+    const item = canonCashflowName(String(row.item || '').trim());
+    if (!item) return;
+    const amount = Math.abs(Number(row.amount) || 0);
+    if (!amount) return;
+    const dc = String(row.dc || '').trim();
+    out.push({ item, amount: dc === '贷' ? amount : -amount });
+  });
+  return out;
+}
+
 /** 从凭证里提取资金科目与非资金科目的配对，推算现金流量项目（金额带符号：流入正、流出负） */
 export function collectCashMovements(vouchers: Voucher[], accounts?: AccountRow[]): CashMovement[] {
   const movements: CashMovement[] = [];
   vouchers
     .filter((voucher) => voucher.source !== 'closing')
     .forEach((voucher) => {
+      // 金蝶账套：凭证上已指定现金流量项目，直接采用（与金蝶报表口径一致）
+      const explicitMoves = voucherCashflowMovements(voucher);
+      if (explicitMoves.length) {
+        explicitMoves.forEach((m) => movements.push(m));
+        return;
+      }
       const cashEntries = voucher.entries.filter((entry) => isCash(entry.accountCode));
       const contraEntries = voucher.entries.filter((entry) => !isCash(entry.accountCode));
       if (!cashEntries.length || !contraEntries.length) return;
