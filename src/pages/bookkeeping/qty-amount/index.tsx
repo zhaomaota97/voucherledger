@@ -83,7 +83,7 @@ export default function QtyAmountPage() {
           <Tabs.TabPane key="general" title="数量金额总账">
             <Table
               rowKey="code"
-              pagination={false}
+              pagination={{ pageSize: 50, showTotal: true, sizeCanChange: true }}
               data={accountCode ? [{ code: accountCode, qty: detailRows.reduce((s, r) => s + r.qty, 0), debit: detailRows.reduce((s, r) => s + r.debit, 0), credit: detailRows.reduce((s, r) => s + r.credit, 0) }] : []}
               columns={[
                 { title: '科目', dataIndex: 'code' },

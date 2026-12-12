@@ -70,7 +70,7 @@ export default function AuxAccountingPage() {
         </Space>
         <Table
           rowKey="code"
-          pagination={false}
+          pagination={{ pageSize: 50, showTotal: true, sizeCanChange: true }}
           data={items}
           columns={[
             { title: '编码', dataIndex: 'code', width: 100 },

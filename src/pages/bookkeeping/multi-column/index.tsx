@@ -124,7 +124,7 @@ export default function MultiColumnPage() {
         <Table
           rowKey="key"
           size="small"
-          pagination={false}
+          pagination={{ pageSize: 50, showTotal: true, sizeCanChange: true }}
           data={rows}
           columns={columns as any}
           border

@@ -78,7 +78,7 @@ export default function QtyGeneralLedgerPage() {
         <Table
           rowKey="key"
           size="small"
-          pagination={false}
+          pagination={{ pageSize: 50, showTotal: true, sizeCanChange: true }}
           border
           data={rows}
           columns={[

@@ -718,7 +718,7 @@ export default function LedgerPage() {
           rowKey="id"
           columns={columns}
           data={sortedVouchers}
-          pagination={false}
+          pagination={{ pageSize: 50, showTotal: true, sizeCanChange: true }}
           expandedRowRender={(voucher: Voucher) => {
             const linked = data.invoices.filter((invoice) =>
               voucher.invoiceIds.includes(invoice.id),
@@ -745,7 +745,7 @@ export default function LedgerPage() {
                     <Table
                       rowKey="id"
                       size="small"
-                      pagination={false}
+                      pagination={{ pageSize: 50, showTotal: true, sizeCanChange: true }}
                       data={voucher.entries}
                       columns={entryColumns}
                       summary={() => (
@@ -1050,7 +1050,7 @@ export default function LedgerPage() {
           <>
             <Table
               rowKey="label"
-              pagination={false}
+              pagination={{ pageSize: 50, showTotal: true, sizeCanChange: true }}
               size="small"
               data={[
                 { label: '可新增凭证', value: `${appendPlan.fresh.length} 张` },

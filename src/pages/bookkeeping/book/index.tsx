@@ -172,7 +172,7 @@ export default function BookPage() {
             <div style={{ marginBottom: 8, color: '#4e5969' }}>摘要：{current.summary}</div>
             <Table
               size="small"
-              pagination={false}
+              pagination={{ pageSize: 50, showTotal: true, sizeCanChange: true }}
               data={current.entries}
               rowKey={(r: any) => `${r.account_code}-${r.debit}-${r.credit}-${r.summary}`}
               columns={[
@@ -212,7 +212,7 @@ export default function BookPage() {
             ) : (
               <Table
                 size="small"
-                pagination={false}
+                pagination={{ pageSize: 50, showTotal: true, sizeCanChange: true }}
                 data={current.invoices}
                 rowKey="id"
                 columns={[

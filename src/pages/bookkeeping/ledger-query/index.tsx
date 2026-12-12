@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Input, Message, Select, Space, Table, Tabs, Tag, Typography } from '@arco-design/web-react';
+import { Alert, Button, Card, Input, Message, Pagination, Select, Space, Table, Tabs, Tag, Typography } from '@arco-design/web-react';
 import { enterpriseApi } from '@/utils/apiClient';
 import { useHistory } from 'react-router-dom';
 import { useEnterprise } from '@/bookkeeping/enterprise';
@@ -24,6 +24,12 @@ export default function LedgerQueryPage() {
   const [account, setAccount] = useState('1001');
   const [parent, setParent] = useState('5602');
   const [rows, setRows] = useState<any[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  const pageRows = useMemo(
+    () => rows.slice((page - 1) * pageSize, page * pageSize),
+    [rows, page, pageSize]
+  );
   const [columns, setColumns] = useState<any[]>([]);
   const [multiBegin, setMultiBegin] = useState(0);
   const [multiPeriodTotal, setMultiPeriodTotal] = useState<any>({});
@@ -47,19 +53,22 @@ export default function LedgerQueryPage() {
     else p = api.reportMulticolumn(periodKey, parent);
     p.then((res: any) => {
       if (tab === 'detail') {
-        setRows(res.rows || []);
+        setPage(1);
+      setRows(res.rows || []);
         setBeginBalance(res.beginBalance || 0);
         setPeriodTotal(res.periodTotal || { debit: 0, credit: 0 });
         setYearTotal(res.yearTotal || { debit: 0, credit: 0 });
         setEndBalance(res.endBalance || 0);
       } else if (tab === 'multicolumn') {
-        setRows(res.rows || []);
+        setPage(1);
+      setRows(res.rows || []);
         setColumns(res.columns || []);
         setMultiBegin(res.beginBalance || 0);
         setMultiPeriodTotal(res.periodTotal || {});
         setMultiYearTotal(res.yearTotal || {});
       } else {
-        setRows(res.rows || []);
+        setPage(1);
+      setRows(res.rows || []);
       }
     })
       .catch((e: any) => setError(String(e.message || e)))
@@ -281,7 +290,7 @@ export default function LedgerQueryPage() {
                   ))}
                   <td className="num">{money(multiBegin)}</td>
                 </tr>
-                {rows.map((r: any, i: number) => (
+                {pageRows.map((r: any, i: number) => (
                   <tr key={`${r.number}-${i}`}>
                     <td className="center">{(r.date || '').slice(5)}</td>
                     <td className="center">
@@ -327,6 +336,17 @@ export default function LedgerQueryPage() {
                 </tr>
               </tbody>
             </table>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '8px 0' }}>
+              <Pagination
+                size="small"
+                current={page}
+                pageSize={pageSize}
+                total={rows.length}
+                showTotal
+                sizeCanChange
+                onChange={(p, size) => { setPage(size !== pageSize ? 1 : p); setPageSize(size); }}
+              />
+            </div>
           </div>
           <div className="lq-footer">
             <span>共 {rows.length} 条分录 · {columns.length} 个明细科目</span>
@@ -368,7 +388,7 @@ export default function LedgerQueryPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r: any) => (
+              {pageRows.map((r: any) => (
                 <tr key={r.number}>
                   <td>{r.number}</td>
                   <td>{r.name}</td>
@@ -384,6 +404,17 @@ export default function LedgerQueryPage() {
               ))}
             </tbody>
           </table>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '8px 0' }}>
+            <Pagination
+              size="small"
+              current={page}
+              pageSize={pageSize}
+              total={rows.length}
+              showTotal
+              sizeCanChange
+              onChange={(p, size) => { setPage(size !== pageSize ? 1 : p); setPageSize(size); }}
+            />
+          </div>
           <div className="lq-footer">
             <span>共 {rows.length} 个科目</span>
           </div>
@@ -414,7 +445,7 @@ export default function LedgerQueryPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r: any) => (
+              {pageRows.map((r: any) => (
                 <React.Fragment key={r.number}>
                   <tr>
                     <td rowSpan={3}>{r.number}</td>
@@ -444,6 +475,17 @@ export default function LedgerQueryPage() {
               ))}
             </tbody>
           </table>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '8px 0' }}>
+            <Pagination
+              size="small"
+              current={page}
+              pageSize={pageSize}
+              total={rows.length}
+              showTotal
+              sizeCanChange
+              onChange={(p, size) => { setPage(size !== pageSize ? 1 : p); setPageSize(size); }}
+            />
+          </div>
           <div className="lq-footer">
             <span>共 {rows.length} 个科目 · {rows.length * 3} 行</span>
           </div>
@@ -511,7 +553,7 @@ export default function LedgerQueryPage() {
                     <td>{beginBalance >= 0 ? '借' : '贷'}</td>
                     <td className="num">{money(Math.abs(beginBalance))}</td>
                   </tr>
-                  {rows.map((r: any, i: number) => (
+                  {pageRows.map((r: any, i: number) => (
                     <tr key={`${r.number}-${i}`}>
                       <td />
                       <td className="center">
@@ -551,6 +593,17 @@ export default function LedgerQueryPage() {
                   </tr>
                 </tbody>
               </table>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '8px 0' }}>
+                <Pagination
+                  size="small"
+                  current={page}
+                  pageSize={pageSize}
+                  total={rows.length}
+                  showTotal
+                  sizeCanChange
+                  onChange={(p, size) => { setPage(size !== pageSize ? 1 : p); setPageSize(size); }}
+                />
+              </div>
               <div className="lq-footer">
                 <span>共 {rows.length + 4} 条</span>
                 <span className="pager">
