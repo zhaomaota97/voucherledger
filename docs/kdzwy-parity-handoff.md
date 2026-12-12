@@ -371,3 +371,49 @@
 3. 需要数值实时一致时，执行 `sync_period_safe.py <period> --apply`（内置借方合计校验，防止误覆盖）
 
 `sync_period_safe.py` 的 `BASELINE` 需要随金蝶数据变化更新；合计不符时会拒绝导入，这是有意的安全设计。
+
+## 2026-12-12 晚：数据保护 + 同步机制 + 三个缺失账簿页 + 导出
+
+### 1. 快照与恢复（数据保护）
+
+- 后端 `api/app/routers/snapshots.py`：`GET/POST /enterprises/{eid}/snapshots`、`GET .../{name}`（下载）、`POST .../{name}/restore`
+- 快照内容：凭证+分录、科目、期初、附单据张数、附件关联、账套设置
+- **恢复前自动生成 `snap-*-before-restore.json`**，误点也可回滚
+- 前端「设置 → 备份与恢复」改为快照管理：立即创建 / 下载 / 恢复到此快照
+- 线上验证：创建快照 1.19MB（1182 凭证 / 404 科目 / 1127 附件）、恢复往返成功、恢复后 202611 合计仍为 360,931.45
+
+### 2. 原始数据归档（不可变）
+
+`protect_raw.py` 把金蝶抓取的全部原始数据归档到 `C:\Users\ning\Desktop\kdzwy-raw\<时间戳>\`，
+含 sha256 清单 `manifest.json`：
+
+```
+已归档 1325 个文件，合计 120.38 MB
+  kdzwy-vouchers: 11 个（凭证原始 JSON）
+  kdzwy-cashflow: 5 个
+  kdzwy-voucher-attach: 1256 个（附件清单与文件）
+  kdzwy-downloads: 27 个
+```
+
+另用 `python protect_raw.py --label "说明"` 可随时追加一份归档。
+
+### 3. 数据同步机制
+
+- 新增页面「设置 → 数据同步」（`bookkeeping/sync-center`）：展示最近同步时间/期间/凭证数、期间明细表、操作指引、一键创建恢复点
+- `sync_status.py`：同步成功后把状态写回服务端设置 `sync-status`
+- `sync_period_safe.py` 导入成功后自动调用 `sync_status.update_status()`
+- `sync_all.py 202601 202611`：批量按期间同步（逐期校验借方合计，失败不写库）
+
+### 4. 三个缺失账簿页
+
+| 页面 | 路由 | 说明 |
+|---|---|---|
+| 多栏账 | `bookkeeping/multi-column` | 选母科目（如 5602 管理费用），按明细科目横向展开，逐凭证列示，底部合计；已过滤零发生额行 |
+| 数量金额总账 | `bookkeeping/qty-gl` | 按科目汇总期初/收入/发出/期末数量与金额；无数量核算时显示提示 |
+| 核算项目明细账 | `bookkeeping/aux-detail` | 以明细科目承载核算项目，选择后显示逐笔明细与滚动余额 |
+
+线上验证：多栏账正确显示 5602 下 8 个明细栏目与金额；核算项目明细账选择器可用。
+
+### 5. 报表导出
+
+资产负债表 / 利润表 / 现金流量表的「导出」按钮已接通 CSV 导出（此前为占位提示）。
