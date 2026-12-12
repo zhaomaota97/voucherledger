@@ -474,3 +474,34 @@ sha256 322d1c9f4d732de7e6e19374ac56cc338c60735372b08a29ac52e974c8fe3287
 ```
 
 原始数据归档同步更新（1336 个文件 / 120.78 MB，新增附件审计清单）。
+
+---
+
+## 多页签与期间模型（2026-12-13）
+
+### 页签
+- 组件：`src/components/MultiTab`（受控），布局层持有状态（`src/layout.tsx`）
+- 打开即记录、刷新后恢复（localStorage `vl-open-tabs`），首页页签固定不可关
+- 页签 key = pathname + search，因此「改凭证 记-xxx」「附件 记-xxx」可各开一个页签
+- 页面切换为「隐藏而非卸载」，保留页面内部状态（筛选、内部 tab、填写中的表单）
+- 右键菜单：刷新 / 关闭当前 / 关闭其他 / 关闭全部 / 全部跟随当前期间
+- 关闭页签时同时清除该页签的查询期间覆盖
+
+### 期间
+- 顶部 = 账套「当前会计期间」，决定录凭证、期末结转、结账，以及新页签默认期间
+- 页面内 = 「查询期间」，默认跟随当前期间；手动改过后该页签独立，页签上出现「10月」徽标
+- 录入类页面（录凭证 / 期末结转 / 结账）不提供期间选择器，强制跟随当前期间
+- 实现：`src/bookkeeping/period-scope.tsx`（context）+ `src/components/PeriodPicker`（选择器）
+- 报表勾稽自检卡片默认折叠，仅有不通过项时展开
+
+### 由弹窗改为页签的能力
+| 能力 | 路由 | 入口 |
+|---|---|---|
+| 修改凭证 | `/bookkeeping/voucher-new?edit=<id>` | 财务台账、查凭证、账簿查询 |
+| 附件预览 | `/bookkeeping/attachments-view?voucher=<编号>` | 录凭证 📎、财务台账、附件页 |
+| 导入预览 | `/bookkeeping/import-preview` | 财务台账、发票与归组（计划经内存传递） |
+| 凭证模板编辑 | `/bookkeeping/voucher-template-edit?id=` | 凭证模板列表 |
+| 票据模板编辑 | `/bookkeeping/ticket-template-edit?id=` | 票据凭证模板列表 |
+| 票据模板试算 | `/bookkeeping/ticket-template-preview?id=` | 票据凭证模板列表 |
+
+旧的对应弹窗代码已删除（提交 `c57d7d2`）。
