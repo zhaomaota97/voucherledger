@@ -24,7 +24,7 @@ import { PeriodScopeProvider, normalizePeriod, shortPeriodLabel } from '@/bookke
 import Tour, { TourStep } from './components/Tour';
 import { getUser, getToken } from '@/utils/auth';
 import Footer from './components/Footer';
-import useRoute, { IRoute } from '@/routes';
+import useRoute, { IRoute, defaultKeyOf } from '@/routes';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { isArray } from './utils/is';
 import useLocale from './utils/useLocale';
@@ -250,7 +250,9 @@ function PageLayout() {
 
   // 首页页签标题 & 固定不可关（只保留当前空间自己的首页，清掉越界的固定页签）
   useEffect(() => {
-    // defaultRoute 可能随空间切换短暂滞后，确认它属于当前空间后再落页签
+    // scope / defaultRoute / flattenRoutes 在切换瞬间可能不同步：
+    // 只有三者一致时才重算首页页签并裁剪越界页签，避免误删
+    if (homePath !== `/${defaultKeyOf(scope)}`) return;
     const homeRoute = flattenRoutes.find((r: IRoute) => `/${r.key}` === homePath);
     if (!homeRoute) return;
     setOpenTabs((prev) => {
