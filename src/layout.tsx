@@ -246,6 +246,19 @@ function PageLayout() {
     setRemount({});
   }, [scope]);
 
+  // 切换工作空间时，剔除不属于当前空间的页签（避免串页签）
+  useEffect(() => {
+    setOpenTabs((prev) => {
+      const next = prev.filter((t) => {
+        if (t.pinned) return true;
+        const path = t.key.split('?')[0];
+        return flattenRoutes.some((r: IRoute) => `/${r.key}` === path);
+      });
+      return next.length === prev.length ? prev : next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope, flattenRoutes]);
+
 
   // 首页页签标题 & 固定不可关
   useEffect(() => {
@@ -265,9 +278,11 @@ function PageLayout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defaultRoute, routeTitles, scope]);
 
-  // 路由变化 -> 增加/更新页签
+  // 路由变化 -> 增加/更新页签（仅当前空间内的路由）
   useEffect(() => {
     if (!pathname) return;
+    const exists = flattenRoutes.some((r: IRoute) => `/${r.key}` === pathname);
+    if (!exists) return;
     if (pathname === '/') {
       history.replace(homePath);
       return;
