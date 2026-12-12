@@ -593,7 +593,12 @@ export default function ReportsPage() {
   const cashRows: CashRow[] = buildCashFlow(vouchers, opening, accounts);
   // 本年累计口径（1 月至本期），期初用 2026-01 那份期初
   const janOpeningRows: any[] = (((allData as any)?.[enterprise?.id]?.openings || {})['2026-01'] || []) as any[];
-  const cashRowsYtd: CashRow[] = buildCashFlow(ytdVouchers as any, janOpeningRows as any, accounts);
+  // 本年累计：直接取全量凭证里「本年度且不晚于当前期间」的部分，避免依赖可能被切片的数据
+  const cashFlowYearVouchers: any[] = ((allData as any)?.[enterprise?.id]?.vouchers || []).filter((v: any) => {
+    const key = String(v?.date || '').slice(0, 7);
+    return key.slice(0, 4) === String(period?.key || '').slice(0, 4) && key <= String(period?.key || '');
+  });
+  const cashRowsYtd: CashRow[] = buildCashFlow(cashFlowYearVouchers as any, janOpeningRows as any, accounts);
 
   const cashColumns = [
     {
