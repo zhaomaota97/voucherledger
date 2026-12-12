@@ -76,40 +76,42 @@ interface DetailLine {
 
 /** 金蝶「现金流量表」：左 经营/投资/筹资，右 补充资料，8 列 */
 function KdCashFlow({ rows, ytdRows, income, opening, janOpening }: { rows: any[]; ytdRows?: any[]; income: any; opening: any[]; janOpening?: any[] }) {
-  const find = (kw: string) => {
-    const hit = (rows || []).find((r: any) => String(r.name || '').includes(kw));
-    return hit ? Number(hit.current) || 0 : 0;
-  };
-  const findYtd = (kw: string) => {
-    const hit = (rows || []).find((r: any) => String(r.name || '').includes(kw));
-    return hit ? Number(hit.ytd) || 0 : 0;
-  };
+  // 行名可能来自金蝶模板或内部口径，用关键词匹配；本年列查 ytdRows 的 current
+  const findIn = (list: any[], kws: string[]) =>
+    (list || [])
+      .filter((r: any) => {
+        const n = String(r.name || '');
+        return kws.every((k) => n.includes(k));
+      })
+      .reduce((sum: number, r: any) => sum + (Number(r.current ?? r.ytd) || 0), 0);
+  const find = (kws: string[]) => findIn(rows || [], kws);
+  const findYtd = (kws: string[]) => findIn(ytdRows || rows || [], kws);
   const isCash = (code: string) => /^(1001|1002|1012)/.test(String(code || ''));
   const openingCash = (opening || [])
     .filter((r: any) => isCash(r.code))
     .reduce((sum: number, r: any) => sum + (Number(r.debit) || 0) - (Number(r.credit) || 0), 0);
 
-  const sale = find('销售商品、提供劳务收到的现金');
-  const otherIn = find('收到其他与经营活动有关的现金');
-  const buy = find('购买商品、接受劳务支付的现金');
-  const salary = find('支付给职工以及为职工支付的现金');
-  const taxPaid = find('支付的各项税费');
-  const otherOut = find('支付其他与经营活动有关的现金');
-  const operatingNet = find('经营活动产生的现金流量净额') || sale + otherIn - buy - salary - taxPaid - otherOut;
-  const investingNet = find('投资活动产生的现金流量净额');
-  const financingNet = find('筹资活动产生的现金流量净额');
+  const sale = find(['销售']);
+  const otherIn = find(['收到其他']);
+  const buy = find(['购买']);
+  const salary = find(['职工']);
+  const taxPaid = find(['税费']);
+  const otherOut = find(['支付其他']);
+  const operatingNet = find(['经营活动产生的现金流量净额']) || sale + otherIn - buy - salary - taxPaid - otherOut;
+  const investingNet = find(['投资活动产生的现金流量净额']);
+  const financingNet = find(['筹资活动产生的现金流量净额']);
   const netIncrease = operatingNet + investingNet + financingNet;
   const closingCash = openingCash + netIncrease;
 
 
-  const ytdSale = findYtd('销售商品、提供劳务收到的现金');
-  const ytdOtherIn = findYtd('收到其他与经营活动有关的现金');
-  const ytdBuy = findYtd('购买商品、接受劳务支付的现金');
-  const ytdSalary = findYtd('支付给职工以及为职工支付的现金');
-  const ytdTaxPaid = findYtd('支付的各项税费');
-  const ytdOtherOut = findYtd('支付其他与经营活动有关的现金');
-  const ytdOperatingNet = findYtd('经营活动产生的现金流量净额') || ytdSale + ytdOtherIn - ytdBuy - ytdSalary - ytdTaxPaid - ytdOtherOut;
-  const ytdNetIncrease = ytdOperatingNet + findYtd('投资活动产生的现金流量净额') + findYtd('筹资活动产生的现金流量净额');
+  const ytdSale = findYtd(['销售']);
+  const ytdOtherIn = findYtd(['收到其他']);
+  const ytdBuy = findYtd(['购买']);
+  const ytdSalary = findYtd(['职工']);
+  const ytdTaxPaid = findYtd(['税费']);
+  const ytdOtherOut = findYtd(['支付其他']);
+  const ytdOperatingNet = findYtd(['经营活动产生的现金流量净额']) || ytdSale + ytdOtherIn - ytdBuy - ytdSalary - ytdTaxPaid - ytdOtherOut;
+  const ytdNetIncrease = ytdOperatingNet + findYtd(['投资活动产生的现金流量净额']) + findYtd(['筹资活动产生的现金流量净额']);
   const janOpeningCash = (janOpening || [])
     .filter((r: any) => isCash(r.code))
     .reduce((sum: number, r: any) => sum + (Number(r.debit) || 0) - (Number(r.credit) || 0), 0);
@@ -125,9 +127,9 @@ function KdCashFlow({ rows, ytdRows, income, opening, janOpening }: { rows: any[
     ['  支付其他与经营活动有关的现金', 6, otherOut, ytdOtherOut, 0, false],
     ['    经营活动产生的现金流量净额', 7, operatingNet, ytdOperatingNet, 0, true],
     ['二、投资活动产生的现金流量：', 0, 0, 0, 0, true],
-    ['    投资活动产生的现金流量净额', 13, investingNet, findYtd('投资活动产生的现金流量净额'), 0, true],
+    ['    投资活动产生的现金流量净额', 13, investingNet, findYtd(['投资活动产生的现金流量净额']), 0, true],
     ['三、筹资活动产生的现金流量：', 0, 0, 0, 0, true],
-    ['    筹资活动产生的现金流量净额', 19, financingNet, findYtd('筹资活动产生的现金流量净额'), 0, true],
+    ['    筹资活动产生的现金流量净额', 19, financingNet, findYtd(['筹资活动产生的现金流量净额']), 0, true],
     ['四、现金净增加额', 20, netIncrease, ytdNetIncrease, 0, true],
     ['加：期初现金余额', 21, openingCash, janOpeningCash, 0, false],
     ['五、期末现金余额', 22, closingCash, ytdClosingCash, 0, true],
