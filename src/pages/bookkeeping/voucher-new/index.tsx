@@ -229,10 +229,13 @@ export default function VoucherNewPage() {
 
   useEffect(() => {
     if (draftRestored.current) return;
-    // 编辑既有凭证时保留原号，不能被「下一号」覆盖
+    // 以 URL 是否带 edit 判断是否在编辑既有凭证：编辑时保留原号，
+    // 避免挂载时 currentId 尚为空的空档被「下一号」覆盖
+    const editing = new URLSearchParams(location.search).get('edit');
+    if (editing) return;
     if (currentId) return;
     refreshNumber();
-  }, [refreshNumber, currentId]);
+  }, [refreshNumber, currentId, location.search]);
 
   useEffect(() => {
     enterpriseApi
