@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Input, Message, Select, Space, Table, Tabs, Tag, Typography } from '@arco-design/web-react';
 import { enterpriseApi } from '@/utils/apiClient';
+import { useHistory } from 'react-router-dom';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import PeriodPicker from '@/components/PeriodPicker';
 import { useQueryPeriod } from '@/bookkeeping/period-scope';
@@ -16,6 +17,7 @@ const money = (v: number) => (v || 0).toLocaleString('zh-CN', { minimumFractionD
 export default function LedgerQueryPage() {
   const { accounts, period } = useEnterprise() as any;
   const [tab, setTab] = useState('detail');
+  const history = useHistory();
   const queryPeriod = useQueryPeriod() || '2026-11';
   const periodKey = queryPeriod.replace('-', '');
   const [level, setLevel] = useState(1);
@@ -286,7 +288,7 @@ export default function LedgerQueryPage() {
                       <a
                         style={{ color: '#165dff' }}
                         onClick={() => {
-                          if (r.voucherId) window.location.href = `/bookkeeping/voucher-new?edit=${r.voucherId}`;
+                          if (r.voucherId) history.push(`/bookkeeping/voucher-new?edit=${r.voucherId}`);
                         }}
                       >
                         {r.number}
@@ -516,7 +518,7 @@ export default function LedgerQueryPage() {
                         <a
                           style={{ color: '#165dff' }}
                           onClick={() => {
-                            if (r.voucherId) window.location.href = `/bookkeeping/voucher-new?edit=${r.voucherId}`;
+                            if (r.voucherId) history.push(`/bookkeeping/voucher-new?edit=${r.voucherId}`);
                           }}
                         >
                           {r.number}

@@ -28,6 +28,7 @@ import {
   IconPrinter,
   IconUpload,
 } from '@arco-design/web-react/icon';
+import { useHistory } from 'react-router-dom';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { enterpriseApi, VoucherTemplateRow } from '@/utils/apiClient';
 import { VoucherPrint, VoucherBatchPrint } from '@/components/VoucherPrint';
@@ -301,12 +302,17 @@ export default function LedgerPage() {
 
   /** 当前期间月末，作为口头记账的默认日期 */
   /** 打开凭证编辑 */
+  const history = useHistory();
+
   const openEditVoucher = (voucher: Voucher) => {
     const check = canEditVoucher(voucher, locked);
     if (!check.ok) {
       Message.warning(check.reason);
       return;
     }
+    // 改为在独立页签中编辑（多页签可同时对照多张凭证）
+    history.push(`/bookkeeping/voucher-new?edit=${voucher.id}`);
+    return;
     setEditingVoucher(voucher);
     setEditForm({
       date: voucher.date,

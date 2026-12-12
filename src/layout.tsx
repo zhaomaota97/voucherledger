@@ -125,6 +125,8 @@ function PageLayout() {
   const urlParams = getUrlParams();
   const history = useHistory();
   const pathname = history.location.pathname;
+  const search = history.location.search || '';
+  const locationKey = pathname + search;
   const currentComponent = qs.parseUrl(pathname).url.slice(1);
   const locale = useLocale();
   const { settings, userLoading, userInfo } = useSelector(
@@ -221,7 +223,7 @@ function PageLayout() {
   const ENTRY_PAGES = ['/bookkeeping/voucher-new', '/bookkeeping/closing', '/bookkeeping/period-close'];
   const currentPeriod = normalizePeriod(entPeriod?.key || '2026-11');
   const periodForTab = (key: string) => {
-    if (ENTRY_PAGES.includes(key)) return currentPeriod;
+    if (ENTRY_PAGES.includes(key.split('?')[0])) return currentPeriod;
     return periodOverrides[key] || currentPeriod;
   };
   const followAllPeriods = () => setPeriodOverrides({});
@@ -254,15 +256,15 @@ function PageLayout() {
     }
     const title = routeTitles[pathname.replace(/^\//, '')] || pathname.split('/').pop() || pathname;
     setOpenTabs((prev) => {
-      const hit = prev.find((t) => t.key === pathname);
+      const hit = prev.find((t) => t.key === locationKey);
       let next = prev;
-      if (!hit) next = [...prev, { key: pathname, title }];
-      else if (hit.title !== title) next = prev.map((t) => (t.key === pathname ? { ...t, title } : t));
+      if (!hit) next = [...prev, { key: locationKey, title }];
+      else if (hit.title !== title) next = prev.map((t) => (t.key === locationKey ? { ...t, title } : t));
       if (next !== prev) saveOpenTabs(next);
       return next;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname, routeTitles]);
+  }, [locationKey, pathname, routeTitles]);
 
   const closeTab = (key: string) => {
     setOpenTabs((prev) => {
@@ -270,7 +272,13 @@ function PageLayout() {
       if (!tab || tab.pinned) return prev;
       const next = prev.filter((t) => t.key !== key);
       saveOpenTabs(next);
-      if (key === pathname) {
+      setPeriodOverrides((o) => {
+        if (!(key in o)) return o;
+        const copy = { ...o };
+        delete copy[key];
+        return copy;
+      });
+      if (key === locationKey) {
         const idx = prev.findIndex((t) => t.key === key);
         const target = next[Math.max(0, idx - 1)] || next[0];
         history.push(target ? target.key : homePath);
@@ -283,7 +291,7 @@ function PageLayout() {
     setOpenTabs((prev) => {
       const next = prev.filter((t) => t.pinned || t.key === key);
       saveOpenTabs(next);
-      if (key !== pathname) history.push(key);
+      if (key !== locationKey) history.push(key);
       return next;
     });
   };
@@ -298,11 +306,12 @@ function PageLayout() {
   };
 
   const refreshTab = (key: string) => {
-    if (key !== pathname) history.push(key);
+    if (key !== locationKey) history.push(key);
     setRemount((m) => ({ ...m, [key]: (m[key] || 0) + 1 }));
   };
 
   const routeExists = flattenRoutes.some((r: IRoute) => `/${r.key}` === pathname);
+  const pathOf = (key: string) => key.split('?')[0];
 
   /** 首页页签 = 第一个叶子路由（分组不能当首页） */
   const firstLeaf = useMemo(() => {
@@ -452,7 +461,7 @@ function PageLayout() {
                   ? { ...tab, badge: shortPeriodLabel(eff) }
                   : { ...tab, badge: undefined };
               })}
-              activeKey={pathname}
+              activeKey={locationKey}
               onSelect={(key) => history.push(key)}
               onClose={closeTab}
               onCloseOthers={closeOthers}
@@ -467,11 +476,11 @@ function PageLayout() {
                   if (!route) return null;
                   const Comp = route.component;
                   const eff = periodForTab(tab.key);
-                  const allowOverride = !ENTRY_PAGES.includes(tab.key);
+                  const allowOverride = !ENTRY_PAGES.includes(pathOf(tab.key));
                   return (
                     <div
                       key={tab.key}
-                      style={{ display: tab.key === pathname ? 'block' : 'none' }}
+                      style={{ display: tab.key === locationKey ? 'block' : 'none' }}
                     >
                       <PeriodScopeProvider
                         value={{

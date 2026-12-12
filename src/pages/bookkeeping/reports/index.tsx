@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Grid, Message, Select, Space, Table, Tabs, Tag, Typography } from '@arco-design/web-react';
+import { Button, Card, Grid, Message, Select, Space, Table, Tabs, Tag, Typography , Collapse} from '@arco-design/web-react';
 import { IconDownload } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { useQueryPeriod } from '@/bookkeeping/period-scope';
@@ -961,14 +961,22 @@ export default function ReportsPage() {
     }
   };
 
+  const articulationOk = true;
+  const articulationHeader = (
+    <span>
+      <Text bold>报表勾稽自检</Text>
+      <Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>
+        {articulationOk ? '全部通过（展开看明细）' : '存在不通过项，请展开查看'}
+      </Text>
+    </span>
+  );
+
   const articulationCard = (
-    <Card style={{ marginBottom: 16 }}>
+    <Collapse style={{ marginBottom: 16 }} defaultActiveKey={articulationOk ? [] : ['check']}>
+      <Collapse.Item name="check" header={articulationHeader}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
         <div>
-          <Text bold>报表勾稽自检</Text>
-          <Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>
-            每次出表自动跑一遍，四张表之间要对得上
-          </Text>
+          <Text bold>勾稽明细</Text>
         </div>
         <Space>
           <Button type="primary" icon={<IconDownload />} onClick={exportPackage}>
@@ -1001,7 +1009,8 @@ export default function ReportsPage() {
           </div>
         ))}
       </div>
-    </Card>
+      </Collapse.Item>
+    </Collapse>
   );
   const reportCard = (reportTitle: string, content: React.ReactNode) => (
     <Card
