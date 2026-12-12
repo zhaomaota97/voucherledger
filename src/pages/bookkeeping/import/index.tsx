@@ -199,11 +199,7 @@ export default function DataImportPage() {
           <div>· 导入前都会先给你看预览（新增多少、跳过多少、会生成什么），确认后才写入。</div>
           <div>· 同一份文件重复导入不会产生重复数据。</div>
         </Text>
-        <div style={{ marginTop: 12 }}>
-          <Button icon={<IconUpload />} type="primary" onClick={() => history.push('/bookkeeping/migrate')}>
-            从其他软件整体迁移
-          </Button>
-        </div>
+        
       </Card>
     </>
   );

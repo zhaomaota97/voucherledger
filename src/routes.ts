@@ -49,6 +49,7 @@ export const enterpriseRoutes: IRoute[] = [
           { name: '查凭证', key: 'bookkeeping/vouchers' },
             { name: '附件预览', key: 'bookkeeping/attachments-view', ignore: true },
             { name: '导入预览', key: 'bookkeeping/import-preview', ignore: true },
+            { name: '导入凭证', key: 'bookkeeping/import', ignore: true },
             { name: '凭证模板编辑', key: 'bookkeeping/voucher-template-edit', ignore: true },
             { name: '票据模板编辑', key: 'bookkeeping/ticket-template-edit', ignore: true },
             { name: '票据模板试算', key: 'bookkeeping/ticket-template-preview', ignore: true },
@@ -129,17 +130,7 @@ export const globalRoutes: IRoute[] = [
     children: [
       { name: '客户总览', key: 'bookkeeping/clients' },
       { name: '新建客户', key: 'bookkeeping/enterprise' },
-      {
-        name: '高级工具',
-        key: 'tools',
-        children: [
-          { name: '导入外部账套', key: 'bookkeeping/migrate' },
-          { name: '数据导入', key: 'bookkeeping/import' },
-          { name: '数据管理', key: 'bookkeeping/data' },
-          { name: '操作日志', key: 'bookkeeping/audit' },
-        ],
-      },
-      // 对账报告 / 报表比对：与云端账套核对的内部工具，保留路由但不在菜单展示
+
       { name: '对账报告', key: 'bookkeeping/reconcile', ignore: true },
       { name: '报表比对', key: 'bookkeeping/compare', ignore: true },
       userSettingGroup(),
