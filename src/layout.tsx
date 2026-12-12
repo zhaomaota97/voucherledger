@@ -257,7 +257,12 @@ function PageLayout() {
     const params = new URLSearchParams(search);
     const editRef = params.get('edit');
     const baseTitle = routeTitles[pathname.replace(/^\//, '')] || pathname.split('/').pop() || pathname;
-    const title = editRef ? `改凭证 ${decodeURIComponent(editRef)}` : baseTitle;
+    const attachRef = params.get('voucher');
+    const title = editRef
+      ? `改凭证 ${decodeURIComponent(editRef)}`
+      : pathname.endsWith('/attachments-view') && attachRef
+      ? `附件 ${decodeURIComponent(attachRef)}`
+      : baseTitle;
     setOpenTabs((prev) => {
       const hit = prev.find((t) => t.key === locationKey);
       let next = prev;
