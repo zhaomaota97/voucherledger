@@ -30,6 +30,13 @@ function firstMatch(text: string, patterns: RegExp[]): RegExpMatchArray | null {
   return null;
 }
 
+function cutLabel(value: string): string {
+  return String(value || '')
+    .split(/货物或应税劳务|项目名称|规格型号|单位|数量|单价|金额|税率|税额|合\s*计|价税合计|备\s*注|收款人|复核|开票人/)[0]
+    .replace(/[\s：:]+$/, '')
+    .trim();
+}
+
 function normalizeDate(m: RegExpMatchArray | null): string {
   if (!m) return '';
   const mm = String(Number(m[2])).padStart(2, '0');
@@ -50,11 +57,11 @@ function parseFromText(text: string): Record<string, string | number> | null {
   const date = normalizeDate(firstMatch(flat, datePatterns));
 
   const buyer =
-    flat.match(/购\s*买\s*方[^名]{0,12}名\s*称[：:\s]*([^\n]{2,60})/)?.[1]?.trim() ||
+    cutLabel(flat.match(/购\s*买\s*方[^名]{0,12}名\s*称[：:\s]*([^\n]{2,60})/)?.[1]?.trim() || '') ||
     flat.match(/名\s*称[：:\s]*([^\n]{2,60})/)?.[1]?.trim() ||
     '';
   const seller =
-    flat.match(/销\s*售\s*方[^名]{0,12}名\s*称[：:\s]*([^\n]{2,60})/)?.[1]?.trim() ||
+    cutLabel(flat.match(/销\s*售\s*方[^名]{0,12}名\s*称[：:\s]*([^\n]{2,60})/)?.[1]?.trim() || '') ||
     flat.match(/名\s*称[：:\s]*([^\n]{2,60})/g)?.slice(-1)?.[0]?.replace(/.*[：:]/, '').trim() ||
     '';
 
