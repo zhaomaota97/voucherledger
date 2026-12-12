@@ -75,7 +75,7 @@ interface DetailLine {
 
 
 /** 金蝶「现金流量表」：左 经营/投资/筹资，右 补充资料，8 列 */
-function KdCashFlow({ rows, ytdRows, income, opening, janOpening, trial, vouchers, yearVouchers }: { rows: any[]; ytdRows?: any[]; income: any; opening: any[]; janOpening?: any[]; trial?: any[]; vouchers?: any[]; yearVouchers?: any[] }) {
+function KdCashFlow({ rows, ytdRows, income, opening, janOpening, trial }: { rows: any[]; ytdRows?: any[]; income: any; opening: any[]; janOpening?: any[]; trial?: any[] }) {
   let recvDelta = 0;
   let payDelta = 0;
   let recvDeltaYtd = 0;
@@ -186,23 +186,7 @@ function KdCashFlow({ rows, ytdRows, income, opening, janOpening, trial, voucher
       const code = String(r.code || r.number || '');
       return code.startsWith('5603') && /利息/.test(String(r.name || ''));
     });
-    // 金蝶「财务费用（减：收入）」取利息明细净额（5603002 财务费用_利息，借-贷）
-    const interestOf = (list?: any[]) =>
-      (list || []).reduce((total: number, v: any) => {
-        const hit = (v.entries || []).reduce((acc: number, e: any) => {
-          const code = String(e.accountCode || '');
-          const name = String(e.accountName || '');
-          if (!(code.startsWith('5603002') || (code.startsWith('5603') && /利息/.test(name)))) return acc;
-          return acc + (Number(e.debit) || 0) - (Number(e.credit) || 0);
-        }, 0);
-        return total + hit;
-      }, 0);
-    const interestCur = interestOf(vouchers);
-    const interestYtd = interestOf(yearVouchers);
-    if (interestCur || interestYtd) {
-      finRow = Math.round(interestCur * 100) / 100;
-      finRowYtd = Math.round(interestYtd * 100) / 100;
-    } else if (interestRows.length) {
+    if (interestRows.length) {
       finRow = interestRows.reduce(
         (s: number, r: any) => s + (Number(r.debit) || 0) - (Number(r.credit) || 0),
         0
@@ -1061,7 +1045,7 @@ export default function ReportsPage() {
       </Tabs.TabPane>
 
       <Tabs.TabPane key="cash" title="现金流量表">
-        <KdCashFlow rows={cashRows as any} ytdRows={cashRowsYtd as any} income={income as any} opening={opening as any} janOpening={janOpeningRows as any} trial={trialBalance as any} vouchers={vouchers as any} yearVouchers={cashFlowYearVouchers as any} />
+        <KdCashFlow rows={cashRows as any} ytdRows={cashRowsYtd as any} income={income as any} opening={opening as any} janOpening={janOpeningRows as any} trial={trialBalance as any} />
       </Tabs.TabPane>
 
 
