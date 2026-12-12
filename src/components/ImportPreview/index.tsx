@@ -132,7 +132,7 @@ export function ImportPreviewModal({
 
   if (asPage) {
     return (
-      <div style={{ background: '#fff', border: '1px solid #e5e6eb' }}>
+      <div style={{ background: 'var(--color-bg-2)', border: '1px solid #e5e6eb' }}>
         <div style={{ padding: '10px 14px', borderBottom: '1px solid #e5e6eb', fontWeight: 600 }}>
           导入预览 · {plan.fileName}
         </div>

@@ -202,21 +202,21 @@ export default function AttachViewer({
   const body = (
     <>
       <style>{`
-        .av-bar { display:flex; align-items:center; gap:8px; padding-bottom:8px; border-bottom:1px solid #e5e6eb; }
+        .av-bar { display:flex; align-items:center; gap:8px; padding-bottom:8px; border-bottom:1px solid var(--color-border-2); }
         .av-body { display:flex; gap:8px; height:560px; margin-top:8px; }
-        .av-left { width:220px; border:1px solid #e5e6eb; display:flex; flex-direction:column; }
-        .av-left .hd { padding:6px 8px; border-bottom:1px solid #e5e6eb; font-size:12px; color:#4e5969; }
+        .av-left { width:220px; border:1px solid var(--color-border-2); display:flex; flex-direction:column; }
+        .av-left .hd { padding:6px 8px; border-bottom:1px solid var(--color-border-2); font-size:12px; color:var(--color-text-2); }
         .av-thumbs { flex:1; overflow:auto; padding:8px; }
-        .av-thumb { border:1px solid #e5e6eb; border-radius:2px; margin-bottom:8px; padding:4px; cursor:pointer; font-size:12px; }
+        .av-thumb { border:1px solid var(--color-border-2); border-radius:2px; margin-bottom:8px; padding:4px; cursor:pointer; font-size:12px; }
         .av-thumb.active { border-color:#165dff; box-shadow:0 0 0 1px #165dff inset; }
-        .av-thumb img { width:100%; height:120px; object-fit:contain; background:#f7f8fa; display:block; }
-        .av-right { flex:1; border:1px solid #e5e6eb; display:flex; flex-direction:column; }
-        .av-right .hd { display:flex; align-items:center; gap:8px; padding:6px 8px; border-bottom:1px solid #e5e6eb; }
+        .av-thumb img { width:100%; height:120px; object-fit:contain; background:var(--color-fill-2); display:block; }
+        .av-right { flex:1; border:1px solid var(--color-border-2); display:flex; flex-direction:column; }
+        .av-right .hd { display:flex; align-items:center; gap:8px; padding:6px 8px; border-bottom:1px solid var(--color-border-2); }
         .av-stage { flex:1; overflow:auto; background:#525659; display:flex; align-items:center; justify-content:center; }
-        .av-stage img { max-width:100%; max-height:100%; background:#fff; }
-        .av-stage iframe { width:100%; height:100%; border:0; background:#fff; }
-        .av-ft { padding:4px 8px; border-top:1px solid #e5e6eb; color:#86909c; font-size:12px; text-align:center; }
-        .av-empty { color:#86909c; padding:40px 0; text-align:center; }
+        .av-stage img { max-width:100%; max-height:100%; background:var(--color-bg-2); }
+        .av-stage iframe { width:100%; height:100%; border:0; background:var(--color-bg-2); }
+        .av-ft { padding:4px 8px; border-top:1px solid #e5e6eb; color:var(--color-text-3); font-size:12px; text-align:center; }
+        .av-empty { color:var(--color-text-3); padding:40px 0; text-align:center; }
       `}</style>
 
       <div className="av-bar">
@@ -324,13 +324,13 @@ export default function AttachViewer({
               ) : isPdf(active) ? (
                 <iframe src={urls[Number(active.id)]} title={active.filename} />
               ) : (
-                <div style={{ color: '#fff', textAlign: 'center' }}>
+                <div style={{ color: 'var(--color-bg-2)', textAlign: 'center' }}>
                   该类型不支持预览，请点右上角「下载」查看
                 </div>
               )
             )}
             {active && mode === 'list' && (
-              <div style={{ background: '#fff', width: '100%', height: '100%', padding: 12, overflow: 'auto' }}>
+              <div style={{ background: 'var(--color-bg-2)', width: '100%', height: '100%', padding: 12, overflow: 'auto' }}>
                 {linked.map((a) => (
                   <div key={a.id} style={{ display: 'flex', gap: 10, padding: '6px 0', borderBottom: '1px solid #f2f3f5' }}>
                     <a href={urls[Number(a.id)] || a.url} target="_blank" rel="noreferrer" style={{ flex: 1 }}>
@@ -372,7 +372,7 @@ export default function AttachViewer({
 
   if (asPage) {
     return (
-      <div style={{ background: '#fff', border: '1px solid #e5e6eb', minHeight: 640 }}>
+      <div style={{ background: 'var(--color-bg-2)', border: '1px solid #e5e6eb', minHeight: 640 }}>
         <div style={{ padding: '8px 12px', borderBottom: '1px solid #e5e6eb', fontWeight: 600 }}>
           附件预览{voucherNumber ? ` · ${voucherNumber}` : ''}
         </div>

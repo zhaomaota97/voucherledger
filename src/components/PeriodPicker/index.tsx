@@ -27,7 +27,7 @@ export default function PeriodPicker({ size = 'small', width = 140 }: { size?: '
           </a>
         </Tooltip>
       ) : (
-        <span style={{ fontSize: 12, color: '#86909c' }}>
+        <span style={{ fontSize: 12, color: 'var(--color-text-3)' }}>
           当前期{shortPeriodLabel(currentKey) ? ` ${shortPeriodLabel(currentKey)}` : ''}
         </span>
       )}
