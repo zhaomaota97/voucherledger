@@ -331,6 +331,11 @@ export function buildCashFlow(
       bucket.set('支付的各项税费', -tax);
       bucket.set('支付其他与经营活动有关的现金', 0);
       bucket.set('收到其他与经营活动有关的现金', Math.max(otherIn, 0));
+      // 金蝶把利息等计入附表，主表投资/筹资不体现
+      bucket.set('取得借款收到的现金', 0);
+      bucket.set('吸收投资收到的现金', 0);
+      bucket.set('偿还债务支付的现金', 0);
+      bucket.set('分配股利、利润或偿付利息支付的现金', 0);
     }
   }
 
