@@ -24,11 +24,11 @@ interface Props {
   onFollowAll?: () => void;
 }
 
-const STORAGE_KEY = 'vl-open-tabs';
+const STORAGE_KEY = (scope: string) => `vl-open-tabs:${scope}`;
 
-export function loadOpenTabs(): TabItem[] {
+export function loadOpenTabs(scope = 'enterprise'): TabItem[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY(scope));
     if (!raw) return [];
     const list = JSON.parse(raw);
     return Array.isArray(list) ? list.filter((t) => t && t.key) : [];
@@ -37,9 +37,9 @@ export function loadOpenTabs(): TabItem[] {
   }
 }
 
-export function saveOpenTabs(tabs: TabItem[]) {
+export function saveOpenTabs(scope: string, tabs: TabItem[]) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(tabs));
+    localStorage.setItem(STORAGE_KEY(scope), JSON.stringify(tabs));
   } catch {
     /* ignore */
   }

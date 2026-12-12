@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useHistory } from 'react-router-dom';
 import { Layout, Menu, Spin, Result, Button } from '@arco-design/web-react';
 import cs from 'classnames';
@@ -213,10 +213,24 @@ function PageLayout() {
     return map;
   }, [flattenRoutes, locale]);
   const homePath = `/${defaultRoute}`;
-  const [openTabs, setOpenTabs] = useState<TabItem[]>(() => {
-    const saved = loadOpenTabs().filter((t) => t.key !== homePath);
-    return [{ key: homePath, title: '', pinned: true }, ...saved];
-  });
+  /** 页签按工作空间分桶：企业账套与全局工作台互不串页签 */
+  const [tabsByScope, setTabsByScope] = useState<Record<string, TabItem[]>>(() => ({
+    enterprise: loadOpenTabs('enterprise').filter((t) => t.key !== homePath),
+    global: loadOpenTabs('global'),
+  }));
+  const openTabs = tabsByScope[scope] || [];
+  const setOpenTabs = useCallback(
+    (updater: (prev: TabItem[]) => TabItem[]) => {
+      setTabsByScope((all) => {
+        const prev = all[scope] || [];
+        const next = updater(prev);
+        if (next === prev) return all;
+        saveOpenTabs(scope, next);
+        return { ...all, [scope]: next };
+      });
+    },
+    [scope]
+  );
   const [remount, setRemount] = useState<Record<string, number>>({});
   /** 页签级查询期间覆盖：改过之后不再跟随顶部 */
   const [periodOverrides, setPeriodOverrides] = useState<Record<string, string>>({});
@@ -227,6 +241,10 @@ function PageLayout() {
     return periodOverrides[key] || currentPeriod;
   };
   const followAllPeriods = () => setPeriodOverrides({});
+  useEffect(() => {
+    setPeriodOverrides({});
+    setRemount({});
+  }, [scope]);
 
 
   // 首页页签标题 & 固定不可关
@@ -241,11 +259,11 @@ function PageLayout() {
         prev[0]?.title !== title;
       if (!changed) return prev;
       const next = [home, ...rest];
-      saveOpenTabs(next);
+      saveOpenTabs(scope, next);
       return next;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [defaultRoute, routeTitles]);
+  }, [defaultRoute, routeTitles, scope]);
 
   // 路由变化 -> 增加/更新页签
   useEffect(() => {
@@ -268,18 +286,18 @@ function PageLayout() {
       let next = prev;
       if (!hit) next = [...prev, { key: locationKey, title }];
       else if (hit.title !== title) next = prev.map((t) => (t.key === locationKey ? { ...t, title } : t));
-      if (next !== prev) saveOpenTabs(next);
+      if (next !== prev) saveOpenTabs(scope, next);
       return next;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locationKey, pathname, search, routeTitles]);
+  }, [locationKey, pathname, search, routeTitles, scope]);
 
   const closeTab = (key: string) => {
     setOpenTabs((prev) => {
       const tab = prev.find((t) => t.key === key);
       if (!tab || tab.pinned) return prev;
       const next = prev.filter((t) => t.key !== key);
-      saveOpenTabs(next);
+      saveOpenTabs(scope, next);
       setPeriodOverrides((o) => {
         if (!(key in o)) return o;
         const copy = { ...o };
@@ -298,7 +316,7 @@ function PageLayout() {
   const closeOthers = (key: string) => {
     setOpenTabs((prev) => {
       const next = prev.filter((t) => t.pinned || t.key === key);
-      saveOpenTabs(next);
+      saveOpenTabs(scope, next);
       if (key !== locationKey) history.push(key);
       return next;
     });
@@ -307,7 +325,7 @@ function PageLayout() {
   const closeAll = () => {
     setOpenTabs((prev) => {
       const next = prev.filter((t) => t.pinned);
-      saveOpenTabs(next);
+      saveOpenTabs(scope, next);
       history.push(homePath);
       return next;
     });
@@ -319,6 +337,10 @@ function PageLayout() {
   };
 
   const routeExists = flattenRoutes.some((r: IRoute) => `/${r.key}` === pathname);
+  useEffect(() => {
+    if (!routeExists) history.replace(homePath);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeExists, homePath, scope]);
   const pathOf = (key: string) => key.split('?')[0];
 
   /** 首页页签 = 第一个叶子路由（分组不能当首页） */
