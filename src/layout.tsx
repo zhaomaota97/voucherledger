@@ -19,6 +19,7 @@ import { useSelector } from 'react-redux';
 import qs from 'query-string';
 import NProgress from 'nprogress';
 import Navbar from './components/NavBar';
+import MultiTab from './components/MultiTab';
 import Tour, { TourStep } from './components/Tour';
 import { getUser, getToken } from '@/utils/auth';
 import Footer from './components/Footer';
@@ -202,6 +203,14 @@ function PageLayout() {
   const showFooter = settings.footer && urlParams.footer !== false;
 
   const flattenRoutes = useMemo(() => getFlattenRoutes(routes) || [], [routes]);
+  const routeTitles = useMemo(() => {
+    const map: Record<string, string> = {};
+    (flattenRoutes || []).forEach((r: IRoute) => {
+      map[r.key] = locale[r.name] || r.name;
+    });
+    return map;
+  }, [flattenRoutes, locale]);
+  const [contentKey, setContentKey] = useState(0);
   /** 首页页签 = 第一个叶子路由（分组不能当首页） */
   const firstLeaf = useMemo(() => {
     const walk = (list: any[]): any => {
@@ -357,7 +366,12 @@ function PageLayout() {
                   </Breadcrumb>
                 </div>
               )}
-              <Content>
+              <MultiTab
+                routeTitles={routeTitles}
+                defaultPath={`/${defaultRoute}`}
+                onRefresh={() => setContentKey((k) => k + 1)}
+              />
+              <Content key={contentKey}>
                 <Switch>
                   {flattenRoutes.map((route, index) => {
                     return (
