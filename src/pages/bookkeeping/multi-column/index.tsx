@@ -51,13 +51,14 @@ export default function MultiColumnPage() {
 
     const nameOf = (code: string) => String((accounts || []).find((a: any) => String(a.code) === code)?.name || code);
 
-    const list = Object.keys(hit).map((number, index) => {
+    const list = (Object.keys(hit).map((number, index) => {
       const voucher = vouchers.find((v: any) => String(v.number) === number);
       const cells: Record<string, number> = {};
       cols.forEach((code) => {
         cells[code] = hit[number][code] || 0;
       });
       const total = Object.values(cells).reduce((s, v) => s + v, 0);
+      if (!total) return null;
       return {
         key: `${number}-${index}`,
         date: voucher?.date || '',
@@ -66,7 +67,7 @@ export default function MultiColumnPage() {
         cells,
         total,
       };
-    });
+    }).filter(Boolean)) as any[];
 
     const sum: Record<string, number> = {};
     cols.forEach((code) => {

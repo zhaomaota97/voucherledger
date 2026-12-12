@@ -106,6 +106,7 @@ export const enterpriseRoutes: IRoute[] = [
             { name: '系统参数', key: 'bookkeeping/system-params' },
             { name: '明细科目转核算项目', key: 'bookkeeping/subject-to-aux' },
           { name: '备份与恢复', key: 'bookkeeping/backup' },
+            { name: '数据同步', key: 'bookkeeping/sync-center' },
         ],
       },
       userSettingGroup(),
