@@ -317,14 +317,18 @@ export function buildCashFlow(
     const purchase = sumBy('2202', 'debit');
     const payroll = sumBy('2211', 'debit');
     const tax = sumBy('2221', 'debit');
-    const otherIn = round2(cashIn - sale - purchase);
+    const cashOut = round2(
+      ['1001', '1002', '1012'].reduce((total, prefix) => total + sumBy(prefix, 'credit'), 0)
+    );
+    // 金蝶把「支付其他」固定为 0，差额倒挤到「收到其他」，保证净额 = 现金净增加额
+    const otherIn = round2(cashIn - sale - purchase - (cashOut - purchase - payroll - tax));
 
     const hasAccountsData = sale || purchase || payroll || tax;
     if (hasAccountsData) {
       bucket.set('销售商品、提供劳务收到的现金', sale);
-      bucket.set('购买商品、接受劳务支付的现金', purchase);
-      bucket.set('支付给职工以及为职工支付的现金', payroll);
-      bucket.set('支付的各项税费', tax);
+      bucket.set('购买商品、接受劳务支付的现金', -purchase);
+      bucket.set('支付给职工以及为职工支付的现金', -payroll);
+      bucket.set('支付的各项税费', -tax);
       bucket.set('支付其他与经营活动有关的现金', 0);
       bucket.set('收到其他与经营活动有关的现金', Math.max(otherIn, 0));
     }
