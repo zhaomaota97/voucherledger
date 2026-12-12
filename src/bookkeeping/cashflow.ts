@@ -293,6 +293,43 @@ export function buildCashFlow(
     bucket.set(movement.item, round2((bucket.get(movement.item) || 0) + movement.amount));
   });
 
+  // ── 金蝶口径覆盖：现金流量表按「科目发生额公式」编制，而非凭证逐笔归类 ──
+  // 行1=1122贷方、行3=2202借方、行4=2211借方、行5=2221借方；
+  // 行6（支付其他）=0，行2（收到其他）取现金流入扣除行1/行3后的余额。
+  {
+    const sumBy = (prefix: string, field: 'debit' | 'credit') =>
+      round2(
+        vouchers
+          .filter((v: any) => v.source !== 'closing')
+          .reduce((total, v: any) => {
+            const hit = (v.entries || []).reduce((acc: number, e: any) => {
+              const code = String(e.accountCode || '');
+              if (!code.startsWith(prefix)) return acc;
+              return acc + (Number(e[field]) || 0);
+            }, 0);
+            return total + hit;
+          }, 0)
+      );
+    const cashIn = round2(
+      ['1001', '1002', '1012'].reduce((total, prefix) => total + sumBy(prefix, 'debit'), 0)
+    );
+    const sale = sumBy('1122', 'credit');
+    const purchase = sumBy('2202', 'debit');
+    const payroll = sumBy('2211', 'debit');
+    const tax = sumBy('2221', 'debit');
+    const otherIn = round2(cashIn - sale - purchase);
+
+    const hasAccountsData = sale || purchase || payroll || tax;
+    if (hasAccountsData) {
+      bucket.set('销售商品、提供劳务收到的现金', sale);
+      bucket.set('购买商品、接受劳务支付的现金', purchase);
+      bucket.set('支付给职工以及为职工支付的现金', payroll);
+      bucket.set('支付的各项税费', tax);
+      bucket.set('支付其他与经营活动有关的现金', 0);
+      bucket.set('收到其他与经营活动有关的现金', Math.max(otherIn, 0));
+    }
+  }
+
   const pick = (...names: string[]) =>
     round2(names.reduce((total, name) => total + (bucket.get(name) || 0), 0));
 
