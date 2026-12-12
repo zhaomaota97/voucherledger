@@ -383,6 +383,8 @@ export function computeIncomeByAccounts(
   incomeTax: number;
   netProfit: number;
   otherNet: number;
+  otherIncome: number;
+  otherExpense: number;
   /** 本年累计汇总 */
   ytd: {
     revenue: number;
@@ -395,6 +397,8 @@ export function computeIncomeByAccounts(
     incomeTax: number;
     netProfit: number;
     otherNet: number;
+    otherIncome: number;
+    otherExpense: number;
   };
 } {
   const index = buildAccountIndex(accounts);
@@ -442,6 +446,8 @@ export function computeIncomeByAccounts(
   let admin = 0;
   let finance = 0;
   let otherNet = 0;
+  let otherIncome = 0;
+  let otherExpense = 0;
   let incomeTax = 0;
   // 本年累计的同类汇总（口径与本期一致，供利润表累计列直接使用）
   let ytdRevenue = 0;
@@ -452,6 +458,8 @@ export function computeIncomeByAccounts(
   let ytdFinance = 0;
   let ytdIncomeTax = 0;
   let ytdOtherNet = 0;
+  let ytdOtherIncome = 0;
+  let ytdOtherExpense = 0;
 
   // 本期或本年累计任一侧有发生额都要出行，否则「本月为 0 但累计有数」的科目会整行消失
   const codes = Array.from(
@@ -511,9 +519,18 @@ export function computeIncomeByAccounts(
           incomeTax = round2(incomeTax + net);
           ytdIncomeTax = round2(ytdIncomeTax + ytdNet);
           break;
-        default:
+        default: {
           otherNet = round2(otherNet + signedOther(net));
           ytdOtherNet = round2(ytdOtherNet + signedOther(ytdNet));
+          // 营业外收入/支出按总额分列（金蝶利润表行 22 / 24），投资收益等进 otherNet
+          if (/营业外收入|政府补助|补贴/.test(name)) {
+            otherIncome = round2(otherIncome + Math.abs(signedOther(net)));
+            ytdOtherIncome = round2(ytdOtherIncome + Math.abs(signedOther(ytdNet)));
+          } else if (/营业外支出/.test(name)) {
+            otherExpense = round2(otherExpense + Math.abs(signedOther(net)));
+            ytdOtherExpense = round2(ytdOtherExpense + Math.abs(signedOther(ytdNet)));
+          }
+        }
       }
     });
 
@@ -533,6 +550,8 @@ export function computeIncomeByAccounts(
     incomeTax,
     netProfit: round2(profitBeforeTax - incomeTax),
     otherNet,
+    otherIncome,
+    otherExpense,
     /** 本年累计口径的汇总；未传累计凭证时与本期相同 */
     ytd: {
       revenue: ytdRevenue,
@@ -545,6 +564,8 @@ export function computeIncomeByAccounts(
       incomeTax: ytdIncomeTax,
       netProfit: round2(ytdProfitBeforeTax - ytdIncomeTax),
       otherNet: ytdOtherNet,
+      otherIncome: ytdOtherIncome,
+      otherExpense: ytdOtherExpense,
     },
   };
 }
