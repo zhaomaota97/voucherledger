@@ -1355,6 +1355,7 @@ export default function VoucherNewPage() {
         visible={attachViewerOpen}
         voucherId={null}
         voucherNumber={currentVoucher?.number || (currentId ? String(currentId) : undefined)}
+        attachCount={Number((currentVoucher as any)?.attachCount ?? 0)}
         onClose={() => setAttachViewerOpen(false)}
         onChanged={async () => {
           // 附件增减后重新按凭证字号统计「附单据」张数

@@ -47,12 +47,14 @@ export default function AttachViewer({
   visible,
   voucherId,
   voucherNumber,
+  attachCount,
   onClose,
   onChanged,
 }: {
   visible: boolean;
   voucherId?: number | string | null;
   voucherNumber?: string;
+  attachCount?: number;
   onClose: () => void;
   onChanged?: () => void;
 }) {
@@ -247,6 +249,14 @@ export default function AttachViewer({
         </Button>
         <span style={{ marginLeft: 'auto', color: '#86909c', fontSize: 12 }}>
           共 {linked.length} 个附件
+          {typeof attachCount === 'number' && attachCount !== linked.length && (
+            <span
+              style={{ marginLeft: 6, color: '#ff7d00' }}
+              title="附单据张数来自金蝶凭证，含未上传影像的纸质单据"
+            >
+              （附单据 {attachCount} 张）
+            </span>
+          )}
         </span>
       </div>
 
