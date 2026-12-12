@@ -73,6 +73,124 @@ interface DetailLine {
 
 
 
+
+/** 金蝶「现金流量表」：左 经营/投资/筹资，右 补充资料，8 列 */
+function KdCashFlow({ rows, income, opening }: { rows: any[]; income: any; opening: any[] }) {
+  const find = (kw: string) => {
+    const hit = (rows || []).find((r: any) => String(r.name || '').includes(kw));
+    return hit ? Number(hit.current) || 0 : 0;
+  };
+  const findYtd = (kw: string) => {
+    const hit = (rows || []).find((r: any) => String(r.name || '').includes(kw));
+    return hit ? Number(hit.ytd) || 0 : 0;
+  };
+  const isCash = (code: string) => /^(1001|1002|1012)/.test(String(code || ''));
+  const openingCash = (opening || [])
+    .filter((r: any) => isCash(r.code))
+    .reduce((sum: number, r: any) => sum + (Number(r.debit) || 0) - (Number(r.credit) || 0), 0);
+
+  const sale = find('销售商品、提供劳务收到的现金');
+  const otherIn = find('收到其他与经营活动有关的现金');
+  const buy = find('购买商品、接受劳务支付的现金');
+  const salary = find('支付给职工以及为职工支付的现金');
+  const taxPaid = find('支付的各项税费');
+  const otherOut = find('支付其他与经营活动有关的现金');
+  const operatingNet = find('经营活动产生的现金流量净额') || sale + otherIn - buy - salary - taxPaid - otherOut;
+  const investingNet = find('投资活动产生的现金流量净额');
+  const financingNet = find('筹资活动产生的现金流量净额');
+  const netIncrease = operatingNet + investingNet + financingNet;
+  const closingCash = openingCash + netIncrease;
+
+  const ytdSale = findYtd('销售商品、提供劳务收到的现金');
+  const ytdOtherIn = findYtd('收到其他与经营活动有关的现金');
+  const ytdBuy = findYtd('购买商品、接受劳务支付的现金');
+  const ytdSalary = findYtd('支付给职工以及为职工支付的现金');
+  const ytdTaxPaid = findYtd('支付的各项税费');
+  const ytdOtherOut = findYtd('支付其他与经营活动有关的现金');
+  const ytdOperatingNet = findYtd('经营活动产生的现金流量净额');
+  const ytdNetIncrease = ytdOperatingNet + findYtd('投资活动产生的现金流量净额') + findYtd('筹资活动产生的现金流量净额');
+
+  const L: [string, number, number, number, number, boolean][] = [
+    ['一、经营活动产生的现金流量：', 0, 0, 0, 0, true],
+    ['  销售产成品、商品、提供劳务收到的现金', 1, sale, ytdSale, 0, false],
+    ['  收到其他与经营活动有关的现金', 2, otherIn, ytdOtherIn, 0, false],
+    ['  购买原材料、商品、接受劳务支付的现金', 3, buy, ytdBuy, 0, false],
+    ['  支付的职工薪酬', 4, salary, ytdSalary, 0, false],
+    ['  支付的税费', 5, taxPaid, ytdTaxPaid, 0, false],
+    ['  支付其他与经营活动有关的现金', 6, otherOut, ytdOtherOut, 0, false],
+    ['    经营活动产生的现金流量净额', 7, operatingNet, ytdOperatingNet, 0, true],
+    ['二、投资活动产生的现金流量：', 0, 0, 0, 0, true],
+    ['    投资活动产生的现金流量净额', 13, investingNet, findYtd('投资活动产生的现金流量净额'), 0, true],
+    ['三、筹资活动产生的现金流量：', 0, 0, 0, 0, true],
+    ['    筹资活动产生的现金流量净额', 19, financingNet, findYtd('筹资活动产生的现金流量净额'), 0, true],
+    ['四、现金净增加额', 20, netIncrease, ytdNetIncrease, 0, true],
+    ['加：期初现金余额', 21, openingCash, openingCash, 0, false],
+    ['五、期末现金余额', 22, closingCash, closingCash, 0, true],
+  ];
+
+  const R: [string, number, number, number, boolean][] = [
+    ['补充资料', 0, 0, 0, true],
+    ['1、将净利润调节为经营活动现金流量：', 24, 0, 0, false],
+    ['  净利润', 25, Number(income?.netProfit) || 0, Number(income?.netProfit) || 0, false],
+    ['    财务费用（减：收入）', 33, Number(income?.finance) || 0, Number(income?.finance) || 0, false],
+    ['    经营性应收项目的减少(减：增加)', 38, 0, 0, false],
+    ['    经营性应付项目的增加(减：减少)', 39, 0, 0, false],
+    ['    经营活动产生的现金流量净额', 41, operatingNet, ytdOperatingNet, true],
+    ['3、现金及现金等价物净增加情况：', 46, 0, 0, false],
+    ['  现金的期末余额', 47, closingCash, closingCash, true],
+  ];
+
+  const show = (v: number) =>
+    v ? Number(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+
+  return (
+    <div style={{ background: '#fff', border: '1px solid #e5e6eb' }}>
+      <div style={{ padding: '8px 10px', borderBottom: '1px solid #e5e6eb' }}>
+        <Space>
+          <Button size="small" onClick={() => window.print()}>
+            打印
+          </Button>
+          <Button size="small" onClick={() => Message.info('导出：下一轮实现')}>
+            导出
+          </Button>
+        </Space>
+      </div>
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+        <thead>
+          <tr style={{ background: '#fafafa' }}>
+            <th style={{ padding: 6, textAlign: 'left' }}>项目</th>
+            <th style={{ width: 56 }}>行次</th>
+            <th style={{ width: 110 }}>本月数</th>
+            <th style={{ width: 110 }}>本年数</th>
+            <th style={{ padding: 6, textAlign: 'left' }}>项目</th>
+            <th style={{ width: 56 }}>行次</th>
+            <th style={{ width: 110 }}>本月数</th>
+            <th style={{ width: 110 }}>本年数</th>
+          </tr>
+        </thead>
+        <tbody>
+          {Array.from({ length: Math.max(L.length, R.length) }).map((_, i) => {
+            const a = L[i];
+            const b = R[i];
+            return (
+              <tr key={i} style={{ borderTop: '1px solid #f2f3f5' }}>
+                <td style={{ padding: '5px 8px', fontWeight: a && a[5] ? 600 : 400 }}>{a ? a[0] : ''}</td>
+                <td style={{ textAlign: 'center' }}>{a && a[1] ? a[1] : ''}</td>
+                <td style={{ textAlign: 'right' }}>{a ? show(a[2]) : ''}</td>
+                <td style={{ textAlign: 'right' }}>{a ? show(a[3]) : ''}</td>
+                <td style={{ padding: '5px 8px', fontWeight: b && b[4] ? 600 : 400 }}>{b ? b[0] : ''}</td>
+                <td style={{ textAlign: 'center' }}>{b && b[1] ? b[1] : ''}</td>
+                <td style={{ textAlign: 'right' }}>{b ? show(b[2]) : ''}</td>
+                <td style={{ textAlign: 'right' }}>{b ? show(b[3]) : ''}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** 金蝶「利润表」：项目 | 行次 | 本年累计金额 | 本月金额 */
 function KdIncomeStatement({
   periodKey,
@@ -836,18 +954,7 @@ export default function ReportsPage() {
       </Tabs.TabPane>
 
       <Tabs.TabPane key="cash" title="现金流量表">
-        {reportCard(
-          '现金流量表',
-          <>
-            <Table rowKey="name" columns={cashColumns} data={cashRows} pagination={false} size="small" />
-            <div style={{ marginTop: 10 }}>
-              <Text type="secondary" style={{ fontSize: 12 }}>
-                按直接法推定：扫描每张凭证的现金/银行存款分录，按对方科目归类到现金流量项目；
-                无法归类的进「其他与经营活动有关的现金」。本年累计暂与本期相同（历史期间数据未录入）。
-              </Text>
-            </div>
-          </>
-        )}
+        <KdCashFlow rows={cashRows as any} income={income as any} opening={opening as any} />
       </Tabs.TabPane>
 
 
