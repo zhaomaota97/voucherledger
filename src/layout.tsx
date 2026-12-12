@@ -254,7 +254,10 @@ function PageLayout() {
       history.replace(homePath);
       return;
     }
-    const title = routeTitles[pathname.replace(/^\//, '')] || pathname.split('/').pop() || pathname;
+    const params = new URLSearchParams(search);
+    const editRef = params.get('edit');
+    const baseTitle = routeTitles[pathname.replace(/^\//, '')] || pathname.split('/').pop() || pathname;
+    const title = editRef ? `改凭证 ${decodeURIComponent(editRef)}` : baseTitle;
     setOpenTabs((prev) => {
       const hit = prev.find((t) => t.key === locationKey);
       let next = prev;
@@ -264,7 +267,7 @@ function PageLayout() {
       return next;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locationKey, pathname, routeTitles]);
+  }, [locationKey, pathname, search, routeTitles]);
 
   const closeTab = (key: string) => {
     setOpenTabs((prev) => {
@@ -472,7 +475,7 @@ function PageLayout() {
             <div className={styles['layout-content-wrapper']}>
               <Content>
                 {openTabs.map((tab) => {
-                  const route = flattenRoutes.find((r: IRoute) => `/${r.key}` === tab.key);
+                  const route = flattenRoutes.find((r: IRoute) => `/${r.key}` === tab.key.split('?')[0]);
                   if (!route) return null;
                   const Comp = route.component;
                   const eff = periodForTab(tab.key);
