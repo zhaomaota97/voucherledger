@@ -21,3 +21,20 @@ export function clearPendingImportPlan() {
   pending = null;
   source = '';
 }
+
+
+/** 电子发票原件：发票号 -> 原件文件（确认导入后挂到对应凭证） */
+const pendingFiles = new Map<string, File[]>();
+
+export function setPendingInvoiceFiles(files: { number: string; file: File }[]) {
+  pendingFiles.clear();
+  files.forEach(({ number, file }) => {
+    pendingFiles.set(number, [...(pendingFiles.get(number) || []), file]);
+  });
+}
+
+export function takePendingInvoiceFiles(): Map<string, File[]> {
+  const copy = new Map(pendingFiles);
+  pendingFiles.clear();
+  return copy;
+}

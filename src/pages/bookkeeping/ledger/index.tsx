@@ -30,7 +30,8 @@ import {
 } from '@arco-design/web-react/icon';
 import { useHistory } from 'react-router-dom';
 import { useEnterprise } from '@/bookkeeping/enterprise';
-import { setPendingImportPlan } from '@/bookkeeping/importPlanStore';
+import { setPendingImportPlan, setPendingInvoiceFiles } from '@/bookkeeping/importPlanStore';
+import { parseEInvoiceFiles } from '@/bookkeeping/einvoice';
 import { enterpriseApi, VoucherTemplateRow } from '@/utils/apiClient';
 import { VoucherPrint, VoucherBatchPrint } from '@/components/VoucherPrint';
 import {
@@ -187,6 +188,40 @@ export default function LedgerPage() {
       totalDebit,
     };
   }, [data.vouchers]);
+
+  const [einvoiceBusy, setEinvoiceBusy] = useState(false);
+  const insaneRef = useRef<HTMLInputElement | null>(null);
+
+  /** 电子发票原件（PDF/XML）导入：解析后走同一套导入预览 */
+  const importEInvoices = async (files: FileList | null) => {
+    if (!files || !files.length) return;
+    setEinvoiceBusy(true);
+    try {
+      const parsed = await parseEInvoiceFiles(Array.from(files), enterprise.name);
+      const warnings = (parsed as any).warnings as string[] | undefined;
+      if (warnings && warnings.length) {
+        Message.warning(`${warnings.length} 个文件未导入：${warnings[0]}`);
+      }
+      if (!parsed.length) return;
+      const nextPlan = buildImportPlan(
+        '电子发票原件',
+        parsed.map((item) => item.invoice),
+        data,
+        { accounts, periodKey: period.key }
+      );
+      if (nextPlan.empty) {
+        Message.warning('这些发票都已导入过');
+        return;
+      }
+      setPendingImportPlan(nextPlan, '/bookkeeping/ledger');
+      setPendingInvoiceFiles(parsed.map((item) => ({ number: item.invoice.number, file: item.file })));
+      history.push('/bookkeeping/import-preview');
+    } catch (error) {
+      Message.error(error instanceof Error ? error.message : '电子发票解析失败');
+    } finally {
+      setEinvoiceBusy(false);
+    }
+  };
 
   const importFile = async (file: File) => {
     setImporting(true);
@@ -685,6 +720,26 @@ export default function LedgerPage() {
               onClick={() => fileRef.current?.click()}
             >
               导入发票
+            </Button>
+            <input
+              ref={insaneRef}
+              data-role="einvoice-import"
+              type="file"
+              accept=".pdf,.xml"
+              multiple
+              style={{ display: 'none' }}
+              onChange={(event) => {
+                void importEInvoices(event.target.files);
+                event.target.value = '';
+              }}
+            />
+            <Button
+              icon={<IconUpload />}
+              loading={einvoiceBusy}
+              disabled={locked}
+              onClick={() => insaneRef.current?.click()}
+            >
+              导入电子发票
             </Button>
           </Space>
         </div>
