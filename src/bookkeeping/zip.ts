@@ -49,14 +49,14 @@ const writeU32 = (view: DataView, offset: number, value: number) => view.setUint
  * 打包成 ZIP。
  * @param files 文件名与文本内容；文件名里用 `/` 表示目录
  */
-export function buildZip(files: Array<{ name: string; content: string }>): Uint8Array {
+export function buildZip(files: Array<{ name: string; content: string | Uint8Array }>): Uint8Array {
   const entries: ZipEntry[] = [];
   const chunks: Uint8Array[] = [];
   let offset = 0;
 
   files.forEach((file) => {
     const nameBytes = utf8(file.name);
-    const data = utf8(file.content);
+    const data = typeof file.content === 'string' ? utf8(file.content) : file.content;
     const crc = crc32(data);
 
     const header = new Uint8Array(30 + nameBytes.length);

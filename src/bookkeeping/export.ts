@@ -1,3 +1,4 @@
+import writeXlsxFile from 'write-excel-file';
 import type { Enterprise, Voucher } from './types';
 
 /** 把单元格转义成 CSV 安全格式 */
@@ -116,4 +117,24 @@ export function buildAllLedgerCsv(
   });
 
   return { headers, rows };
+}
+
+
+/** 导出 xlsx（首行加粗，数字保持数值） */
+export async function downloadExcel(
+  filename: string,
+  headers: string[],
+  rows: (string | number)[][],
+  sheetName = 'Sheet1'
+): Promise<void> {
+  const data: any[][] = [
+    headers.map((title) => ({ value: title, fontWeight: 'bold' as const })),
+    ...rows.map((row) =>
+      row.map((cell) => {
+        if (typeof cell === 'number' && Number.isFinite(cell)) return { value: cell, type: Number, align: 'right' as const };
+        return { value: String(cell ?? '') };
+      })
+    ),
+  ];
+  await writeXlsxFile(data, { fileName: filename, sheet: sheetName });
 }

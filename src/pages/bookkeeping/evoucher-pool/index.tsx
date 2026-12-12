@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Input, Message, Popconfirm, Space, Statistic, Table, Tag, Typography } from '@arco-design/web-react';
 import { IconDelete, IconDownload, IconEye, IconRefresh, IconSearch } from '@arco-design/web-react/icon';
 import { enterpriseApi } from '@/utils/apiClient';
+import { zipAttachments } from '@/bookkeeping/attachZip';
 
 const { Title, Text } = Typography;
 
@@ -26,6 +27,26 @@ export default function EvoucherPoolPage() {
   const [loading, setLoading] = useState(false);
   const [keyword, setKeyword] = useState('');
   const [onlyOriginal, setOnlyOriginal] = useState(true);
+  const [zipping, setZipping] = useState(false);
+  const [zipProgress, setZipProgress] = useState('');
+
+  const downloadAll = async (items: any[]) => {
+    if (!items.length) return;
+    setZipping(true);
+    try {
+      const result = await zipAttachments(
+        items.map((row) => ({ filename: row.filename, url: row.url })),
+        `电子凭证-${items.length}个.zip`,
+        (done, total) => setZipProgress(`${done}/${total}`)
+      );
+      Message.success(`已打包 ${result.packed} 个原件${result.failed ? `，${result.failed} 个失败` : ''}`);
+    } catch (e) {
+      Message.error(String((e as Error).message));
+    } finally {
+      setZipping(false);
+      setZipProgress('');
+    }
+  };
 
   const load = () => {
     setLoading(true);
@@ -83,6 +104,9 @@ export default function EvoucherPoolPage() {
               value={keyword}
               onChange={setKeyword}
             />
+            <Button loading={zipping} disabled={!filtered.length} onClick={() => downloadAll(filtered)}>
+              {zipping ? `打包中 ${zipProgress}` : '打包下载'}
+            </Button>
             <Button
               type={onlyOriginal ? 'primary' : 'secondary'}
               onClick={() => setOnlyOriginal((v) => !v)}

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Input, Message, Pagination } from '@arco-design/web-react';
 import { enterpriseApi } from '@/utils/apiClient';
 import { getToken } from '@/utils/auth';
+import { zipAttachments } from '@/bookkeeping/attachZip';
 
 /**
  * 附件管理：照金蝶「设置 → 附件管理」重做
@@ -16,6 +17,27 @@ export default function AttachmentsPage() {
   const [file, setFile] = useState<File | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const [zipping, setZipping] = useState(false);
+  const [zipProgress, setZipProgress] = useState('');
+
+  const downloadAll = async () => {
+    if (!rows.length) return;
+    setZipping(true);
+    setZipProgress('');
+    try {
+      const result = await zipAttachments(
+        rows.map((row) => ({ filename: row.filename, url: row.url })),
+        `附件-${rows.length}个.zip`,
+        (done, total) => setZipProgress(`${done}/${total}`)
+      );
+      Message.success(`已打包 ${result.packed} 个文件${result.failed ? `，${result.failed} 个失败` : ''}`);
+    } catch (e) {
+      Message.error(String((e as Error).message));
+    } finally {
+      setZipping(false);
+      setZipProgress('');
+    }
+  };
   const fileRef = React.useRef<HTMLInputElement>(null);
 
   const load = () => {
@@ -136,7 +158,18 @@ export default function AttachmentsPage() {
 
         <div className="at-bar">
           <span>附件列表</span>
-          <span>当前共 {rows.length} 记录</span>
+          <span>
+            当前共 {rows.length} 记录
+            <Button
+              size="mini"
+              style={{ marginLeft: 12 }}
+              loading={zipping}
+              disabled={!rows.length}
+              onClick={downloadAll}
+            >
+              {zipping ? `打包中 ${zipProgress}` : '打包下载全部'}
+            </Button>
+          </span>
         </div>
 
         <table className="at-table">

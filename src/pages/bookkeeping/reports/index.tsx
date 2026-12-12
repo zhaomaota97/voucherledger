@@ -5,7 +5,7 @@ import { useEnterprise } from '@/bookkeeping/enterprise';
 import { useQueryPeriod } from '@/bookkeeping/period-scope';
 import PeriodPicker from '@/components/PeriodPicker';
 import { enterpriseApi } from '@/utils/apiClient';
-import { downloadCsv } from '@/bookkeeping/export';
+import { downloadCsv, downloadExcel } from '@/bookkeeping/export';
 import { checkArticulation } from '@/bookkeeping/articulation';
 import { buildDeliveryPackage } from '@/bookkeeping/delivery';
 import { downloadBinary } from '@/bookkeeping/zip';
@@ -939,6 +939,18 @@ export default function ReportsPage() {
     Message.success(`已导出 ${reportTitle}（${rows.length} 行）`);
   };
 
+  const handleExportExcel = async (reportTitle: string) => {
+    const builder = exportBuilders[reportTitle];
+    if (!builder) return;
+    const { headers, rows } = builder();
+    await downloadExcel(
+      `${reportTitle}-${enterprise.shortName}-${enterprise.period}.xlsx`,
+      headers,
+      rows,
+      reportTitle
+    );
+  };
+
   // 三表勾稽自检：试算是否平、资产是否等于负债加权益、现金流是否对上货币资金
   const articulation = useMemo(
     () => checkArticulation(vouchers, opening, accounts),
@@ -1025,6 +1037,10 @@ export default function ReportsPage() {
           <Text type="secondary" style={{ fontSize: 12 }}>单位：元</Text>
           <Button size="small" icon={<IconDownload />} onClick={() => handleExport(reportTitle)}>
             导出
+          </Button>
+
+          <Button size="small" icon={<IconDownload />} onClick={() => handleExportExcel(reportTitle)}>
+            导出 Excel
           </Button>
         </Space>
       }

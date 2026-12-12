@@ -279,6 +279,21 @@ export default function OpeningPage() {
             <Button icon={<IconUpload />} loading={importing} onClick={() => fileRef.current?.click()}>
               导入期初
             </Button>
+
+              <Button
+                icon={<IconDownload />}
+                onClick={() =>
+                  downloadCsv(
+                    `期初余额-${periodKey}.csv`,
+                    ['编码', '名称', '借方', '贷方'],
+                    rows
+                      .filter((row) => Number(row.debit) || Number(row.credit))
+                      .map((row) => [row.code, row.name, row.debit || 0, row.credit || 0])
+                  )
+                }
+              >
+                导出期初
+              </Button>
             <Button
               icon={<IconRefresh />}
               onClick={() =>

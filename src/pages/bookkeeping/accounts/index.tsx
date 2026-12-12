@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { Button, Card, Input, Message, Select, Space, Switch, Table, Tag, Typography } from '@arco-design/web-react';
 import { IconDelete, IconPlus, IconRefresh } from '@arco-design/web-react/icon';
 import { useEnterprise } from '@/bookkeeping/enterprise';
+import { readTableFile } from '@/bookkeeping/readTable';
+import { downloadCsv } from '@/bookkeeping/export';
 import {
   CATEGORY_LABEL,
   DIRECTION_LABEL,
@@ -38,6 +40,7 @@ const directionOptions = (Object.keys(DIRECTION_LABEL) as AccountDirection[]).ma
 export default function AccountsPage() {
   const { enterprise, accounts, setAccounts } = useEnterprise();
   const [rows, setRows] = useState<EditableAccount[]>(() => toEditable(accounts));
+  const importRef = React.useRef<HTMLInputElement>(null);
   const [keyword, setKeyword] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [levelFilter, setLevelFilter] = useState<number>(0);
@@ -84,6 +87,79 @@ export default function AccountsPage() {
     Message.success(`科目表已保存，共 ${cleaned.length} 个科目`);
   };
 
+  /** 导出科目表为 CSV（Excel 可直接打开） */
+  const exportCsv = () => {
+    downloadCsv(
+      '科目表.csv',
+      ['编码', '名称', '类别', '方向', '启用', '上级', '级次'],
+      rows.map((row) => [
+        row.code,
+        row.name,
+        CATEGORY_LABEL[row.category] || '',
+        DIRECTION_LABEL[row.direction] || '',
+        row.enabled === false ? '停用' : '启用',
+        row.parent || '',
+        row.level || '',
+      ])
+    );
+    Message.success(`已导出 ${rows.length} 个科目`);
+  };
+
+  /** 从 Excel/CSV 导入科目（按编码合并：有则更新，无则新增） */
+  const importFileAsAccounts = async (file: File) => {
+    try {
+      const table = (await readTableFile(file)) as any[][];
+      if (!table.length) throw new Error('文件里没有数据');
+      const header = table[0].map((cell) => String(cell ?? '').trim());
+      const codeIndex = header.findIndex((h) => /编码|代码|code/i.test(h));
+      const nameIndex = header.findIndex((h) => /名称|科目名|name/i.test(h));
+      if (codeIndex < 0 || nameIndex < 0) throw new Error('表头需要包含「编码」和「名称」列');
+      const categoryIndex = header.findIndex((h) => /类别|类型/.test(h));
+      const directionIndex = header.findIndex((h) => /方向/.test(h));
+      const enabledIndex = header.findIndex((h) => /启用|停用/.test(h));
+
+      const categoryByLabel = new Map<string, AccountCategory>(
+        (Object.keys(CATEGORY_LABEL) as AccountCategory[]).map((key) => [CATEGORY_LABEL[key], key])
+      );
+      const directionByLabel = new Map<string, AccountDirection>(
+        (Object.keys(DIRECTION_LABEL) as AccountDirection[]).map((key) => [DIRECTION_LABEL[key], key])
+      );
+
+      const merged = new Map<string, any>(rows.map((row) => [row.code.trim(), { ...row }]));
+      let added = 0;
+      let updated = 0;
+
+      table.slice(1).forEach((line) => {
+        const code = String(line[codeIndex] ?? '').trim();
+        const name = String(line[nameIndex] ?? '').trim();
+        if (!code || !name) return;
+        const categoryLabel = categoryIndex >= 0 ? String(line[categoryIndex] ?? '').trim() : '';
+        const directionLabel = directionIndex >= 0 ? String(line[directionIndex] ?? '').trim() : '';
+        const enabledLabel = enabledIndex >= 0 ? String(line[enabledIndex] ?? '').trim() : '';
+        const existing = merged.get(code);
+        const inferred = inferCategory(code);
+        const patch = {
+          code,
+          name,
+          category: categoryByLabel.get(categoryLabel) || existing?.category || inferred.category,
+          direction: directionByLabel.get(directionLabel) || existing?.direction || inferred.direction,
+          enabled: enabledLabel ? /启用|是|1/.test(enabledLabel) : existing?.enabled !== false,
+          parent: existing?.parent,
+          level: existing?.level,
+          _key: existing?._key || makeKey(),
+        };
+        merged.set(code, existing ? { ...existing, ...patch } : patch);
+        if (existing) updated += 1; else added += 1;
+      });
+
+      if (!added && !updated) throw new Error('没有读到有效的科目行');
+      setRows(toEditable(Array.from(merged.values())));
+      Message.success(`已导入：新增 ${added} 个，更新 ${updated} 个；请点「保存科目表」生效`);
+    } catch (e) {
+      Message.error(String((e as Error).message));
+    }
+  };
+
   const enabledCount = rows.filter((row) => row.enabled !== false).length;
 
   return (
@@ -104,6 +180,19 @@ export default function AccountsPage() {
             </div>
           </div>
           <Space>
+            <input
+              type="file"
+              accept=".csv,.xlsx"
+              style={{ display: 'none' }}
+              ref={importRef}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void importFileAsAccounts(file);
+                event.target.value = '';
+              }}
+            />
+            <Button onClick={() => importRef.current?.click()}>导入</Button>
+            <Button onClick={exportCsv}>导出</Button>
             <Button icon={<IconRefresh />} onClick={() => setRows(toEditable(defaultAccounts()))}>
               载入标准科目
             </Button>

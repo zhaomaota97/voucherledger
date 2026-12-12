@@ -38,7 +38,8 @@
     "react-router": "^5.2.0",
     "react-router-dom": "^5.2.0",
     "read-excel-file": "^9.3.25",
-    "redux": "^4.1.2"
+    "redux": "^4.1.2",
+    "write-excel-file": "^1.4.26"
   },
   "devDependencies": {
     "@arco-design/webpack-plugin": "^1.6.0",
