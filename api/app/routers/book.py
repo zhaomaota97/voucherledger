@@ -278,6 +278,7 @@ def delete_attachment(
     if row is None or row.enterprise_id != ent.id:
         raise HTTPException(404, "附件不存在")
     stored = row.stored_path
+    vid = row.voucher_id
     db.delete(row)
     db.add(AuditLog(user_id=user.id, enterprise_id=ent.id, action="attachment.delete", target=row.filename))
     db.commit()
@@ -287,6 +288,10 @@ def delete_attachment(
             target.unlink()
     except Exception:
         pass
+    # 删除后回写「附单据」张数，避免张数残留
+    if vid:
+        _sync_attach_count(db, db.get(Voucher, vid))
+        db.commit()
     return {"ok": True}
 
 
