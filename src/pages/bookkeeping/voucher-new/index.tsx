@@ -229,8 +229,10 @@ export default function VoucherNewPage() {
 
   useEffect(() => {
     if (draftRestored.current) return;
+    // 编辑既有凭证时保留原号，不能被「下一号」覆盖
+    if (currentId) return;
     refreshNumber();
-  }, [refreshNumber]);
+  }, [refreshNumber, currentId]);
 
   useEffect(() => {
     enterpriseApi
@@ -452,9 +454,15 @@ export default function VoucherNewPage() {
         { ...emptyRow(), summary: autoSummary ? rows.find((r) => r.key === rowKey)?.summary || '' : '' },
       ]);
       setTimeout(() => {
-        const last = rows[rows.length - 1];
-        if (last) focusCell(last.key, 'summary');
-      }, 50);
+        // 用 setRows 回调里新建的行来定位焦点（rows 是上一帧的旧数组）
+        const fresh = inputRefs.current;
+        const keys = Object.keys(fresh).filter((k) => k.endsWith(':summary'));
+        const lastKey = keys[keys.length - 1];
+        if (lastKey) {
+          fresh[lastKey].focus();
+          fresh[lastKey].select?.();
+        }
+      }, 60);
       return;
     }
     focusCell(rows[ri].key, order[fi]);
@@ -790,7 +798,19 @@ export default function VoucherNewPage() {
                         {
                           ...source,
                           id: `v-${Date.now()}`,
-                          number: `${source.number}-复制`,
+                          number: (() => {
+                            const parts = String(source.number || '').split('-');
+                            const w = parts[0] || '记';
+                            const t = parts[1] || (period?.key || '2026-11').replace('-', '');
+                            const prefix = `${w}-${t}-`;
+                            const max = current.vouchers
+                              .filter((v: any) => String(v.number || '').startsWith(prefix))
+                              .reduce((m: number, v: any) => {
+                                const tail = Number(String(v.number).slice(prefix.length));
+                                return Number.isFinite(tail) && tail > m ? tail : m;
+                              }, 0);
+                            return `${prefix}${String(max + 1).padStart(3, '0')}`;
+                          })(),
                           status: 'draft',
                           entries: (source.entries || []).map((e: any, i: number) => ({ ...e, id: `${source.id}-c${i}` })),
                         },
@@ -813,6 +833,7 @@ export default function VoucherNewPage() {
                   Message.success('已删除');
                   currentId ? setCurrentId(null) : undefined;
                   setRows(Array.from({ length: ROWS_MIN }, emptyRow));
+                  refreshNumber();
                 }}
               >
                 删除
