@@ -725,7 +725,7 @@ export default function LedgerPage() {
               ref={insaneRef}
               data-role="einvoice-import"
               type="file"
-              accept=".pdf,.xml"
+              accept=".pdf,.ofd,.xml,.zip"
               multiple
               style={{ display: 'none' }}
               onChange={(event) => {

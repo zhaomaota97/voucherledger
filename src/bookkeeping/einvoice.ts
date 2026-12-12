@@ -1,5 +1,6 @@
 import type { Invoice } from './types';
 import { parseInvoiceRows } from './invoiceRows';
+import { unzipSync } from 'fflate';
 
 /**
  * 电子发票原件导入（PDF / XML）
@@ -148,51 +149,132 @@ async function extractPdfText(file: File): Promise<string> {
   return text;
 }
 
+const decoder = new TextDecoder('utf-8');
+
+/** 从 OFD（本质是 zip）里抽取可读文本，再按 PDF 同一套正则取发票要素 */
+function parseOfd(bytes: Uint8Array): Record<string, string | number> | null {
+  let entries: Record<string, Uint8Array>;
+  try {
+    entries = unzipSync(bytes);
+  } catch {
+    return null;
+  }
+  const texts: string[] = [];
+  Object.entries(entries).forEach(([name, data]) => {
+    if (!/\.xml$/i.test(name)) return;
+    try {
+      texts.push(decoder.decode(data));
+    } catch {
+      /* 忽略非文本条目 */
+    }
+  });
+  if (!texts.length) return null;
+  const raw = texts.join('\n');
+  // 先把 XML 标签剥离成纯文本，标签之间的文字正是票面元素
+  const plain = raw.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+  return parseFromText(plain);
+}
+
+/** 解析单个电子发票原件（PDF / OFD / XML） */
+export async function parseEInvoiceFile(file: File): Promise<Record<string, string | number> | null> {
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith('.pdf')) return parseFromText(await extractPdfText(file));
+  if (lower.endsWith('.ofd')) return parseOfd(new Uint8Array(await file.arrayBuffer()));
+  if (lower.endsWith('.xml')) return parseXml(await file.text());
+  return null;
+}
+
 export interface ParsedEInvoice {
   invoice: Invoice;
   file: File;
 }
 
 /** 解析一批电子发票原件（PDF / XML），返回发票 + 原件文件 */
-export async function parseEInvoiceFiles(files: File[], companyName: string): Promise<ParsedEInvoice[]> {
+export async function parseEInvoiceFiles(
+  files: File[],
+  companyName: string
+): Promise<ParsedEInvoice[]> {
   const results: ParsedEInvoice[] = [];
   const errors: string[] = [];
+
+  const parseSingle = async (file: File): Promise<ParsedEInvoice | null> => {
+    const lower = file.name.toLowerCase();
+    let row: Record<string, string | number> | null = null;
+    if (lower.endsWith('.pdf')) row = parseFromText(await extractPdfText(file));
+    else if (lower.endsWith('.ofd')) row = parseOfd(new Uint8Array(await file.arrayBuffer()));
+    else if (lower.endsWith('.xml')) row = parseXml(await file.text());
+    else return null;
+    if (!row) return null;
+    const rows = [
+      ['发票号码', '开票日期', '销方名称', '购方名称', '项目名称', '金额', '税额', '价税合计'],
+      [row.number, row.date, row.seller, row.buyer, row.description, row.amount, row.tax, row.total],
+    ];
+    const parsed = parseInvoiceRows(rows as any, companyName);
+    return parsed.length ? { invoice: parsed[0], file } : null;
+  };
+
+  /** 一个 zip：清单（xlsx/csv）+ 影像（pdf/ofd/xml） */
+  const parseZip = async (file: File) => {
+    let entries: Record<string, Uint8Array>;
+    try {
+      entries = unzipSync(new Uint8Array(await file.arrayBuffer()));
+    } catch {
+      errors.push(`${file.name}：不是有效的 zip 包`);
+      return;
+    }
+    const tableInvoices: any[] = [];
+    const originals: ParsedEInvoice[] = [];
+
+    for (const [name, data] of Object.entries(entries)) {
+      if (name.endsWith('/')) continue;
+      const base = name.split('/').pop() || name;
+      if (base.startsWith('.') || base.startsWith('__MACOSX')) continue;
+      const lower = base.toLowerCase();
+      const blobFile = new File([data as any], base);
+
+      try {
+        if (lower.endsWith('.xlsx') || lower.endsWith('.csv') || lower.endsWith('.xls')) {
+          const { parseInvoiceFile } = await import('./importInvoices');
+          const invoices = await parseInvoiceFile(blobFile, companyName);
+          tableInvoices.push(...invoices);
+        } else if (lower.endsWith('.pdf') || lower.endsWith('.ofd') || lower.endsWith('.xml')) {
+          const single = await parseSingle(blobFile);
+          if (single) originals.push(single);
+        }
+      } catch (e) {
+        errors.push(`${base}：${(e as Error).message}`);
+      }
+    }
+
+    // 以清单为准（方向/模板更完整），影像按发票号挂回去
+    const byNumber = new Map(originals.map((item) => [item.invoice.number, item]));
+    const merged = new Map<string, ParsedEInvoice>();
+
+    tableInvoices.forEach((invoice) => {
+      const original = byNumber.get(invoice.number);
+      merged.set(invoice.number, { invoice, file: (original?.file || file) as File });
+    });
+    originals.forEach((item) => {
+      if (!merged.has(item.invoice.number)) merged.set(item.invoice.number, item);
+    });
+    Array.from(merged.values()).forEach((item) => results.push(item));
+  };
 
   for (const file of files) {
     const lower = file.name.toLowerCase();
     try {
-      let row: Record<string, string | number> | null = null;
-      if (lower.endsWith('.pdf')) {
-        row = parseFromText(await extractPdfText(file));
-      } else if (lower.endsWith('.xml')) {
-        row = parseXml(await file.text());
+      if (lower.endsWith('.zip')) {
+        await parseZip(file);
+        continue;
+      }
+      const single = await parseSingle(file);
+      if (single) {
+        results.push(single);
       } else if (lower.endsWith('.ofd')) {
-        errors.push(`${file.name}：OFD 暂不支持解析，请改用 PDF 或 XML`);
-        continue;
+        errors.push(`${file.name}：没有识别出发票号码/金额（OFD 解析失败）`);
       } else {
-        errors.push(`${file.name}：只支持 PDF / XML 电子发票`);
-        continue;
+        errors.push(`${file.name}：只支持 PDF / OFD / XML / ZIP`);
       }
-      if (!row) {
-        errors.push(`${file.name}：没有识别出发票号码/金额，可能不是电子发票原件`);
-        continue;
-      }
-
-      const rows = [
-        ['发票号码', '开票日期', '销方名称', '购方名称', '项目名称', '金额', '税额', '价税合计'],
-        [
-          row.number,
-          row.date,
-          row.seller,
-          row.buyer,
-          row.description,
-          row.amount,
-          row.tax,
-          row.total,
-        ],
-      ];
-      const parsed = parseInvoiceRows(rows as any, companyName);
-      if (parsed.length) results.push({ invoice: parsed[0], file });
     } catch (e) {
       errors.push(`${file.name}：${(e as Error).message}`);
     }
