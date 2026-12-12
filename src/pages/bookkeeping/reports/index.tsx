@@ -236,7 +236,7 @@ function KdCashFlow({ rows, ytdRows, income, opening, janOpening, trial, voucher
             打印
           </Button>
           <Button size="small" onClick={() => onExport && onExport()}>
-            导出
+            导出 Excel
           </Button>
         </Space>
       </div>
@@ -328,7 +328,7 @@ function KdIncomeStatement({
             打印
           </Button>
           <Button size="small" onClick={() => onExport && onExport()}>
-            导出
+            导出 Excel
           </Button>
         </Space>
         <span style={{ color: 'var(--color-text-3)', fontSize: 12 }}>期间 {periodKey}</span>
@@ -512,7 +512,7 @@ function KdBalanceSheet({
             报表重分类
           </Button>
           <Button size="small" onClick={() => onExport && onExport()}>
-            导出
+            导出 Excel
           </Button>
         </Space>
         <span style={{ color: 'var(--color-text-3)', fontSize: 12 }}>期间 {periodKey}</span>
@@ -1036,7 +1036,7 @@ export default function ReportsPage() {
         <Space>
           <Text type="secondary" style={{ fontSize: 12 }}>单位：元</Text>
           <Button size="small" icon={<IconDownload />} onClick={() => handleExport(reportTitle)}>
-            导出
+            导出 Excel
           </Button>
 
           <Button size="small" icon={<IconDownload />} onClick={() => handleExportExcel(reportTitle)}>
