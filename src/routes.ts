@@ -63,6 +63,11 @@ export const enterpriseRoutes: IRoute[] = [
         children: [{ name: '工资表', key: 'bookkeeping/payroll' }],
       },
       {
+        name: '库存',
+        key: 'inventory-group',
+        children: [{ name: '存货管理', key: 'bookkeeping/inventory' }],
+      },
+      {
         name: '账簿',
         key: 'book-group',
         children: [
