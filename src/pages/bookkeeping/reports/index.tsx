@@ -1069,6 +1069,7 @@ export default function ReportsPage() {
           liabilityEquityOpeningTotal={liabilityEquityOpeningTotal}
           trial={trialBalance as any}
           janOpening={(((allData as any)?.[enterprise?.id]?.openings || {})['2026-01'] || []) as any}
+          onExport={() => handleExportExcel('资产负债表')}
         />
       </Tabs.TabPane>
 
@@ -1077,11 +1078,13 @@ export default function ReportsPage() {
           periodKey={String(queryPeriod).replace('-', '')}
           income={income as any}
           ytd={incomeYtd as any}
+          onExport={() => handleExportExcel('利润表')}
         />
       </Tabs.TabPane>
 
       <Tabs.TabPane key="cash" title="现金流量表">
-        <KdCashFlow rows={cashRows as any} ytdRows={cashRowsYtd as any} income={income as any} opening={opening as any} janOpening={janOpeningRows as any} trial={trialBalance as any} vouchers={vouchers as any} yearVouchers={cashFlowYearVouchers as any} onExport={() => handleExport('现金流量表')} />
+        <KdCashFlow rows={cashRows as any} ytdRows={cashRowsYtd as any} income={income as any} opening={opening as any} janOpening={janOpeningRows as any} trial={trialBalance as any} vouchers={vouchers as any} yearVouchers={cashFlowYearVouchers as any} onExport={() => handleExportExcel('现金流量表')}
+        />
       </Tabs.TabPane>
 
 
