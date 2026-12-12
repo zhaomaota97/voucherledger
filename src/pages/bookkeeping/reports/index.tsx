@@ -75,7 +75,7 @@ interface DetailLine {
 
 
 /** 金蝶「现金流量表」：左 经营/投资/筹资，右 补充资料，8 列 */
-function KdCashFlow({ rows, income, opening }: { rows: any[]; income: any; opening: any[] }) {
+function KdCashFlow({ rows, ytdRows, income, opening, janOpening }: { rows: any[]; ytdRows?: any[]; income: any; opening: any[]; janOpening?: any[] }) {
   const find = (kw: string) => {
     const hit = (rows || []).find((r: any) => String(r.name || '').includes(kw));
     return hit ? Number(hit.current) || 0 : 0;
@@ -101,14 +101,19 @@ function KdCashFlow({ rows, income, opening }: { rows: any[]; income: any; openi
   const netIncrease = operatingNet + investingNet + financingNet;
   const closingCash = openingCash + netIncrease;
 
+
   const ytdSale = findYtd('销售商品、提供劳务收到的现金');
   const ytdOtherIn = findYtd('收到其他与经营活动有关的现金');
   const ytdBuy = findYtd('购买商品、接受劳务支付的现金');
   const ytdSalary = findYtd('支付给职工以及为职工支付的现金');
   const ytdTaxPaid = findYtd('支付的各项税费');
   const ytdOtherOut = findYtd('支付其他与经营活动有关的现金');
-  const ytdOperatingNet = findYtd('经营活动产生的现金流量净额');
+  const ytdOperatingNet = findYtd('经营活动产生的现金流量净额') || ytdSale + ytdOtherIn - ytdBuy - ytdSalary - ytdTaxPaid - ytdOtherOut;
   const ytdNetIncrease = ytdOperatingNet + findYtd('投资活动产生的现金流量净额') + findYtd('筹资活动产生的现金流量净额');
+  const janOpeningCash = (janOpening || [])
+    .filter((r: any) => isCash(r.code))
+    .reduce((sum: number, r: any) => sum + (Number(r.debit) || 0) - (Number(r.credit) || 0), 0);
+  const ytdClosingCash = janOpeningCash + ytdNetIncrease;
 
   const L: [string, number, number, number, number, boolean][] = [
     ['一、经营活动产生的现金流量：', 0, 0, 0, 0, true],
@@ -124,8 +129,8 @@ function KdCashFlow({ rows, income, opening }: { rows: any[]; income: any; openi
     ['三、筹资活动产生的现金流量：', 0, 0, 0, 0, true],
     ['    筹资活动产生的现金流量净额', 19, financingNet, findYtd('筹资活动产生的现金流量净额'), 0, true],
     ['四、现金净增加额', 20, netIncrease, ytdNetIncrease, 0, true],
-    ['加：期初现金余额', 21, openingCash, openingCash, 0, false],
-    ['五、期末现金余额', 22, closingCash, closingCash, 0, true],
+    ['加：期初现金余额', 21, openingCash, janOpeningCash, 0, false],
+    ['五、期末现金余额', 22, closingCash, ytdClosingCash, 0, true],
   ];
 
   const R: [string, number, number, number, boolean][] = [
@@ -137,7 +142,7 @@ function KdCashFlow({ rows, income, opening }: { rows: any[]; income: any; openi
     ['    经营性应付项目的增加(减：减少)', 39, 0, 0, false],
     ['    经营活动产生的现金流量净额', 41, operatingNet, ytdOperatingNet, true],
     ['3、现金及现金等价物净增加情况：', 46, 0, 0, false],
-    ['  现金的期末余额', 47, closingCash, closingCash, true],
+    ['  现金的期末余额', 47, closingCash, ytdClosingCash, true],
   ];
 
   const show = (v: number) =>
@@ -586,6 +591,9 @@ export default function ReportsPage() {
 
   // ---------- 现金流量表：按凭证里现金科目与对方科目的对应关系推定 ----------
   const cashRows: CashRow[] = buildCashFlow(vouchers, opening, accounts);
+  // 本年累计口径（1 月至本期），期初用 2026-01 那份期初
+  const janOpeningRows: any[] = (((allData as any)?.[enterprise?.id]?.openings || {})['2026-01'] || []) as any[];
+  const cashRowsYtd: CashRow[] = buildCashFlow(ytdVouchers as any, janOpeningRows as any, accounts);
 
   const cashColumns = [
     {
@@ -954,7 +962,7 @@ export default function ReportsPage() {
       </Tabs.TabPane>
 
       <Tabs.TabPane key="cash" title="现金流量表">
-        <KdCashFlow rows={cashRows as any} income={income as any} opening={opening as any} />
+        <KdCashFlow rows={cashRows as any} ytdRows={cashRowsYtd as any} income={income as any} opening={opening as any} janOpening={janOpeningRows as any} />
       </Tabs.TabPane>
 
 
