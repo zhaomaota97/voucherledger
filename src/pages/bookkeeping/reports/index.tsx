@@ -149,6 +149,8 @@ function KdCashFlow({ rows, ytdRows, income, opening, janOpening }: { rows: any[
 
   const show = (v: number) =>
     v ? Number(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+  // 金蝶流量表分项一律正数展示，净额保留符号
+  const showAbs = (v: number) => show(Math.abs(Number(v) || 0));
 
   return (
     <div style={{ background: '#fff', border: '1px solid #e5e6eb' }}>
@@ -186,12 +188,12 @@ function KdCashFlow({ rows, ytdRows, income, opening, janOpening }: { rows: any[
               <tr key={i} style={{ borderTop: '1px solid #f2f3f5' }}>
                 <td style={{ padding: '5px 8px', fontWeight: a && a[5] ? 600 : 400 }}>{a ? a[0] : ''}</td>
                 <td style={{ textAlign: 'center' }}>{a && a[1] ? a[1] : ''}</td>
-                <td style={{ textAlign: 'right' }}>{a ? show(a[2]) : ''}</td>
-                <td style={{ textAlign: 'right' }}>{a ? show(a[3]) : ''}</td>
+                <td style={{ textAlign: 'right' }}>{a ? (a[5] ? show(a[2]) : showAbs(a[2])) : ''}</td>
+                <td style={{ textAlign: 'right' }}>{a ? (a[5] ? show(a[3]) : showAbs(a[3])) : ''}</td>
                 <td style={{ padding: '5px 8px', fontWeight: b && b[4] ? 600 : 400 }}>{b ? b[0] : ''}</td>
                 <td style={{ textAlign: 'center' }}>{b && b[1] ? b[1] : ''}</td>
-                <td style={{ textAlign: 'right' }}>{b ? show(b[2]) : ''}</td>
-                <td style={{ textAlign: 'right' }}>{b ? show(b[3]) : ''}</td>
+                <td style={{ textAlign: 'right' }}>{b ? (b[4] ? show(b[2]) : showAbs(b[2])) : ''}</td>
+                <td style={{ textAlign: 'right' }}>{b ? (b[4] ? show(b[3]) : showAbs(b[3])) : ''}</td>
               </tr>
             );
           })}
