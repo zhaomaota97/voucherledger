@@ -236,6 +236,10 @@ export function collectCashMovements(vouchers: Voucher[], accounts?: AccountRow[
   const movements: CashMovement[] = [];
   vouchers
     .filter((voucher) => voucher.source !== 'closing')
+    // 金蝶现金流量表不统计「取现/存现」等现金内部划转
+    .filter(
+      (voucher) => !/取现|存现|现金存入|现金取出|内部划转/.test(String((voucher as any).summary || ''))
+    )
     .forEach((voucher) => {
       // 金蝶账套：凭证上已指定现金流量项目，直接采用（与金蝶报表口径一致）
       const explicitMoves = voucherCashflowMovements(voucher);
@@ -259,11 +263,18 @@ export function collectCashMovements(vouchers: Voucher[], accounts?: AccountRow[
       const explicit = cashEntries.find((entry: any) => entry.cashflowItem)?.cashflowItem;
       // 其次用账无忧的科目→现金流量项目映射，映射不到再退回按科目类别推断
       const mapped = contra ? mappedItem(contra.accountCode, cashNet > 0) : null;
+      // 金蝶口径：工资、社保类支出统一进「支付的职工薪酬」
+      const contraCode = String((contra && contra.accountCode) || '');
+      const wageLike =
+        cashNet < 0 &&
+        (/^2211/.test(contraCode) ||
+          (/^5602/.test(contraCode) && /工资|薪|社保|养老|医疗|公积金|保险/.test(String((voucher as any).summary || ''))));
       movements.push({
-        item:
-          (explicit && canonCashflowName(explicit)) ||
-          mapped ||
-          classifyCashFlow(contra ? contra.accountCode : '', cashNet > 0 ? 'in' : 'out', accounts),
+        item: wageLike
+          ? '支付给职工以及为职工支付的现金'
+          : (explicit && canonCashflowName(explicit)) ||
+            mapped ||
+            classifyCashFlow(contra ? contra.accountCode : '', cashNet > 0 ? 'in' : 'out', accounts),
         // 流出记负数，与旧的净额口径保持一致
         amount: cashNet,
       });
