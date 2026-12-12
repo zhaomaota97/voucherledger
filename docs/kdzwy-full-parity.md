@@ -154,3 +154,26 @@
 - 上传、关联支持用「凭证字号」定位（前端凭证 id 即字号）
 - 线上验证：记-202610-108 显示「附单据 9 张」、9 张缩略图全部渲染；记-202610-001 的 PDF 内联预览不再下载
 
+## 查询任意期间的正确姿势（重要）
+
+直接改 iframe 地址 `?showPeriod=YYYYMM` 在**新会话里会被页面自身重置**（标题仍停在当前期）。
+可靠做法是在 `voucher-list.jsp` 的 frame 内调用它自己的快捷查询：
+
+```js
+window.sl1.changeSelectedPeriod(period, period);
+window.sl2.changeSelectedPeriod(period, period);
+jQuery('#filter-fromPeriod').attr('data-value', period);
+jQuery('#filter-toPeriod').attr('data-value', period);
+jQuery('#filter-submit').click();
+```
+
+切完后标题会变成「查凭证 2026年第N期」，再 `jQuery('#grid').jqGrid('setGridParam',{rowNum:3000}).trigger('reloadGrid')` 取全量行。
+`harvest_cashflow2.py` / `sync_counts2.py` 都使用该方法。
+
+## 附单据（附件张数）口径
+
+- 金蝶「凭证汇总表」表头：`凭证总张数：N 张，附件总张数：M 张`，其中 M = 各凭证「附单据」字段之和
+- 附单据 ≠ 实际附件文件数（例：202611 附单据 239，实际附件 184）
+- 本地 `/state` 现在同时返回 `attachCount`（附单据，可手工填、从金蝶列表同步）和 `attachmentCount`（真实附件数）
+- 202611 已验证：凭证总张数 120、附件总张数 239，与金蝶一致
+
