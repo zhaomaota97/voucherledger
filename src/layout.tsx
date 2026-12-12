@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Switch, Route, Redirect, useHistory } from 'react-router-dom';
-import { Layout, Menu, Breadcrumb, Spin, Result, Button } from '@arco-design/web-react';
+import { useHistory } from 'react-router-dom';
+import { Layout, Menu, Spin, Result, Button } from '@arco-design/web-react';
 import cs from 'classnames';
 import {
   IconDashboard,
@@ -19,7 +19,7 @@ import { useSelector } from 'react-redux';
 import qs from 'query-string';
 import NProgress from 'nprogress';
 import Navbar from './components/NavBar';
-import MultiTab from './components/MultiTab';
+import MultiTab, { loadOpenTabs, saveOpenTabs, TabItem } from './components/MultiTab';
 import Tour, { TourStep } from './components/Tour';
 import { getUser, getToken } from '@/utils/auth';
 import Footer from './components/Footer';
@@ -153,7 +153,6 @@ function PageLayout() {
     ].filter(Boolean))
   );
 
-  const [breadcrumb, setBreadCrumb] = useState([]);
   const [collapsed, setCollapsed] = useState<boolean>(false);
   const [selectedKeys, setSelectedKeys] =
     useState<string[]>(defaultSelectedKeys);
@@ -210,7 +209,90 @@ function PageLayout() {
     });
     return map;
   }, [flattenRoutes, locale]);
-  const [contentKey, setContentKey] = useState(0);
+  const homePath = `/${defaultRoute}`;
+  const [openTabs, setOpenTabs] = useState<TabItem[]>(() => {
+    const saved = loadOpenTabs().filter((t) => t.key !== homePath);
+    return [{ key: homePath, title: '', pinned: true }, ...saved];
+  });
+  const [remount, setRemount] = useState<Record<string, number>>({});
+
+  // 首页页签标题 & 固定不可关
+  useEffect(() => {
+    setOpenTabs((prev) => {
+      const title = routeTitles[defaultRoute] || '首页';
+      const rest = prev.filter((t) => t.key !== homePath);
+      const home = { key: homePath, title, pinned: true };
+      const changed =
+        prev.length !== rest.length + 1 ||
+        prev[0]?.key !== homePath ||
+        prev[0]?.title !== title;
+      if (!changed) return prev;
+      const next = [home, ...rest];
+      saveOpenTabs(next);
+      return next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [defaultRoute, routeTitles]);
+
+  // 路由变化 -> 增加/更新页签
+  useEffect(() => {
+    if (!pathname) return;
+    if (pathname === '/') {
+      history.replace(homePath);
+      return;
+    }
+    const title = routeTitles[pathname.replace(/^\//, '')] || pathname.split('/').pop() || pathname;
+    setOpenTabs((prev) => {
+      const hit = prev.find((t) => t.key === pathname);
+      let next = prev;
+      if (!hit) next = [...prev, { key: pathname, title }];
+      else if (hit.title !== title) next = prev.map((t) => (t.key === pathname ? { ...t, title } : t));
+      if (next !== prev) saveOpenTabs(next);
+      return next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, routeTitles]);
+
+  const closeTab = (key: string) => {
+    setOpenTabs((prev) => {
+      const tab = prev.find((t) => t.key === key);
+      if (!tab || tab.pinned) return prev;
+      const next = prev.filter((t) => t.key !== key);
+      saveOpenTabs(next);
+      if (key === pathname) {
+        const idx = prev.findIndex((t) => t.key === key);
+        const target = next[Math.max(0, idx - 1)] || next[0];
+        history.push(target ? target.key : homePath);
+      }
+      return next;
+    });
+  };
+
+  const closeOthers = (key: string) => {
+    setOpenTabs((prev) => {
+      const next = prev.filter((t) => t.pinned || t.key === key);
+      saveOpenTabs(next);
+      if (key !== pathname) history.push(key);
+      return next;
+    });
+  };
+
+  const closeAll = () => {
+    setOpenTabs((prev) => {
+      const next = prev.filter((t) => t.pinned);
+      saveOpenTabs(next);
+      history.push(homePath);
+      return next;
+    });
+  };
+
+  const refreshTab = (key: string) => {
+    if (key !== pathname) history.push(key);
+    setRemount((m) => ({ ...m, [key]: (m[key] || 0) + 1 }));
+  };
+
+  const routeExists = flattenRoutes.some((r: IRoute) => `/${r.key}` === pathname);
+
   /** 首页页签 = 第一个叶子路由（分组不能当首页） */
   const firstLeaf = useMemo(() => {
     const walk = (list: any[]): any => {
@@ -303,8 +385,6 @@ function PageLayout() {
   }
 
   useEffect(() => {
-    const routeConfig = routeMap.current.get(pathname);
-    setBreadCrumb(routeConfig || []);
     updateMenuStatus();
   }, [pathname]);
 
@@ -355,51 +435,43 @@ function PageLayout() {
           )}
           <Layout className={styles['layout-content']} style={paddingStyle} id="tour-content">
             <MultiTab
-              routeTitles={routeTitles}
-              defaultPath={`/${defaultRoute}`}
-              onRefresh={() => setContentKey((k) => k + 1)}
+              tabs={openTabs}
+              activeKey={pathname}
+              onSelect={(key) => history.push(key)}
+              onClose={closeTab}
+              onCloseOthers={closeOthers}
+              onCloseAll={closeAll}
+              onRefresh={refreshTab}
             />
             <div className={styles['layout-content-wrapper']}>
-              {!!breadcrumb.length && (
-                <div className={styles['layout-breadcrumb']}>
-                  <Breadcrumb>
-                    {breadcrumb.map((node, index) => (
-                      <Breadcrumb.Item key={index}>
-                        {typeof node === 'string' ? locale[node] || node : node}
-                      </Breadcrumb.Item>
-                    ))}
-                  </Breadcrumb>
-                </div>
-              )}
-              <Content key={contentKey}>
-                <Switch>
-                  {flattenRoutes.map((route, index) => {
-                    return (
-                      <Route
-                        key={index}
-                        path={`/${route.key}`}
-                        component={route.component}
-                      />
-                    );
-                  })}
-                  <Route exact path="/">
-                    <Redirect to={`/${defaultRoute}`} />
-                  </Route>
-                  <Route path="*">
-                    <div style={{ padding: '80px 24px', textAlign: 'center' }}>
-                      <Result
-                        status="404"
-                        title="页面不存在"
-                        subTitle="这个地址没有对应的页面，可能是链接过期或账套已删除。"
-                        extra={
-                          <Button type="primary" onClick={() => history.push(`/${defaultRoute}`)}>
-                            回到首页
-                          </Button>
-                        }
-                      />
+              <Content>
+                {openTabs.map((tab) => {
+                  const route = flattenRoutes.find((r: IRoute) => `/${r.key}` === tab.key);
+                  if (!route) return null;
+                  const Comp = route.component;
+                  return (
+                    <div
+                      key={tab.key}
+                      style={{ display: tab.key === pathname ? 'block' : 'none' }}
+                    >
+                      <Comp key={`${tab.key}#${remount[tab.key] || 0}`} />
                     </div>
-                  </Route>
-                </Switch>
+                  );
+                })}
+                {!routeExists && (
+                  <div style={{ padding: '80px 24px', textAlign: 'center' }}>
+                    <Result
+                      status="404"
+                      title="页面不存在"
+                      subTitle="这个地址没有对应的页面，可能是链接过期或账套已删除。"
+                      extra={
+                        <Button type="primary" onClick={() => history.push(homePath)}>
+                          回到首页
+                        </Button>
+                      }
+                    />
+                  </div>
+                )}
               </Content>
             </div>
             {showFooter && <Footer />}
