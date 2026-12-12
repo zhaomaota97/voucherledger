@@ -97,7 +97,8 @@ export default function PeriodClosePage() {
     setComputedAt(Date.now());
   };
 
-  const m = (v: number) => (v ? Number(v).toFixed(2).replace(/\.00$/, '.00') : '');
+  const m = (v: number) =>
+    v ? Number(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
 
   return (
     <div style={{ padding: 20 }}>
