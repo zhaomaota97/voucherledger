@@ -1,6 +1,7 @@
 import type { Voucher } from './types';
 import type { OpeningRow } from './opening';
 import type { AccountRow } from './accounts';
+import cashflowMap from './cashflow-map';
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
@@ -65,6 +66,9 @@ export function setCashflowMappings(
   });
   MAPPING = next;
 }
+
+// 启动即载入金蝶科目→现金流量项目映射，分类以映射表为准
+setCashflowMappings(cashflowMap as any);
 
 export const hasCashflowMappings = () => Object.keys(MAPPING).length > 0;
 
