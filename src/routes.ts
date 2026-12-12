@@ -129,18 +129,19 @@ export const globalRoutes: IRoute[] = [
     children: [
       { name: '客户总览', key: 'bookkeeping/clients' },
       { name: '新建客户', key: 'bookkeeping/enterprise' },
-      { name: '对账报告', key: 'bookkeeping/reconcile' },
       {
-        name: '系统工具',
+        name: '高级工具',
         key: 'tools',
         children: [
           { name: '导入外部账套', key: 'bookkeeping/migrate' },
           { name: '数据导入', key: 'bookkeeping/import' },
           { name: '数据管理', key: 'bookkeeping/data' },
-          { name: '报表比对', key: 'bookkeeping/compare' },
           { name: '操作日志', key: 'bookkeeping/audit' },
         ],
       },
+      // 对账报告 / 报表比对：与云端账套核对的内部工具，保留路由但不在菜单展示
+      { name: '对账报告', key: 'bookkeeping/reconcile', ignore: true },
+      { name: '报表比对', key: 'bookkeeping/compare', ignore: true },
       userSettingGroup(),
       adminGroup(),
     ],
@@ -152,7 +153,7 @@ export const getRoutes = (scope: WorkspaceScope = 'enterprise'): IRoute[] =>
 
 /** 默认落地页：每个空间各有一个 */
 export const defaultKeyOf = (scope: WorkspaceScope): string =>
-  scope === 'global' ? 'bookkeeping/enterprise' : 'bookkeeping/ledger';
+  scope === 'global' ? 'bookkeeping/clients' : 'bookkeeping/ledger';
 
 // 兼容旧引用
 export const routes: IRoute[] = enterpriseRoutes;
