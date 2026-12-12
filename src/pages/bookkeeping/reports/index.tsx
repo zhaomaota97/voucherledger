@@ -75,7 +75,13 @@ interface DetailLine {
 
 
 /** 金蝶「现金流量表」：左 经营/投资/筹资，右 补充资料，8 列 */
-function KdCashFlow({ rows, ytdRows, income, opening, janOpening }: { rows: any[]; ytdRows?: any[]; income: any; opening: any[]; janOpening?: any[] }) {
+function KdCashFlow({ rows, ytdRows, income, opening, janOpening, trial }: { rows: any[]; ytdRows?: any[]; income: any; opening: any[]; janOpening?: any[]; trial?: any[] }) {
+  let recvDelta = 0;
+  let payDelta = 0;
+  let recvDeltaYtd = 0;
+  let payDeltaYtd = 0;
+  let otherRow = 0;
+  let otherRowYtd = 0;
   // 行名可能来自金蝶模板或内部口径，用关键词匹配；本年列查 ytdRows 的 current
   const findIn = (list: any[], kws: string[]) =>
     (list || [])
@@ -135,13 +141,59 @@ function KdCashFlow({ rows, ytdRows, income, opening, janOpening }: { rows: any[
     ['五、期末现金余额', 22, closingCash, ytdClosingCash, 0, true],
   ];
 
+  // ── 附表：经营性应收/应付变动、财务费用、其他（倒挤） ──
+  {
+    const sumTrial = (prefixes: string[], key: 'end' | 'begin', side: 'debit' | 'credit') => {
+      let credit = 0;
+      let debit = 0;
+      (trial || []).forEach((r: any) => {
+        const code = String(r.code || r.number || '');
+        if (!prefixes.some((p) => code.startsWith(p))) return;
+        if (key === 'end') {
+          credit += Number(r.endingCredit ?? 0) || 0;
+          debit += Number(r.endingDebit ?? 0) || 0;
+        } else {
+          credit += Number(r.openingCredit ?? r.beginCredit ?? 0) || 0;
+          debit += Number(r.openingDebit ?? r.beginDebit ?? 0) || 0;
+        }
+      });
+      return side === 'debit' ? debit - credit : credit - debit;
+    };
+    const sumJan = (prefixes: string[], side: 'debit' | 'credit') => {
+      let debit = 0;
+      let credit = 0;
+      (janOpening || []).forEach((r: any) => {
+        const code = String(r.code || '');
+        if (!prefixes.some((p) => code.startsWith(p))) return;
+        debit += Number(r.debit ?? 0) || 0;
+        credit += Number(r.credit ?? 0) || 0;
+      });
+      return side === 'debit' ? debit - credit : credit - debit;
+    };
+    const RECV = ['1122', '1123', '1221'];
+    const PAY = ['2202', '2203', '2211', '2221', '2241'];
+    recvDelta = sumTrial(RECV, 'end', 'debit') - sumTrial(RECV, 'begin', 'debit');
+    payDelta = sumTrial(PAY, 'end', 'credit') - sumTrial(PAY, 'begin', 'credit');
+    recvDeltaYtd = sumTrial(RECV, 'end', 'debit') - sumJan(RECV, 'debit');
+    payDeltaYtd = sumTrial(PAY, 'end', 'credit') - sumJan(PAY, 'credit');
+
+    const np = Number(income?.netProfit) || 0;
+    const npYtd = Number(income?.ytd?.netProfit) || 0;
+    const fin = -(Number(income?.finance) || 0);
+    const finYtd = -(Number(income?.ytd?.finance) || 0);
+    otherRow = Math.round((operatingNet - (np + fin + -recvDelta + payDelta)) * 100) / 100;
+    otherRowYtd =
+      Math.round((ytdOperatingNet - (npYtd + finYtd + -recvDeltaYtd + payDeltaYtd)) * 100) / 100;
+  }
+
   const R: [string, number, number, number, boolean][] = [
     ['补充资料', 0, 0, 0, true],
     ['1、将净利润调节为经营活动现金流量：', 24, 0, 0, false],
-    ['  净利润', 25, Number(income?.netProfit) || 0, Number(income?.netProfit) || 0, false],
-    ['    财务费用（减：收入）', 33, Number(income?.finance) || 0, Number(income?.finance) || 0, false],
-    ['    经营性应收项目的减少(减：增加)', 38, 0, 0, false],
-    ['    经营性应付项目的增加(减：减少)', 39, 0, 0, false],
+    ['  净利润', 25, Number(income?.netProfit) || 0, Number(income?.ytd?.netProfit) || 0, false],
+    ['    财务费用（减：收入）', 33, -(Number(income?.finance) || 0), -(Number(income?.ytd?.finance) || 0), false],
+    ['    经营性应收项目的减少(减：增加)', 38, -recvDelta, -recvDeltaYtd, false],
+    ['    经营性应付项目的增加(减：减少)', 39, payDelta, payDeltaYtd, false],
+    ['    其他', 40, otherRow, otherRowYtd, false],
     ['    经营活动产生的现金流量净额', 41, operatingNet, ytdOperatingNet, true],
     ['3、现金及现金等价物净增加情况：', 46, 0, 0, false],
     ['  现金的期末余额', 47, closingCash, ytdClosingCash, true],
@@ -192,8 +244,8 @@ function KdCashFlow({ rows, ytdRows, income, opening, janOpening }: { rows: any[
                 <td style={{ textAlign: 'right' }}>{a ? (a[5] ? show(a[3]) : showAbs(a[3])) : ''}</td>
                 <td style={{ padding: '5px 8px', fontWeight: b && b[4] ? 600 : 400 }}>{b ? b[0] : ''}</td>
                 <td style={{ textAlign: 'center' }}>{b && b[1] ? b[1] : ''}</td>
-                <td style={{ textAlign: 'right' }}>{b ? (b[4] ? show(b[2]) : showAbs(b[2])) : ''}</td>
-                <td style={{ textAlign: 'right' }}>{b ? (b[4] ? show(b[3]) : showAbs(b[3])) : ''}</td>
+                <td style={{ textAlign: 'right' }}>{b ? show(b[2]) : ''}</td>
+                <td style={{ textAlign: 'right' }}>{b ? show(b[3]) : ''}</td>
               </tr>
             );
           })}
@@ -974,7 +1026,7 @@ export default function ReportsPage() {
       </Tabs.TabPane>
 
       <Tabs.TabPane key="cash" title="现金流量表">
-        <KdCashFlow rows={cashRows as any} ytdRows={cashRowsYtd as any} income={income as any} opening={opening as any} janOpening={janOpeningRows as any} />
+        <KdCashFlow rows={cashRows as any} ytdRows={cashRowsYtd as any} income={income as any} opening={opening as any} janOpening={janOpeningRows as any} trial={trialBalance as any} />
       </Tabs.TabPane>
 
 
