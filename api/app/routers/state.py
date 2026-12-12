@@ -191,7 +191,7 @@ def put_state(body: dict, user: User = Depends(current_user), db: Session = Depe
             voucher.status = v.get("status") or "posted"
             voucher.source = v.get("source") or "manual"
             voucher.template_name = v.get("templateName") or ""
-            voucher.attach_count = len(v.get("attachments") or [])
+            voucher.attach_count = int(v.get("attachCount") or len(v.get("attachments") or []))
             cashflow_rows = v.get("cashflow") or []
             if cashflow_rows or not (voucher.cashflow_json or ''):
                 voucher.cashflow_json = json.dumps(cashflow_rows, ensure_ascii=False)
