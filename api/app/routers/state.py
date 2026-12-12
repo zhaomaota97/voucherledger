@@ -37,7 +37,8 @@ def _voucher_out(v: Voucher, attach_count: int | None = None) -> dict:
         "source": v.source,
         "templateName": v.template_name,
         "invoiceIds": [],
-        "attachCount": int(attach_count if attach_count is not None else (v.attach_count or 0)),
+        "attachCount": int(v.attach_count or 0),
+        "attachmentCount": int(attach_count or 0),
         "cashflow": _load_cashflow(v),
         "entries": [
             {

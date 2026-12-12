@@ -22,27 +22,45 @@ export default function VoucherSummaryPage() {
     []
   );
 
-  const rows = useMemo(() => {
-    // 跨期间：用账套全量凭证，按选中期过滤
+  const accounts = ((useEnterprise() as any).accounts || []) as any[];
+  const accountName = useMemo(() => {
+    const map: Record<string, string> = {};
+    accounts.forEach((a: any) => {
+      if (a && a.code) map[String(a.code)] = a.name || '';
+    });
+    return map;
+  }, [accounts]);
+
+  const periodVouchers = useMemo(() => {
     const vouchers = ((allData?.[enterprise?.id]?.vouchers || []) as any[]);
+    return vouchers.filter((v) => String(v.date || '').startsWith(periodKey));
+  }, [allData, enterprise, periodKey]);
+
+  const rows = useMemo(() => {
+    // 金蝶「凭证汇总表」按一级科目（前 4 位）汇总
     const bucket = new Map<string, { code: string; name: string; debit: number; credit: number }>();
-    vouchers
-      .filter((v) => String(v.date || '').startsWith(periodKey))
-      .forEach((v) => {
-        (v.entries || []).forEach((e: any) => {
-          const code = String(e.accountCode || '');
-          if (!code) return;
-          const cur = bucket.get(code) || { code, name: e.accountName || '', debit: 0, credit: 0 };
-          cur.debit += Number(e.debit) || 0;
-          cur.credit += Number(e.credit) || 0;
-          if (!cur.name && e.accountName) cur.name = e.accountName;
-          bucket.set(code, cur);
-        });
+    periodVouchers.forEach((v) => {
+      (v.entries || []).forEach((e: any) => {
+        const full = String(e.accountCode || '');
+        if (!full) return;
+        const code = /^\d{4,}$/.test(full) ? full.slice(0, 4) : full;
+        const cur = bucket.get(code) || {
+          code,
+          name: accountName[code] || e.accountName || '',
+          debit: 0,
+          credit: 0,
+        };
+        cur.debit += Number(e.debit) || 0;
+        cur.credit += Number(e.credit) || 0;
+        bucket.set(code, cur);
       });
+    });
     return Array.from(bucket.values())
       .filter((r) => r.debit || r.credit)
       .sort((a, b) => a.code.localeCompare(b.code));
-  }, [allData, enterprise, periodKey]);
+  }, [periodVouchers, accountName]);
+
+  const attachTotal = periodVouchers.reduce((sum, v) => sum + (Number(v.attachCount) || 0), 0);
 
   const totalDebit = rows.reduce((s, r) => s + r.debit, 0);
   const totalCredit = rows.reduce((s, r) => s + r.credit, 0);
@@ -83,7 +101,12 @@ export default function VoucherSummaryPage() {
         <div className="vs-toolbar">
           <div className="left">
             <Select size="small" value={periodKey} onChange={(v) => setPeriodKey(String(v))} options={monthOptions} style={{ width: 130 }} />
-            <span style={{ fontSize: 12, color: '#86909c' }}>共 {rows.length} 个科目</span>
+            <span style={{ fontSize: 12, color: '#4e5969' }}>
+              {`${periodKey}-01 至 ${periodKey}-${new Date(Number(periodKey.slice(0, 4)), Number(periodKey.slice(5, 7)), 0).getDate()}`}
+            </span>
+            <span style={{ fontSize: 12, color: '#86909c' }}>
+              「凭证总张数：{periodVouchers.length} 张，附件总张数：{attachTotal} 张」
+            </span>
           </div>
           <div className="right">
             <Button type="primary" size="small" onClick={() => window.print()}>
