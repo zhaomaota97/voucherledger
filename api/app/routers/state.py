@@ -12,13 +12,13 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_db
-from ..models import Account, Enterprise, Invoice, Opening, User, Voucher, VoucherEntry
+from ..models import Account, Attachment, Enterprise, Invoice, Opening, User, Voucher, VoucherEntry
 from ..security import current_user, user_enterprise_ids
 
 router = APIRouter()
 
 
-def _voucher_out(v: Voucher) -> dict:
+def _voucher_out(v: Voucher, attach_count: int | None = None) -> dict:
     return {
         "id": v.number,
         "number": v.number,
@@ -28,6 +28,7 @@ def _voucher_out(v: Voucher) -> dict:
         "source": v.source,
         "templateName": v.template_name,
         "invoiceIds": [],
+        "attachCount": int(attach_count if attach_count is not None else (v.attach_count or 0)),
         "entries": [
             {
                 "id": f"{v.number}-{e.seq}",
@@ -69,8 +70,16 @@ def get_state(user: User = Depends(current_user), db: Session = Depends(get_db))
                 {"code": o.account_code, "name": o.account_name, "debit": float(o.debit or 0), "credit": float(o.credit or 0)}
             )
 
+        attach_counts = {
+            vid: int(total or 0)
+            for vid, total in db.execute(
+                select(Attachment.voucher_id, func.count())
+                .where(Attachment.enterprise_id == ent.id, Attachment.voucher_id.is_not(None))
+                .group_by(Attachment.voucher_id)
+            ).all()
+        }
         data_by_ent[ent.eid] = {
-            "vouchers": [_voucher_out(v) for v in vouchers],
+            "vouchers": [_voucher_out(v, attach_counts.get(v.id, 0)) for v in vouchers],
             "accounts": [
                 {
                     "code": a.code,

@@ -103,7 +103,7 @@ export const enterpriseApi = {
   },
   attachments: () => request<{ items: any[] }>('/attachments'),
   deleteAttachment: (id: number) => request<{ ok: boolean }>(`/attachments/${id}`, { method: 'DELETE' }),
-  linkAttachment: (id: number, voucherId: number | null) =>
+  linkAttachment: (id: number, voucherId: number | string | null) =>
     request<{ ok: boolean }>(`/attachments/${id}/link`, {
       method: 'PUT',
       body: JSON.stringify({ voucher_id: voucherId }),
@@ -133,11 +133,11 @@ export const enterpriseApi = {
   voucherWords: () => request<{ items: any[] }>('/voucher-words'),
   saveVoucherWords: (items: any[]) =>
     request<{ items: any[] }>('/voucher-words', { method: 'PUT', body: JSON.stringify({ items }) }),
-  uploadAttachment: async (voucherId: number, file: File) => {
+  uploadAttachment: async (voucherId: number | string, file: File) => {
     const token = getToken();
     const form = new FormData();
     form.append('file', file);
-    const res = await fetch(`/api/enterprises/${EID}/vouchers/${voucherId}/attachments`, {
+    const res = await fetch(`/api/enterprises/${EID}/vouchers/${encodeURIComponent(String(voucherId))}/attachments`, {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       body: form,
@@ -145,7 +145,7 @@ export const enterpriseApi = {
     if (!res.ok) throw new Error((await res.text()) || `上传失败 ${res.status}`);
     return res.json();
   },
-  uploadAttachmentsBatch: async (files: File[], voucherId?: number) => {
+  uploadAttachmentsBatch: async (files: File[], voucherId?: number | string) => {
     const token = getToken();
     const form = new FormData();
     files.forEach((f) => form.append('files', f));

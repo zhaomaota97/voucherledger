@@ -815,7 +815,7 @@ export default function VoucherNewPage() {
           <Button size="small" type={extras === 'fx' ? 'primary' : 'secondary'} onClick={() => setExtras(extras === 'fx' ? 'none' : 'fx')}>
             外币
           </Button>
-          <span className="attach-icon" title="附件" onClick={openAttachments}>📎</span>
+          <span className="attach-icon" title="附件" onClick={() => setAttachViewerOpen(true)}>📎</span>
           <Button size="small" onClick={() => step(-1)} title="上一张">◀</Button>
           <Button size="small" onClick={() => step(1)} title="下一张">▶</Button>
           {currentVoucher && (
@@ -1356,7 +1356,17 @@ export default function VoucherNewPage() {
         voucherId={null}
         voucherNumber={currentVoucher?.number || (currentId ? String(currentId) : undefined)}
         onClose={() => setAttachViewerOpen(false)}
-        onChanged={() => openAttachments()}
+        onChanged={async () => {
+          // 附件增减后重新按凭证字号统计「附单据」张数
+          const ref = currentVoucher?.number || (currentId ? String(currentId) : '');
+          try {
+            const res: any = await enterpriseApi.attachments();
+            const mine = (res?.items || []).filter((a: any) => a.voucher_number === ref);
+            setAttach(String(mine.length));
+          } catch {
+            /* ignore */
+          }
+        }}
       />
       <AccountPicker
         visible={!!pickerRow}

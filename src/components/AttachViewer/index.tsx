@@ -10,10 +10,31 @@ function isPdf(a: any) {
   return /\.pdf$/i.test(a.filename || '') || String(a.content_type || '').includes('pdf');
 }
 
-async function toBlobUrl(url: string) {
+function guessMime(name: string): string {
+  const ext = (name || '').toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] || '';
+  const map: Record<string, string> = {
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    png: 'image/png',
+    webp: 'image/webp',
+    gif: 'image/gif',
+    bmp: 'image/bmp',
+    pdf: 'application/pdf',
+    ofd: 'application/ofd',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  };
+  return map[ext] || 'application/octet-stream';
+}
+
+async function toBlobUrl(url: string, fileName = '') {
   const res = await fetch(url, { headers: { Authorization: `Bearer ${getToken()}` } });
   if (!res.ok) throw new Error(`读取失败 ${res.status}`);
-  return URL.createObjectURL(await res.blob());
+  const raw = await res.blob();
+  // 服务端历史附件多为 octet-stream，必须按文件名重建 Blob，
+  // 否则 <img> 不显示、<iframe> 会把 PDF 当附件下载。
+  const mime = guessMime(fileName);
+  const blob = raw.type && raw.type !== 'application/octet-stream' ? raw : new Blob([raw], { type: mime });
+  return URL.createObjectURL(blob);
 }
 
 /**
@@ -82,7 +103,7 @@ export default function AttachViewer({
     const id = Number(active.id);
     if (urls[id]) return;
     let revoked = '';
-    toBlobUrl(active.url)
+    toBlobUrl(active.url, active.filename)
       .then((u) => {
         revoked = u;
         setUrls((cur) => ({ ...cur, [id]: u }));
@@ -94,14 +115,15 @@ export default function AttachViewer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
+  const voucherRef = voucherNumber || (voucherId != null ? String(voucherId) : '');
   const upload = async (files: File[]) => {
-    if (!voucherId || !files.length) {
+    if (!voucherRef || !files.length) {
       Message.warning('请先保存凭证');
       return;
     }
     try {
       setBusy(true);
-      await enterpriseApi.uploadAttachmentsBatch(files, Number(voucherId) || undefined);
+      await enterpriseApi.uploadAttachmentsBatch(files, voucherRef);
       Message.success('已上传');
       await load();
       onChanged?.();
@@ -134,7 +156,7 @@ export default function AttachViewer({
 
   const linkExisting = async (id: number) => {
     try {
-      await enterpriseApi.linkAttachment(id, Number(voucherId) || null);
+      await enterpriseApi.linkAttachment(id, voucherRef || null);
       Message.success('已关联到本凭证');
       await load();
       onChanged?.();
@@ -153,7 +175,7 @@ export default function AttachViewer({
         const id = Number(a.id);
         if (urls[id]) continue;
         try {
-          const u = await toBlobUrl(a.url);
+          const u = await toBlobUrl(a.url, a.filename);
           if (cancelled) {
             URL.revokeObjectURL(u);
             return;

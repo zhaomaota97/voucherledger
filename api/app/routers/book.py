@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import hashlib
+import mimetypes
+from urllib.parse import quote
 import re
 import shutil
 from datetime import datetime
@@ -10,7 +12,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..config import get_settings
@@ -107,7 +109,7 @@ def book(
 
 
 class LinkIn(BaseModel):
-    voucher_id: int | None = None
+    voucher_id: int | str | None = None
     invoice_id: str | None = None
 
 
@@ -115,7 +117,7 @@ class LinkIn(BaseModel):
 async def upload_batch(
     eid: str,
     files: list[UploadFile] = File(...),
-    voucher_id: int | None = Form(None),
+    voucher_id: str | None = Form(None),
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -129,10 +131,8 @@ async def upload_batch(
     voucher_by_number = {v.number: v for v in vouchers}
 
     fixed: Voucher | None = None
-    if voucher_id:
-        fixed = db.get(Voucher, voucher_id)
-        if fixed is not None and fixed.enterprise_id != ent.id:
-            fixed = None
+    if voucher_id and str(voucher_id).strip():
+        fixed = _voucher_by_ref(db, ent, voucher_id)
 
     results = []
     for f in files:
@@ -183,6 +183,8 @@ async def upload_batch(
         )
         db.add(row)
         db.flush()
+        if target is not None:
+            _sync_attach_count(db, target)
         results.append(
             {
                 "filename": name,
@@ -256,6 +258,8 @@ async def upload_attachment(
     )
     db.add(row)
     db.add(AuditLog(user_id=user.id, enterprise_id=ent.id, action="attachment.upload", target=v.number))
+    db.flush()
+    _sync_attach_count(db, v)
     db.commit()
     db.refresh(row)
     return {"ok": True, "id": row.id, "url": f"/api/enterprises/{eid}/attachments/{row.id}/file"}
@@ -376,6 +380,16 @@ def save_as_template(
     return {"ok": True, "id": row.id, "name": row.name, "entries": len(entries)}
 
 
+def _sync_attach_count(db: Session, voucher: Voucher | None) -> None:
+    """把凭证的「附单据」张数同步为实际关联的附件数。"""
+    if voucher is None:
+        return
+    total = db.scalar(
+        select(func.count()).select_from(Attachment).where(Attachment.voucher_id == voucher.id)
+    )
+    voucher.attach_count = int(total or 0)
+
+
 @router.post("/attachments/{aid}/link")
 def link_attachment(
     eid: str, aid: int, data: LinkIn, user: User = Depends(current_user), db: Session = Depends(get_db)
@@ -384,14 +398,28 @@ def link_attachment(
     row = db.get(Attachment, aid)
     if row is None or row.enterprise_id != ent.id:
         raise HTTPException(404, "附件不存在")
-    if data.voucher_id is not None:
-        row.voucher_id = data.voucher_id
+    old_voucher = db.get(Voucher, row.voucher_id) if row.voucher_id else None
+    if data.voucher_id is not None and str(data.voucher_id).strip():
+        target = _voucher_by_ref(db, ent, data.voucher_id)
+        if target is None:
+            raise HTTPException(404, "凭证不存在")
+        row.voucher_id = target.id
+        _sync_attach_count(db, target)
+    else:
+        row.voucher_id = None
+    _sync_attach_count(db, old_voucher)
     db.commit()
     return {"ok": True}
 
 
 @router.get("/attachments/{aid}/file")
-def attachment_file(eid: str, aid: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def attachment_file(
+    eid: str,
+    aid: int,
+    download: bool = False,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
     ent = resolve_enterprise(db, user, eid)
     row = db.get(Attachment, aid)
     if row is None or row.enterprise_id != ent.id:
@@ -399,7 +427,19 @@ def attachment_file(eid: str, aid: int, user: User = Depends(current_user), db: 
     path = STORAGE / row.stored_path
     if not path.is_file():
         raise HTTPException(404, "文件已丢失")
-    return FileResponse(path, media_type=row.content_type or "application/octet-stream", filename=row.filename)
+
+    # 导入的历史附件 content_type 多为 application/octet-stream，
+    # 直接返回会让浏览器下载而不是预览，这里按扩展名重新推断。
+    media = mimetypes.guess_type(row.filename or row.stored_path)[0]
+    if not media or media == "application/octet-stream":
+        media = row.content_type or "application/octet-stream"
+    quoted = quote(row.filename or path.name)
+    disposition = "attachment" if download else "inline"
+    return FileResponse(
+        path,
+        media_type=media,
+        headers={"Content-Disposition": f"{disposition}; filename*=UTF-8''{quoted}"},
+    )
 
 
 @router.get("/attachments")
