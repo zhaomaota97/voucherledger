@@ -566,7 +566,6 @@ export default function InvoicesPage() {
         />
       </Card>
 
-      <ImportPreviewModal plan={plan} onConfirm={confirmImport} onCancel={() => setPlan(null)} />
     </>
   );
 }

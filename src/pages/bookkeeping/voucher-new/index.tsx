@@ -3,7 +3,6 @@ import { useLocation } from 'react-router-dom';
 import { Button, DatePicker, Dropdown, Input, Menu, Message, Modal, Select, Switch, Tag } from '@arco-design/web-react';
 import { IconDown } from '@arco-design/web-react/icon';
 import moneyRp from '@/assets/money_rp.png';
-import AttachViewer from '@/components/AttachViewer';
 import { useHistory } from 'react-router-dom';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { createCustomVoucher, voucherStatusText } from '@/bookkeeping/utils';
@@ -174,7 +173,6 @@ export default function VoucherNewPage() {
   const [attachOpen, setAttachOpen] = useState(false);
   const [attachItems, setAttachItems] = useState<any[]>([]);
   const [attachBusy, setAttachBusy] = useState(false);
-  const [attachViewerOpen, setAttachViewerOpen] = useState(false);
   const [attachAll, setAttachAll] = useState<any[]>([]);
   const [cfOpen, setCfOpen] = useState<string | null>(null);
   const [cfItems, setCfItems] = useState<{ name: string; group: string }[]>([]);
@@ -876,7 +874,14 @@ export default function VoucherNewPage() {
             <span
               className="attach-btn"
               title="凭证附件（点击上传/查看）"
-              onClick={() => setAttachViewerOpen(true)}
+              onClick={() => {
+                const ref = currentVoucher?.number || (currentId ? String(currentId) : '');
+                if (!ref) {
+                  Message.warning('请先保存凭证，再上传或查看附件');
+                  return;
+                }
+                history.push(`/bookkeeping/attachments-view?voucher=${encodeURIComponent(ref)}`);
+              }}
             >
               📎 附件{Number(attach) > 0 ? `(${attach})` : ''}
             </span>
@@ -1366,24 +1371,6 @@ export default function VoucherNewPage() {
           </div>
         </div>
       </Modal>
-      <AttachViewer
-        visible={attachViewerOpen}
-        voucherId={null}
-        voucherNumber={currentVoucher?.number || (currentId ? String(currentId) : undefined)}
-        attachCount={Number((currentVoucher as any)?.attachCount ?? 0)}
-        onClose={() => setAttachViewerOpen(false)}
-        onChanged={async () => {
-          // 附件增减后重新按凭证字号统计「附单据」张数
-          const ref = currentVoucher?.number || (currentId ? String(currentId) : '');
-          try {
-            const res: any = await enterpriseApi.attachments();
-            const mine = (res?.items || []).filter((a: any) => a.voucher_number === ref);
-            setAttach(String(mine.length));
-          } catch {
-            /* ignore */
-          }
-        }}
-      />
       <AccountPicker
         visible={!!pickerRow}
         accounts={(accounts || []).map((a) => ({ code: a.code, name: a.name, category: (a as any).category }))}
