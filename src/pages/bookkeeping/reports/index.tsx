@@ -82,6 +82,8 @@ function KdCashFlow({ rows, ytdRows, income, opening, janOpening, trial }: { row
   let payDeltaYtd = 0;
   let otherRow = 0;
   let otherRowYtd = 0;
+  let finRow = 0;
+  let finRowYtd = 0;
   // 行名可能来自金蝶模板或内部口径，用关键词匹配；本年列查 ytdRows 的 current
   const findIn = (list: any[], kws: string[]) =>
     (list || [])
@@ -179,18 +181,35 @@ function KdCashFlow({ rows, ytdRows, income, opening, janOpening, trial }: { row
 
     const np = Number(income?.netProfit) || 0;
     const npYtd = Number(income?.ytd?.netProfit) || 0;
-    const fin = -(Number(income?.finance) || 0);
-    const finYtd = -(Number(income?.ytd?.finance) || 0);
-    otherRow = Math.round((operatingNet - (np + fin + -recvDelta + payDelta)) * 100) / 100;
+    // 金蝶「财务费用（减：收入）」取利息费用净额（5603 下名称含「利息」的明细，借-贷）
+    const interestRows = (trial || []).filter((r: any) => {
+      const code = String(r.code || r.number || '');
+      return code.startsWith('5603') && /利息/.test(String(r.name || ''));
+    });
+    if (interestRows.length) {
+      finRow = interestRows.reduce(
+        (s: number, r: any) => s + (Number(r.debit) || 0) - (Number(r.credit) || 0),
+        0
+      );
+      finRowYtd = interestRows.reduce(
+        (s: number, r: any) =>
+          s + (Number(r.ytdDebit ?? r.debit) || 0) - (Number(r.ytdCredit ?? r.credit) || 0),
+        0
+      );
+    } else {
+      finRow = -(Number(income?.finance) || 0);
+      finRowYtd = -(Number(income?.ytd?.finance) || 0);
+    }
+    otherRow = Math.round((operatingNet - (np + finRow + -recvDelta + payDelta)) * 100) / 100;
     otherRowYtd =
-      Math.round((ytdOperatingNet - (npYtd + finYtd + -recvDeltaYtd + payDeltaYtd)) * 100) / 100;
+      Math.round((ytdOperatingNet - (npYtd + finRowYtd + -recvDeltaYtd + payDeltaYtd)) * 100) / 100;
   }
 
   const R: [string, number, number, number, boolean][] = [
     ['补充资料', 0, 0, 0, true],
     ['1、将净利润调节为经营活动现金流量：', 24, 0, 0, false],
     ['  净利润', 25, Number(income?.netProfit) || 0, Number(income?.ytd?.netProfit) || 0, false],
-    ['    财务费用（减：收入）', 33, -(Number(income?.finance) || 0), -(Number(income?.ytd?.finance) || 0), false],
+    ['    财务费用（减：收入）', 33, finRow, finRowYtd, false],
     ['    经营性应收项目的减少(减：增加)', 38, -recvDelta, -recvDeltaYtd, false],
     ['    经营性应付项目的增加(减：减少)', 39, payDelta, payDeltaYtd, false],
     ['    其他', 40, otherRow, otherRowYtd, false],
