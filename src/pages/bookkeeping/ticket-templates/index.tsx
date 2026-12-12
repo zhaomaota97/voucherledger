@@ -16,6 +16,7 @@ import {
   Tag,
   Typography,
 } from '@arco-design/web-react';
+import { useHistory } from 'react-router-dom';
 import { enterpriseApi, TicketTemplateRow } from '@/utils/apiClient';
 import {
   buildVoucherFromTemplate,
@@ -52,6 +53,7 @@ export const AMOUNT_SOURCES = [
 const emptyEntry = () => ({ dc: 1, accountNumber: '', accountName: '', amountSource: 3 });
 
 export default function TicketTemplatesPage() {
+  const history = useHistory();
   const [rows, setRows] = useState<TicketTemplateRow[]>([]);
   const [type, setType] = useState<string>('全部');
   const [error, setError] = useState('');
@@ -87,29 +89,11 @@ export default function TicketTemplatesPage() {
   const filtered = type === '全部' ? rows : rows.filter((r) => String(r.ticket_type) === type);
 
   const openCreate = () => {
-    setEditing(null);
-    setEntries([emptyEntry()]);
-    form.setFieldsValue({
-      ticket_type: '1001',
-      seq: (rows.length || 0) + 1,
-      settle_type: '',
-      biz_type: '',
-      summary_template: '',
-    });
-    setEditorVisible(true);
+    history.push('/bookkeeping/ticket-template-edit');
   };
 
   const openEdit = (row: TicketTemplateRow) => {
-    setEditing(row);
-    setEntries((row.entries || []).length ? row.entries.map((e: any) => ({ ...e })) : [emptyEntry()]);
-    form.setFieldsValue({
-      ticket_type: String(row.ticket_type),
-      seq: row.seq,
-      settle_type: row.settle_type,
-      biz_type: row.biz_type,
-      summary_template: row.summary_template,
-    });
-    setEditorVisible(true);
+    history.push(`/bookkeeping/ticket-template-edit?id=${row.id}`);
   };
 
   const save = async () => {
@@ -198,8 +182,7 @@ export default function TicketTemplatesPage() {
           <a onClick={() => openEdit(row)}>编辑</a>
           <a
             onClick={() => {
-              setTrialTpl(row);
-              setTrialVisible(true);
+              history.push(`/bookkeeping/ticket-template-preview?id=${row.id}`);
             }}
           >
             试算

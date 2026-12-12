@@ -16,6 +16,7 @@ import {
   Tag,
   Typography,
 } from '@arco-design/web-react';
+import { useHistory } from 'react-router-dom';
 import { enterpriseApi, VoucherTemplateRow } from '@/utils/apiClient';
 import { readTableFile } from '@/bookkeeping/readTable';
 import { normalize } from '@/bookkeeping/invoiceRows';
@@ -35,6 +36,7 @@ const AMOUNT_SOURCES = [
 const emptyEntry = () => ({ dc: 1, accountNumber: '', accountName: '', amountSource: 0 });
 
 export default function TemplatesPage() {
+  const history = useHistory();
   const [rows, setRows] = useState<VoucherTemplateRow[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -142,21 +144,11 @@ export default function TemplatesPage() {
   };
 
   const openCreate = () => {
-    setEditing(null);
-    setEntries([emptyEntry()]);
-    form.setFieldsValue({ category: '日常支出', name: '', summary_template: '' });
-    setEditorVisible(true);
+    history.push('/bookkeeping/voucher-template-edit');
   };
 
   const openEdit = (row: VoucherTemplateRow) => {
-    setEditing(row);
-    setEntries((row.entries || []).length ? row.entries.map((e: any) => ({ ...e })) : [emptyEntry()]);
-    form.setFieldsValue({
-      category: row.category,
-      name: row.name,
-      summary_template: row.summary_template,
-    });
-    setEditorVisible(true);
+    history.push(`/bookkeeping/voucher-template-edit?id=${row.id}`);
   };
 
   const save = async () => {
