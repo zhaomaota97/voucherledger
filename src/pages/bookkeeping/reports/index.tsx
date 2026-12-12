@@ -183,15 +183,17 @@ function KdCashFlow({ rows, ytdRows, income, opening, janOpening, trial, voucher
     const npYtd = Number(income?.ytd?.netProfit) || 0;
     // 金蝶「财务费用（减：收入）」= 利息费用净额：直接从凭证取 5603002（财务费用_利息）的 借-贷
     const interestOf = (list?: any[]) =>
-      (list || []).reduce((total: number, v: any) => {
-        const hit = (v.entries || []).reduce((acc: number, e: any) => {
-          const code = String(e.accountCode || '');
-          const name = String(e.accountName || '');
-          if (!(code.startsWith('5603002') || (code.startsWith('5603') && /利息/.test(name)))) return acc;
-          return acc + (Number(e.debit) || 0) - (Number(e.credit) || 0);
+      (list || [])
+        .filter((v: any) => !/结转/.test(String(v.summary || '')))
+        .reduce((total: number, v: any) => {
+          const hit = (v.entries || []).reduce((acc: number, e: any) => {
+            const code = String(e.accountCode || '');
+            const name = String(e.accountName || '');
+            if (!(code.startsWith('5603002') || (code.startsWith('5603') && /利息/.test(name)))) return acc;
+            return acc + (Number(e.debit) || 0) - (Number(e.credit) || 0);
+          }, 0);
+          return total + hit;
         }, 0);
-        return total + hit;
-      }, 0);
     const interestCur = interestOf(vouchers);
     const interestYtd = interestOf(yearVouchers);
     if (interestCur || interestYtd) {
