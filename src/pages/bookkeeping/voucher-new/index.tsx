@@ -4,6 +4,7 @@ import { Button, DatePicker, Dropdown, Input, Menu, Message, Modal, Select, Swit
 import { IconDown } from '@arco-design/web-react/icon';
 import moneyRp from '@/assets/money_rp.png';
 import AttachViewer from '@/components/AttachViewer';
+import { useHistory } from 'react-router-dom';
 import { useEnterprise } from '@/bookkeeping/enterprise';
 import { createCustomVoucher, voucherStatusText } from '@/bookkeeping/utils';
 import { getUser } from '@/utils/auth';
@@ -152,6 +153,7 @@ export default function VoucherNewPage() {
   /** 跨期间更新：查看/编辑历史期间的凭证时不能只写当前期间 */
   const patchAll = (fn: (cur: any) => any) => (updateAllData ? updateAllData(fn) : updateData(fn));
   const location = useLocation();
+  const history = useHistory();
   const draftRestored = useRef(false);
   const DRAFT_KEY = 'vl_voucher_draft';
   const [word, setWord] = useState('记');
@@ -815,7 +817,20 @@ export default function VoucherNewPage() {
           <Button size="small" type={extras === 'fx' ? 'primary' : 'secondary'} onClick={() => setExtras(extras === 'fx' ? 'none' : 'fx')}>
             外币
           </Button>
-          <span className="attach-icon" title="附件" onClick={() => setAttachViewerOpen(true)}>📎</span>
+          <span
+          className="attach-icon"
+          title="附件"
+          onClick={() => {
+            const ref = currentVoucher?.number || (currentId ? String(currentId) : '');
+            if (!ref) {
+              Message.warning('请先保存凭证，再上传或查看附件');
+              return;
+            }
+            history.push(`/bookkeeping/attachments-view?voucher=${encodeURIComponent(ref)}`);
+          }}
+        >
+          📎
+        </span>
           <Button size="small" onClick={() => step(-1)} title="上一张">◀</Button>
           <Button size="small" onClick={() => step(1)} title="下一张">▶</Button>
           {currentVoucher && (

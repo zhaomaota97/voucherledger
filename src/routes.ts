@@ -47,6 +47,7 @@ export const enterpriseRoutes: IRoute[] = [
         children: [
           { name: '录凭证', key: 'bookkeeping/voucher-new' },
           { name: '查凭证', key: 'bookkeeping/vouchers' },
+            { name: '附件预览', key: 'bookkeeping/attachments-view', ignore: true },
           { name: '凭证册', key: 'bookkeeping/book' },
           { name: '发票与归组', key: 'bookkeeping/invoices' },
         ],

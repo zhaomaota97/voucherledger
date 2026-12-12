@@ -48,6 +48,7 @@ export default function AttachViewer({
   voucherId,
   voucherNumber,
   attachCount,
+  asPage = false,
   onClose,
   onChanged,
 }: {
@@ -55,6 +56,8 @@ export default function AttachViewer({
   voucherId?: number | string | null;
   voucherNumber?: string;
   attachCount?: number;
+  /** 作为独立页面渲染（不套 Modal） */
+  asPage?: boolean;
   onClose: () => void;
   onChanged?: () => void;
 }) {
@@ -196,15 +199,8 @@ export default function AttachViewer({
 
   const idx = linked.findIndex((x) => Number(x.id) === Number(activeId));
 
-  return (
-    <Modal
-      visible={visible}
-      title={`上传预览${voucherNumber ? ` · ${voucherNumber}` : ''}`}
-      footer={null}
-      onCancel={onClose}
-      style={{ width: 1200, top: 24 }}
-      unmountOnExit
-    >
+  const body = (
+    <>
       <style>{`
         .av-bar { display:flex; align-items:center; gap:8px; padding-bottom:8px; border-bottom:1px solid #e5e6eb; }
         .av-body { display:flex; gap:8px; height:560px; margin-top:8px; }
@@ -371,6 +367,30 @@ export default function AttachViewer({
           ))}
         </div>
       </Modal>
+    </>
+  );
+
+  if (asPage) {
+    return (
+      <div style={{ background: '#fff', border: '1px solid #e5e6eb', minHeight: 640 }}>
+        <div style={{ padding: '8px 12px', borderBottom: '1px solid #e5e6eb', fontWeight: 600 }}>
+          附件预览{voucherNumber ? ` · ${voucherNumber}` : ''}
+        </div>
+        <div style={{ padding: 12 }}>{body}</div>
+      </div>
+    );
+  }
+
+  return (
+    <Modal
+      visible={visible}
+      title={`上传预览${voucherNumber ? ` · ${voucherNumber}` : ''}`}
+      footer={null}
+      onCancel={onClose}
+      style={{ width: 1200, top: 24 }}
+      unmountOnExit
+    >
+      {body}
     </Modal>
   );
 }
