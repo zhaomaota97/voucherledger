@@ -409,7 +409,7 @@ export default function VoucherListPage() {
   };
 
   return (
-    <div style={{ padding: 0, background: '#f7f8fa', minHeight: 'calc(100vh - 60px)' }}>
+    <div style={{ padding: 0, background: 'var(--color-fill-2)', minHeight: 'calc(100vh - 60px)' }}>
       <style>{styles}</style>
 
       <div className="vch-toolbar">
@@ -590,7 +590,7 @@ export default function VoucherListPage() {
           <tbody>
             {paged.length === 0 && (
               <tr>
-                <td colSpan={11} style={{ textAlign: 'center', padding: 24, color: '#86909c' }}>
+                <td colSpan={11} style={{ textAlign: 'center', padding: 24, color: 'var(--color-text-3)' }}>
                   当前条件没有凭证
                 </td>
               </tr>
@@ -650,7 +650,7 @@ export default function VoucherListPage() {
       </div>
 
       <div className="vch-footer">
-        <span style={{ color: '#86909c', fontSize: 12 }}>
+        <span style={{ color: 'var(--color-text-3)', fontSize: 12 }}>
           借方合计 {money(totalDebit)} ／ 贷方合计 {money(totalCredit)} ／ {vouchers.length} 张凭证
         </span>
         <Space size={8}>
@@ -680,7 +680,7 @@ export default function VoucherListPage() {
             options={[100, 200, 500].map((n) => ({ label: String(n), value: n }))}
             style={{ width: 80 }}
           />
-          <span style={{ color: '#86909c', fontSize: 12 }}>
+          <span style={{ color: 'var(--color-text-3)', fontSize: 12 }}>
             {vouchers.length ? `${(page - 1) * pageSize + 1} - ${Math.min(page * pageSize, vouchers.length)}` : '0'} 共 {vouchers.length} 条
           </span>
         </Space>
@@ -756,7 +756,7 @@ export default function VoucherListPage() {
         okText="移动"
         style={{ width: 420 }}
       >
-        <div style={{ marginBottom: 8, color: '#86909c', fontSize: 12 }}>
+        <div style={{ marginBottom: 8, color: 'var(--color-text-3)', fontSize: 12 }}>
           选中一张凭证后，输入目标号，其余凭证顺延。
         </div>
         <Input value={moveTo} onChange={setMoveTo} placeholder="目标凭证号，如 2" />
@@ -777,25 +777,25 @@ export default function VoucherListPage() {
 }
 
 const styles = `
-.vch-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; background:#fff; border-bottom:1px solid #e5e6eb; }
+.vch-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; background:var(--color-bg-2); border-bottom:1px solid var(--color-border-2); }
 .vch-toolbar .left, .vch-toolbar .right { display:flex; align-items:center; gap:8px; }
-.vch-toolbar .page-title { font-size:14px; font-weight:600; color:#1d2129; margin-right:4px; }
-.vch-table-wrap { background:#fff; overflow-x:auto; }
+.vch-toolbar .page-title { font-size:14px; font-weight:600; color:var(--color-text-1); margin-right:4px; }
+.vch-table-wrap { background:var(--color-bg-2); overflow-x:auto; }
 .vch-table { width:100%; min-width:1400px; border-collapse:collapse; table-layout:fixed; font-size:13px; }
-.vch-table th, .vch-table td { border:1px solid #e5e6eb; padding:6px 8px; vertical-align:middle; }
-.vch-table thead th { background:#fafafa; font-weight:600; color:#1d2129; text-align:center; }
-.vch-table tbody tr:hover { background:#f7f8fa; }
+.vch-table th, .vch-table td { border:1px solid var(--color-border-2); padding:6px 8px; vertical-align:middle; }
+.vch-table thead th { background:var(--color-fill-1); font-weight:600; color:var(--color-text-1); text-align:center; }
+.vch-table tbody tr:hover { background:var(--color-fill-2); }
 .vch-table tbody tr.selected { background:#e8f3ff; }
 .vch-table td.center { text-align:center; }
 .vch-table td.amount { text-align:right; font-variant-numeric:tabular-nums; }
 .vch-table td.ops { }
 .vch-table td.ops a { display:block; font-size:12px; line-height:18px; }
-.period-panel { background:#fff; border:1px solid #e5e6eb; border-radius:4px; padding:10px 12px; box-shadow:0 4px 16px rgba(0,0,0,.08); min-width:300px; }
+.period-panel { background:var(--color-bg-2); border:1px solid var(--color-border-2); border-radius:4px; padding:10px 12px; box-shadow:0 4px 16px rgba(0,0,0,.08); min-width:300px; }
 .period-panel .row { display:flex; align-items:center; gap:8px; }
 .period-panel .row + .row { margin-top:8px; }
-.period-panel .label { color:#86909c; font-size:12px; }
+.period-panel .label { color:var(--color-text-3); font-size:12px; }
 .period-panel .quick a { font-size:12px; margin-right:10px; }
-.period-panel .hint { color:#86909c; font-size:12px; }
-.vch-footer { display:flex; align-items:center; justify-content:space-between; padding:8px 12px; background:#fff; border-top:1px solid #e5e6eb; }
+.period-panel .hint { color:var(--color-text-3); font-size:12px; }
+.vch-footer { display:flex; align-items:center; justify-content:space-between; padding:8px 12px; background:var(--color-bg-2); border-top:1px solid var(--color-border-2); }
 @media print { .vch-toolbar, .vch-footer { display:none; } .vch-table th, .vch-table td { border-color:#000; } }
 `;

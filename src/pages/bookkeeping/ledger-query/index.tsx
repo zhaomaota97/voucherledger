@@ -78,7 +78,7 @@ export default function LedgerQueryPage() {
   useEffect(load, [tab, account, periodKey]);
 
   const periodLabel = (
-    <span style={{ fontSize: 12, color: '#4e5969' }}>{period?.label || periodKey}</span>
+    <span style={{ fontSize: 12, color: 'var(--color-text-2)' }}>{period?.label || periodKey}</span>
   );
 
   const leafAccounts = useMemo(() => {
@@ -231,7 +231,7 @@ export default function LedgerQueryPage() {
   const currentIndex = leafAccounts.findIndex((a: any) => a.code === account);
 
   return (
-    <div style={{ padding: 12, background: '#f7f8fa', minHeight: 'calc(100vh - 60px)' }}>
+    <div style={{ padding: 12, background: 'var(--color-fill-2)', minHeight: 'calc(100vh - 60px)' }}>
       <style>{styles}</style>
 
       <Tabs activeTab={tab} onChange={setTab} type="rounded" style={{ marginBottom: 8 }}>
@@ -248,7 +248,7 @@ export default function LedgerQueryPage() {
           <div className="lq-toolbar">
             <div className="left">
               <PeriodPicker />
-              <span style={{ fontSize: 12, color: '#86909c' }}>上级科目</span>
+              <span style={{ fontSize: 12, color: 'var(--color-text-3)' }}>上级科目</span>
               <Select
                 size="small"
                 showSearch
@@ -357,7 +357,7 @@ export default function LedgerQueryPage() {
           <div className="lq-toolbar">
             <div className="left">
               <PeriodPicker />
-              <span style={{ fontSize: 12, color: '#86909c' }}>级次</span>
+              <span style={{ fontSize: 12, color: 'var(--color-text-3)' }}>级次</span>
               <Select size="small" value={level} onChange={setLevel} options={[{ label: '一级', value: 1 }, { label: '明细', value: 2 }]} style={{ width: 90 }} />
               <Button size="small" onClick={load} loading={loading}>刷新</Button>
             </div>
@@ -686,27 +686,27 @@ export default function LedgerQueryPage() {
 }
 
 const styles = `
-.lq-wrap { background: #fff; border: 1px solid #e5e6eb; }
-.lq-toolbar { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-bottom: 1px solid #e5e6eb; gap: 8px; }
+.lq-wrap { background: var(--color-bg-2); border: 1px solid var(--color-border-2); }
+.lq-toolbar { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--color-border-2); gap: 8px; }
 .lq-toolbar .left, .lq-toolbar .right { display: flex; align-items: center; gap: 8px; }
 .lq-body { display: flex; min-height: 420px; }
 .lq-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .lq-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.lq-table th, .lq-table td { border: 1px solid #e5e6eb; padding: 6px 8px; height: 34px; }
-.lq-table thead th { background: #fafafa; font-weight: 600; color: #1d2129; text-align: center; }
+.lq-table th, .lq-table td { border: 1px solid var(--color-border-2); padding: 6px 8px; height: 34px; }
+.lq-table thead th { background: var(--color-fill-1); font-weight: 600; color: var(--color-text-1); text-align: center; }
 .lq-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .lq-table td.center { text-align: center; }
 .lq-table .col-title { text-align: left; font-weight: 600; }
-.lq-table tr.lq-total td { background: #fafafa; font-weight: 600; }
+.lq-table tr.lq-total td { background: var(--color-fill-1); font-weight: 600; }
 .lq-general tbody td { height: 30px; }
-.lq-general tbody tr:nth-child(3n+2) td { border-top-color: #f2f3f5; }
-.lq-footer { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; color: #86909c; font-size: 12px; border-top: 1px solid #e5e6eb; }
+.lq-general tbody tr:nth-child(3n+2) td { border-top-color: var(--color-border-1); }
+.lq-footer { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; color: var(--color-text-3); font-size: 12px; border-top: 1px solid var(--color-border-2); }
 .lq-footer .pager { display: inline-flex; align-items: center; gap: 6px; }
-.lq-side { width: 260px; border-left: 1px solid #e5e6eb; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: #fff; }
-.lq-side .side-title { font-size: 13px; color: #1d2129; font-weight: 600; }
+.lq-side { width: 260px; border-left: 1px solid var(--color-border-2); padding: 8px; display: flex; flex-direction: column; gap: 6px; background: var(--color-bg-2); }
+.lq-side .side-title { font-size: 13px; color: var(--color-text-1); font-weight: 600; }
 .lq-side .side-list { flex: 1; overflow: auto; max-height: 520px; }
-.lq-side .side-item { padding: 4px 6px; font-size: 12px; color: #4e5969; cursor: pointer; border-radius: 3px; }
-.lq-side .side-item:hover { background: #f2f3f5; }
+.lq-side .side-item { padding: 4px 6px; font-size: 12px; color: var(--color-text-2); cursor: pointer; border-radius: 3px; }
+.lq-side .side-item:hover { background: var(--color-border-1); }
 .lq-side .side-item.active { background: #e8f3ff; color: #165dff; font-weight: 600; }
 @media print { .lq-toolbar, .lq-side, .lq-footer { display: none; } }
 `;

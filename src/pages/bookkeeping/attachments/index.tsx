@@ -88,16 +88,16 @@ export default function AttachmentsPage() {
   };
 
   return (
-    <div style={{ padding: 12, background: '#f7f8fa', minHeight: 'calc(100vh - 60px)' }}>
+    <div style={{ padding: 12, background: 'var(--color-fill-2)', minHeight: 'calc(100vh - 60px)' }}>
       <style>{`
-        .at-wrap { background: #fff; border: 1px solid #e5e6eb; padding: 12px; }
+        .at-wrap { background: var(--color-bg-2); border: 1px solid var(--color-border-2); padding: 12px; }
         .at-form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-        .at-form .lbl { width: 70px; font-size: 13px; color: #4e5969; }
+        .at-form .lbl { width: 70px; font-size: 13px; color: var(--color-text-2); }
         .at-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-        .at-table th, .at-table td { border: 1px solid #e5e6eb; padding: 6px 8px; height: 32px; }
-        .at-table thead th { background: #fafafa; font-weight: 600; text-align: left; }
+        .at-table th, .at-table td { border: 1px solid var(--color-border-2); padding: 6px 8px; height: 32px; }
+        .at-table thead th { background: var(--color-fill-1); font-weight: 600; text-align: left; }
         .at-table td.center { text-align: center; }
-        .at-bar { display: flex; justify-content: space-between; align-items: center; padding: 6px 2px; color: #86909c; font-size: 12px; }
+        .at-bar { display: flex; justify-content: space-between; align-items: center; padding: 6px 2px; color: var(--color-text-3); font-size: 12px; }
       `}</style>
 
       <div className="at-wrap">
@@ -116,7 +116,7 @@ export default function AttachmentsPage() {
             onChange={(e) => setFile(e.target.files?.[0] || null)}
             style={{ fontSize: 12 }}
           />
-          <span style={{ color: '#86909c', fontSize: 12 }}>
+          <span style={{ color: 'var(--color-text-3)', fontSize: 12 }}>
             支持 xls/xlsx/doc/docx/pdf/jpg/png 等格式，大小不超过 20MB
           </span>
           <Button type="primary" size="small" onClick={upload} loading={loading}>
@@ -152,7 +152,7 @@ export default function AttachmentsPage() {
           <tbody>
             {paged.length === 0 && (
               <tr>
-                <td colSpan={5} style={{ textAlign: 'center', color: '#86909c', padding: 20 }}>
+                <td colSpan={5} style={{ textAlign: 'center', color: 'var(--color-text-3)', padding: 20 }}>
                   暂无附件
                 </td>
               </tr>

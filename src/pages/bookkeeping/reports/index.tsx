@@ -229,8 +229,8 @@ function KdCashFlow({ rows, ytdRows, income, opening, janOpening, trial, voucher
   const showAbs = (v: number) => show(Math.abs(Number(v) || 0));
 
   return (
-    <div style={{ background: '#fff', border: '1px solid #e5e6eb' }}>
-      <div style={{ padding: '8px 10px', borderBottom: '1px solid #e5e6eb' }}>
+    <div style={{ background: 'var(--color-bg-2)', border: '1px solid var(--color-border-2)' }}>
+      <div style={{ padding: '8px 10px', borderBottom: '1px solid var(--color-border-2)' }}>
         <Space>
           <Button size="small" onClick={() => window.print()}>
             打印
@@ -242,7 +242,7 @@ function KdCashFlow({ rows, ytdRows, income, opening, janOpening, trial, voucher
       </div>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
         <thead>
-          <tr style={{ background: '#fafafa' }}>
+          <tr style={{ background: 'var(--color-fill-1)' }}>
             <th style={{ padding: 6, textAlign: 'left' }}>项目</th>
             <th style={{ width: 56 }}>行次</th>
             <th style={{ width: 110 }}>本月数</th>
@@ -258,7 +258,7 @@ function KdCashFlow({ rows, ytdRows, income, opening, janOpening, trial, voucher
             const a = L[i];
             const b = R[i];
             return (
-              <tr key={i} style={{ borderTop: '1px solid #f2f3f5' }}>
+              <tr key={i} style={{ borderTop: '1px solid var(--color-border-1)' }}>
                 <td style={{ padding: '5px 8px', fontWeight: a && a[5] ? 600 : 400 }}>{a ? a[0] : ''}</td>
                 <td style={{ textAlign: 'center' }}>{a && a[1] ? a[1] : ''}</td>
                 <td style={{ textAlign: 'right' }}>{a ? (a[5] ? show(a[2]) : showAbs(a[2])) : ''}</td>
@@ -313,14 +313,14 @@ function KdIncomeStatement({
   const show = (v: number) =>
     v ? Number(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
   return (
-    <div style={{ background: '#fff', border: '1px solid #e5e6eb' }}>
+    <div style={{ background: 'var(--color-bg-2)', border: '1px solid var(--color-border-2)' }}>
       <div
         style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           padding: '8px 10px',
-          borderBottom: '1px solid #e5e6eb',
+          borderBottom: '1px solid var(--color-border-2)',
         }}
       >
         <Space>
@@ -331,11 +331,11 @@ function KdIncomeStatement({
             导出
           </Button>
         </Space>
-        <span style={{ color: '#86909c', fontSize: 12 }}>期间 {periodKey}</span>
+        <span style={{ color: 'var(--color-text-3)', fontSize: 12 }}>期间 {periodKey}</span>
       </div>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
         <thead>
-          <tr style={{ background: '#fafafa' }}>
+          <tr style={{ background: 'var(--color-fill-1)' }}>
             <th style={{ padding: 6, textAlign: 'left' }}>项目</th>
             <th style={{ width: 77 }}>行次</th>
             <th style={{ width: 164 }}>本年累计金额</th>
@@ -344,7 +344,7 @@ function KdIncomeStatement({
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.no} style={{ borderTop: '1px solid #f2f3f5' }}>
+            <tr key={r.no} style={{ borderTop: '1px solid var(--color-border-1)' }}>
               <td style={{ padding: '6px 8px', fontWeight: r.bold ? 600 : 400 }}>{r.name}</td>
               <td style={{ textAlign: 'center' }}>{r.no}</td>
               <td style={{ textAlign: 'right', fontWeight: r.bold ? 600 : 400 }}>{show(r.ytd)}</td>
@@ -494,14 +494,14 @@ function KdBalanceSheet({
   const bold = (r: any) => r && /总计|合计/.test(r.name);
 
   return (
-    <div style={{ background: '#fff', border: '1px solid #e5e6eb' }}>
+    <div style={{ background: 'var(--color-bg-2)', border: '1px solid var(--color-border-2)' }}>
       <div
         style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           padding: '8px 10px',
-          borderBottom: '1px solid #e5e6eb',
+          borderBottom: '1px solid var(--color-border-2)',
         }}
       >
         <Space>
@@ -515,11 +515,11 @@ function KdBalanceSheet({
             导出
           </Button>
         </Space>
-        <span style={{ color: '#86909c', fontSize: 12 }}>期间 {periodKey}</span>
+        <span style={{ color: 'var(--color-text-3)', fontSize: 12 }}>期间 {periodKey}</span>
       </div>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
         <thead>
-          <tr style={{ background: '#fafafa' }}>
+          <tr style={{ background: 'var(--color-fill-1)' }}>
             <th style={{ width: 324, padding: 6 }}>资产</th>
             <th style={{ width: 77 }}>行次</th>
             <th style={{ width: 164 }}>期末数</th>
@@ -535,7 +535,7 @@ function KdBalanceSheet({
             const a = left[i];
             const b = right[i];
             return (
-              <tr key={i} style={{ borderTop: '1px solid #f2f3f5' }}>
+              <tr key={i} style={{ borderTop: '1px solid var(--color-border-1)' }}>
                 <td style={{ padding: '6px 8px', fontWeight: bold(a) ? 600 : 400 }}>{a?.name || ''}</td>
                 <td style={{ textAlign: 'center' }}>{a?.no ?? ''}</td>
                 <td style={{ textAlign: 'right', fontWeight: bold(a) ? 600 : 400 }}>{a ? show(a.ending) : ''}</td>
@@ -1037,7 +1037,7 @@ export default function ReportsPage() {
     <div>
       {articulationCard}
       <div style={{ padding: '0 0 8px', display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span style={{ fontSize: 12, color: '#86909c' }}>查询期间</span>
+        <span style={{ fontSize: 12, color: 'var(--color-text-3)' }}>查询期间</span>
         <PeriodPicker />
       </div>
       <Tabs activeTab={tab} onChange={setTab}>

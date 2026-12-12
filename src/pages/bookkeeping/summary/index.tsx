@@ -75,17 +75,17 @@ export default function VoucherSummaryPage() {
   };
 
   return (
-    <div style={{ padding: 12, background: '#f7f8fa', minHeight: 'calc(100vh - 60px)' }}>
+    <div style={{ padding: 12, background: 'var(--color-fill-2)', minHeight: 'calc(100vh - 60px)' }}>
       <style>{`
-        .vs-wrap { background: #fff; border: 1px solid #e5e6eb; }
-        .vs-toolbar { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-bottom: 1px solid #e5e6eb; }
+        .vs-wrap { background: var(--color-bg-2); border: 1px solid var(--color-border-2); }
+        .vs-toolbar { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--color-border-2); }
         .vs-toolbar .left, .vs-toolbar .right { display: flex; align-items: center; gap: 8px; }
         .vs-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-        .vs-table th, .vs-table td { border: 1px solid #e5e6eb; padding: 6px 8px; height: 34px; }
-        .vs-table thead th { background: #fafafa; font-weight: 600; text-align: center; }
+        .vs-table th, .vs-table td { border: 1px solid var(--color-border-2); padding: 6px 8px; height: 34px; }
+        .vs-table thead th { background: var(--color-fill-1); font-weight: 600; text-align: center; }
         .vs-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
-        .vs-table tr.total td { background: #fafafa; font-weight: 600; }
-        .vs-footer { padding: 6px 10px; color: #86909c; font-size: 12px; border-top: 1px solid #e5e6eb; }
+        .vs-table tr.total td { background: var(--color-fill-1); font-weight: 600; }
+        .vs-footer { padding: 6px 10px; color: var(--color-text-3); font-size: 12px; border-top: 1px solid var(--color-border-2); }
         @media print { .vs-toolbar, .vs-footer { display: none; } }
       `}</style>
 
@@ -93,10 +93,10 @@ export default function VoucherSummaryPage() {
         <div className="vs-toolbar">
           <div className="left">
             <PeriodPicker />
-            <span style={{ fontSize: 12, color: '#4e5969' }}>
+            <span style={{ fontSize: 12, color: 'var(--color-text-2)' }}>
               {`${periodKey}-01 至 ${periodKey}-${new Date(Number(periodKey.slice(0, 4)), Number(periodKey.slice(5, 7)), 0).getDate()}`}
             </span>
-            <span style={{ fontSize: 12, color: '#86909c' }}>
+            <span style={{ fontSize: 12, color: 'var(--color-text-3)' }}>
               「凭证总张数：{periodVouchers.length} 张，附件总张数：{attachTotal} 张」
             </span>
           </div>

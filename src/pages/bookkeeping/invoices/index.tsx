@@ -386,10 +386,10 @@ export default function InvoicesPage() {
                 key={doc.id}
                 style={{
                   width: 168,
-                  border: '1px solid var(--color-border-2, #e5e6eb)',
+                  border: '1px solid var(--color-border-2, var(--color-border-2))',
                   borderRadius: 6,
                   padding: 8,
-                  background: '#fff',
+                  background: 'var(--color-bg-2)',
                 }}
               >
                 {isImageAttachment(doc) ? (
@@ -401,10 +401,10 @@ export default function InvoicesPage() {
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      background: 'var(--color-fill-2, #f2f3f5)',
+                      background: 'var(--color-fill-2, var(--color-border-1))',
                       borderRadius: 4,
                       fontSize: 12,
-                      color: '#4e5969',
+                      color: 'var(--color-text-2)',
                     }}
                   >
                     PDF 文件

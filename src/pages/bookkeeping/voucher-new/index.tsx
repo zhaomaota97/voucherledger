@@ -1392,7 +1392,7 @@ function ymd(d: Date) {
 }
 
 const styles = `
-.vp-page { background: #f4f4f4; min-height: 100vh; padding: 12px 16px 40px; }
+.vp-page { background: var(--color-fill-2); min-height: 100vh; padding: 12px 16px 40px; }
 .vp-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .vp-toolbar .left { display: flex; gap: 8px; }
 .vp-toolbar .right { display: flex; gap: 8px; align-items: center; }
