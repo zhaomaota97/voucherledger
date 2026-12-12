@@ -252,9 +252,9 @@ export default function AttachViewer({
           {typeof attachCount === 'number' && attachCount !== linked.length && (
             <span
               style={{ marginLeft: 6, color: '#ff7d00' }}
-              title="附单据张数来自金蝶凭证，含未上传影像的纸质单据"
+              title="附单据是金蝶凭证上手工填写的张数（含纸质单据），不等于上传的影像数量；金蝶对该凭证同样只显示 1 个影像"
             >
-              （附单据 {attachCount} 张）
+              （附单据 {attachCount} 张，其中 {Math.max(attachCount - linked.length, 0)} 张为纸质/未上传影像）
             </span>
           )}
         </span>
