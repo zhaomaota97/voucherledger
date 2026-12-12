@@ -935,7 +935,7 @@ export default function ReportsPage() {
       Message.info(`${reportTitle}没有可导出的数据`);
       return;
     }
-    downloadCsv(`${reportTitle}-${enterprise.shortName}-${enterprise.period}.csv`, headers, rows);
+    downloadCsv(`${reportTitle}-${enterprise.shortName || enterprise.name}-${enterprise.period}.csv`, headers, rows);
     Message.success(`已导出 ${reportTitle}（${rows.length} 行）`);
   };
 
@@ -944,7 +944,7 @@ export default function ReportsPage() {
     if (!builder) return;
     const { headers, rows } = builder();
     await downloadExcel(
-      `${reportTitle}-${enterprise.shortName}-${enterprise.period}.xlsx`,
+      `${reportTitle}-${enterprise.shortName || enterprise.name}-${enterprise.period}.xlsx`,
       headers,
       rows,
       reportTitle
