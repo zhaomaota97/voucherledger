@@ -75,7 +75,7 @@ interface DetailLine {
 
 
 /** 金蝶「现金流量表」：左 经营/投资/筹资，右 补充资料，8 列 */
-function KdCashFlow({ rows, ytdRows, income, opening, janOpening, trial, vouchers, yearVouchers }: { rows: any[]; ytdRows?: any[]; income: any; opening: any[]; janOpening?: any[]; trial?: any[]; vouchers?: any[]; yearVouchers?: any[] }) {
+function KdCashFlow({ rows, ytdRows, income, opening, janOpening, trial, vouchers, yearVouchers, onExport }: { rows: any[]; ytdRows?: any[]; income: any; opening: any[]; janOpening?: any[]; trial?: any[]; vouchers?: any[]; yearVouchers?: any[]; onExport?: () => void }) {
   let recvDelta = 0;
   let payDelta = 0;
   let recvDeltaYtd = 0;
@@ -233,7 +233,7 @@ function KdCashFlow({ rows, ytdRows, income, opening, janOpening, trial, voucher
           <Button size="small" onClick={() => window.print()}>
             打印
           </Button>
-          <Button size="small" onClick={() => Message.info('导出：下一轮实现')}>
+          <Button size="small" onClick={() => onExport && onExport()}>
             导出
           </Button>
         </Space>
@@ -279,10 +279,12 @@ function KdIncomeStatement({
   periodKey,
   income,
   ytd,
+  onExport,
 }: {
   periodKey: string;
   income: any;
   ytd: any;
+  onExport?: () => void;
 }) {
   const n = (v: any) => Number(v) || 0;
   const rows = [
@@ -323,7 +325,7 @@ function KdIncomeStatement({
           <Button size="small" onClick={() => window.print()}>
             打印
           </Button>
-          <Button size="small" onClick={() => Message.info('导出：下一轮实现')}>
+          <Button size="small" onClick={() => onExport && onExport()}>
             导出
           </Button>
         </Space>
@@ -365,6 +367,7 @@ function KdBalanceSheet({
   liabilityEquityOpeningTotal,
   trial = [],
   janOpening = [],
+  onExport,
 }: {
   periodKey: string;
   assets: any[];
@@ -376,6 +379,7 @@ function KdBalanceSheet({
   liabilityEquityOpeningTotal?: number;
   trial?: any[];
   janOpening?: any[];
+  onExport?: () => void;
 }) {
   const pick = (rows: any[], prefixes: string[], key: 'ending' | 'opening') =>
     rows
@@ -505,7 +509,7 @@ function KdBalanceSheet({
           <Button size="small" onClick={() => Message.info('报表重分类：下一轮实现')}>
             报表重分类
           </Button>
-          <Button size="small" onClick={() => Message.info('导出：下一轮实现')}>
+          <Button size="small" onClick={() => onExport && onExport()}>
             导出
           </Button>
         </Space>
@@ -1045,7 +1049,7 @@ export default function ReportsPage() {
       </Tabs.TabPane>
 
       <Tabs.TabPane key="cash" title="现金流量表">
-        <KdCashFlow rows={cashRows as any} ytdRows={cashRowsYtd as any} income={income as any} opening={opening as any} janOpening={janOpeningRows as any} trial={trialBalance as any} vouchers={vouchers as any} yearVouchers={cashFlowYearVouchers as any} />
+        <KdCashFlow rows={cashRows as any} ytdRows={cashRowsYtd as any} income={income as any} opening={opening as any} janOpening={janOpeningRows as any} trial={trialBalance as any} vouchers={vouchers as any} yearVouchers={cashFlowYearVouchers as any} onExport={() => handleExport('现金流量表')} />
       </Tabs.TabPane>
 
 
