@@ -554,6 +554,56 @@ export default function VoucherNewPage() {
     Message.info(`已按模板「${tpl.name}」带入科目，请填金额`);
   };
 
+  /** 红字冲销：复制当前凭证，金额取负，生成一张冲销凭证 */
+  const reverseVoucher = () => {
+    if (locked) {
+      Message.warning('期间已结账，不能红字冲销');
+      return;
+    }
+    if (!currentVoucher) {
+      Message.warning('请先保存凭证，再红字冲销');
+      return;
+    }
+    Modal.confirm({
+      title: '红字冲销这张凭证？',
+      content: `将按 ${currentVoucher.number} 生成一张金额为负的冲销凭证，原凭证保留。`,
+      okText: '确认冲销',
+      cancelText: '取消',
+      onOk: () => {
+        const tag = (period?.key || '2026-11').replace('-', '');
+        const prefix = `${word}-${tag}-`;
+        const maxSeq = (data.vouchers || [])
+          .filter((v: any) => String(v.number || '').startsWith(prefix))
+          .reduce((max: number, v: any) => {
+            const tail = Number(String(v.number).slice(prefix.length));
+            return Number.isFinite(tail) && tail > max ? tail : max;
+          }, 0);
+        const nextNumber = `${prefix}${String(maxSeq + 1).padStart(3, '0')}`;
+        const reversal = {
+          ...currentVoucher,
+          id: `v-reverse-${Date.now()}`,
+          number: nextNumber,
+          summary: `冲销 ${currentVoucher.number} ${currentVoucher.summary || ''}`.trim(),
+          status: 'draft',
+          source: 'manual',
+          templateName: '红字冲销',
+          invoiceIds: [],
+          attachCount: 0,
+          createdAt: new Date().toISOString(),
+          entries: (currentVoucher.entries || []).map((entry: any, index: number) => ({
+            ...entry,
+            id: `${currentVoucher.id}-r${index}`,
+            debit: -Math.abs(Number(entry.debit) || 0),
+            credit: -Math.abs(Number(entry.credit) || 0),
+          })),
+        };
+        patchAll((current: any) => ({ ...current, vouchers: [...current.vouchers, reversal] }));
+        Message.success(`已生成红字冲销凭证 ${nextNumber}`);
+        setCurrentId(reversal.id);
+      },
+    });
+  };
+
   const save = (andNew = false) => {
     const filled = rows.filter((r) => r.accountCode || num(r.debit) || num(r.credit));
     if (!filled.length) {
@@ -791,12 +841,15 @@ export default function VoucherNewPage() {
                   setOptionsOpen(true);
                 } else if (key === 'print-cfg') {
                   window.print();
+                } else if (key === 'reverse') {
+                  reverseVoucher();
                 } else if (key === 'print') {
                   window.print();
                 }
               }}>
                 <Menu.Item key="tpl">从模板生成凭证</Menu.Item>
                 <Menu.Item key="save-tpl">保存为凭证模板</Menu.Item>
+                <Menu.Item key="reverse">红字冲销</Menu.Item>
                 <Menu.Item key="options">选项</Menu.Item>
                 <Menu.Item key="print">打印</Menu.Item>
                 <Menu.Item key="print-cfg">打印设置</Menu.Item>
@@ -807,6 +860,25 @@ export default function VoucherNewPage() {
               更多 <IconDown />
             </Button>
           </Dropdown>
+          <a
+            style={{ marginLeft: 8, fontSize: 12, color: 'var(--color-text-3)' }}
+            onClick={() =>
+              Modal.info({
+                title: '如何快捷录入',
+                content: (
+                  <div style={{ lineHeight: 1.9, fontSize: 13 }}>
+                    <div>Ctrl+S 保存 · F12 保存并新增</div>
+                    <div>Ctrl+L 从模板生成 · Ctrl+F7 计算器</div>
+                    <div>= 自动平衡 · 空格 借贷互换</div>
+                    <div>小键盘 / 复制首条摘要 · 小键盘 . 复制上条摘要</div>
+                    <div>F7 选择会计科目 · Enter 下一格</div>
+                  </div>
+                ),
+              })
+            }
+          >
+            如何快捷录入
+          </a>
         </div>
         <div className="right">
           <Button size="small" type={extras === 'qty' ? 'primary' : 'secondary'} onClick={() => setExtras(extras === 'qty' ? 'none' : 'qty')}>
