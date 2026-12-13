@@ -151,8 +151,9 @@ function AmountCell({
       const frac = Number((fracPart.replace(/[^\d]/g, '') + '00').slice(0, 2)) || 0;
       return int * 100 + frac;
     }
+    // 普通金额输入器语义：没有小数点时按「元」理解（1234 → 1234.00）
     const digits = s.replace(/[^\d]/g, '');
-    return Number(digits.slice(-11) || 0);
+    return Number(digits.slice(-11) || 0) * 100;
   };
 
   const negative = Number(text) < 0;
@@ -208,6 +209,9 @@ function AmountCell({
             value={raw}
             onFocus={onFocus}
             onChange={handleChange}
+            onBlur={() => {
+              setRaw(text === '0.00' ? '' : text);
+            }}
             onKeyDown={handleKey}
             inputMode="decimal"
             readOnly={readOnly}
@@ -1790,7 +1794,7 @@ const styles = `
 .amt-input::selection { background: transparent; color: transparent; }
 .amt-caret { position: absolute; top: 14%; height: 72%; width: 2px; background: #165dff; animation: amt-blink 1.05s steps(1) infinite; pointer-events: none; }
 @keyframes amt-blink { 50% { opacity: 0; } }
-.amt-input { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; outline: none; background: transparent; color: transparent; caret-color: #165dff; text-align: right; padding: 0 2px; font-size: 16px; }
+.amt-input { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; outline: none; background: #fff; color: #1d2129; caret-color: #165dff; text-align: right; padding: 0 6px; font-size: 17px; font-family: tahoma, Arial, sans-serif; }
 
 .total-label { text-align: right; padding-right: 8px; font-weight: 600; }
 .total .digits span { font-weight: 600; }
