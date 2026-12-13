@@ -135,72 +135,71 @@ function AmountCell({
   const inputRef = useRef<HTMLInputElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const emitted = useRef<string>('');
-  // 当前光标所在的格子：0=亿 … 10=分
-  const [col, setCol] = useState(10);
   const negative = Number(text) < 0;
 
-  const fromText = (raw: string) => {
+  const toDigits = (raw: string) => {
     const value = Number(raw) || 0;
     const cents = value ? Math.round(Math.abs(value) * 100) : 0;
-    const s = cents ? String(cents).slice(-11) : '';
-    return s.padStart(11, ' ').split('');
+    return cents ? String(cents).slice(-11) : '';
   };
 
-  // 自己改的不要回灌（否则中间的 0 会被数字归一化吃掉）
-  const [cells, setCells] = useState<string[]>(() => fromText(text));
+  // 金额按「分」为单位的数字串，光标是字符串里的插入位置
+  const [digits, setDigits] = useState<string>(() => toDigits(text));
+  const [caret, setCaret] = useState<number>(digits.length);
+
   useEffect(() => {
-    if (text !== emitted.current) setCells(fromText(text));
+    if (text !== emitted.current) {
+      const next = toDigits(text);
+      setDigits(next);
+      setCaret(next.length);
+    }
   }, [text]);
 
-  const commit = (next: string[]) => {
-    setCells(next);
-    const cents = next.reduce((acc, ch) => acc * 10 + (ch === ' ' ? 0 : Number(ch)), 0);
-    const num = cents / 100;
+  const commit = (nextDigits: string, nextCaret: number) => {
+    const trimmed = nextDigits.replace(/^0+/, '').slice(-11);
+    setDigits(trimmed);
+    setCaret(Math.max(0, Math.min(trimmed.length, nextCaret)));
+    const num = trimmed ? Number(trimmed) / 100 : 0;
     const value = `${negative && num ? '-' : ''}${num.toFixed(2)}`;
     emitted.current = value;
     onChange(value);
   };
 
-  const writeDigit = (digit: string) => {
-    const next = [...cells];
-    next[col] = digit;
-    commit(next);
-    setCol((c) => Math.max(0, c - 1));
+  const cells = digits.padStart(11, ' ').split('');
+  const pad = 11 - digits.length;
+  const caretCol = Math.max(0, Math.min(11, pad + caret));
+
+  const insertDigit = (d: string) => {
+    const next = (digits.slice(0, caret) + d + digits.slice(caret)).slice(-11);
+    const nextCaret = Math.min(11, caret + 1 + Math.max(0, digits.length + 1 - 11));
+    commit(next, nextCaret);
   };
 
   const handleKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (/^[0-9]$/.test(e.key)) {
       e.preventDefault();
-      writeDigit(e.key);
+      insertDigit(e.key);
       return;
     }
     if (e.key === 'Backspace') {
       e.preventDefault();
-      let i = cells.length - 1;
-      while (i >= 0 && cells[i] === ' ') i -= 1;
-      if (i >= 0) {
-        const next = [...cells];
-        next[i] = ' ';
-        commit(next);
-        setCol(i);
-      }
+      if (!caret) return;
+      commit(digits.slice(0, caret - 1) + digits.slice(caret), caret - 1);
       return;
     }
     if (e.key === 'Delete') {
       e.preventDefault();
-      const next = [...cells];
-      next[col] = ' ';
-      commit(next);
+      commit(digits.slice(0, caret) + digits.slice(caret + 1), caret);
       return;
     }
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      setCol((c) => Math.max(0, c - 1));
+      setCaret((c) => Math.max(0, c - 1));
       return;
     }
     if (e.key === 'ArrowRight') {
       e.preventDefault();
-      setCol((c) => Math.min(10, c + 1));
+      setCaret((c) => Math.min(digits.length, c + 1));
       return;
     }
     onKeyDown(e);
@@ -211,8 +210,10 @@ function AmountCell({
     onFocus();
     const box = wrapRef.current?.getBoundingClientRect();
     const x = event.clientX - (box ? box.left : 0);
-    const nextCol = box ? Math.min(10, Math.max(0, Math.floor((x / box.width) * 11))) : 10;
-    setCol(nextCol);
+    const col = box ? Math.min(10, Math.max(0, Math.floor((x / box.width) * 11))) : 10;
+    // 点第几格 → 光标放在那一格数字之后
+    const nextCaret = Math.max(0, Math.min(digits.length, col - pad + 1));
+    setCaret(nextCaret);
     setTimeout(() => inputRef.current?.focus(), 0);
   };
 
@@ -227,7 +228,7 @@ function AmountCell({
           ))}
         </div>
         {active && !readOnly && (
-          <i className="amt-caret" style={{ left: `${(col / 11) * 100}%` }} aria-hidden />
+          <i className="amt-caret" style={{ left: `${(caretCol / 11) * 100}%` }} aria-hidden />
         )}
         {active && (
           <input
