@@ -6,10 +6,10 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_db
@@ -300,3 +300,23 @@ def put_state(body: dict, user: User = Depends(current_user), db: Session = Depe
             )
     db.commit()
     return {"ok": True, "vouchers": written, "updatedAt": datetime.now().isoformat(timespec="seconds")}
+
+
+@router.post("/state/reset-maker")
+def reset_maker(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """一次性维护：清空历史凭证被误回填的制单人（只清今天之前创建的凭证）。"""
+    ids = user_enterprise_ids(db, user)
+    if not ids:
+        return {"ok": True, "cleared": 0}
+    cutoff = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    result = db.execute(
+        update(Voucher)
+        .where(
+            Voucher.enterprise_id.in_(ids),
+            Voucher.created_at < cutoff,
+            Voucher.created_by.is_not(None),
+        )
+        .values(created_by=None)
+    )
+    db.commit()
+    return {"ok": True, "cleared": result.rowcount or 0}
