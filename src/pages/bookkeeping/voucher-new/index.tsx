@@ -134,73 +134,87 @@ function AmountCell({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const [caret, setCaret] = useState(11);
+  // 当前光标所在的格子：0=亿 … 10=分
+  const [col, setCol] = useState(10);
 
-  /** 把输入框里的光标位置换算成第几格（0..11，11 表示最后面） */
-  const syncCaret = () => {
-    const el = inputRef.current;
-    if (!el) return;
-    const sel = el.selectionStart ?? el.value.length;
-    const raw = el.value;
-    const cents = Math.round(Math.abs(Number(raw) || 0) * 100);
-    const len = cents ? String(cents).length : 0;
-    const before = raw.slice(0, sel).replace(/\D/g, '').length;
-    const col = 11 - (len - before);
-    setCaret(Math.max(0, Math.min(11, col)));
+  const negative = Number(text) < 0;
+  const cells = (() => {
+    const value = Number(text) || 0;
+    const cents = value ? Math.round(Math.abs(value) * 100) : 0;
+    const raw = cents ? String(cents).slice(-11) : '';
+    return raw.padStart(11, ' ').split('');
+  })();
+
+  const writeCells = (next: string[]) => {
+    const joined = next.join('').replace(/\s+/g, '');
+    const num = joined ? Number(joined) / 100 : 0;
+    onChange(`${negative && num ? '-' : ''}${num.toFixed(2)}`);
   };
 
-  /** 点第几格 → 把光标放到对应数字后 */
-  const placeCaretAtColumn = (col: number) => {
-    const el = inputRef.current;
-    if (!el) return;
-    const raw = el.value;
-    const cents = Math.round(Math.abs(Number(raw) || 0) * 100);
-    const len = cents ? String(cents).length : 0;
-    const pad = Math.max(0, 11 - len);
-    const digitIdx = col - pad;
-    if (digitIdx <= 0) {
-      el.setSelectionRange(0, 0);
-    } else {
-      let seen = 0;
-      let pos = raw.length;
-      for (let i = 0; i < raw.length; i += 1) {
-        if (/\d/.test(raw[i])) {
-          seen += 1;
-          if (seen === digitIdx) {
-            pos = i + 1;
-            break;
-          }
-        }
-      }
-      el.setSelectionRange(pos, pos);
+  /** 金蝶式：在当前格写入数字，光标左移一格（从「分」往「亿」填） */
+  const writeDigit = (digit: string) => {
+    const next = [...cells];
+    next[col] = digit;
+    writeCells(next);
+    setCol((c) => Math.max(0, c - 1));
+  };
+
+  const handleKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (/^[0-9]$/.test(e.key)) {
+      e.preventDefault();
+      writeDigit(e.key);
+      return;
     }
-    syncCaret();
+    if (e.key === 'Backspace') {
+      e.preventDefault();
+      let i = cells.length - 1;
+      while (i >= 0 && cells[i] === ' ') i -= 1;
+      if (i >= 0) {
+        const next = [...cells];
+        next[i] = ' ';
+        writeCells(next);
+        setCol(i);
+      }
+      return;
+    }
+    if (e.key === 'Delete') {
+      e.preventDefault();
+      const next = [...cells];
+      next[col] = ' ';
+      writeCells(next);
+      return;
+    }
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setCol((c) => Math.max(0, c - 1));
+      return;
+    }
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      setCol((c) => Math.min(10, c + 1));
+      return;
+    }
+    onKeyDown(e);
   };
 
   const handleCellClick = (event: React.MouseEvent<HTMLTableCellElement>) => {
+    if (readOnly) return;
     onFocus();
     const box = wrapRef.current?.getBoundingClientRect();
     const x = event.clientX - (box ? box.left : 0);
-    const col = box ? Math.min(11, Math.max(0, Math.floor((x / box.width) * 11))) : 11;
-    setTimeout(() => {
-      inputRef.current?.focus();
-      placeCaretAtColumn(col);
-    }, 0);
+    const nextCol = box ? Math.min(10, Math.max(0, Math.floor((x / box.width) * 11))) : 10;
+    setCol(nextCol);
+    setTimeout(() => inputRef.current?.focus(), 0);
   };
-
-  const value = Number(text) || 0;
-  const cents = value ? Math.round(Math.abs(value) * 100) : 0;
-  const rawDigits = cents ? String(cents).slice(-11) : '';
-  const cells = rawDigits.padStart(11, ' ').split('');
 
   return (
     <td
       className={`amt-cell${active ? ' active' : ''}`}
       colSpan={11}
-      onClick={readOnly ? undefined : handleCellClick}
+      onClick={handleCellClick}
     >
       <div className="amt-wrap" ref={wrapRef}>
-        <div className={`amt-digits${value < 0 ? ' negative' : ''}`}>
+        <div className={`amt-digits${negative ? ' negative' : ''}`}>
           {cells.map((ch, i) => (
             <span key={i} className="amt-digit">
               {ch !== ' ' ? ch : ''}
@@ -208,11 +222,7 @@ function AmountCell({
           ))}
         </div>
         {active && !readOnly && (
-          <i
-            className="amt-caret"
-            style={{ left: `${(caret / 11) * 100}%` }}
-            aria-hidden
-          />
+          <i className="amt-caret" style={{ left: `${(col / 11) * 100}%` }} aria-hidden />
         )}
         {active && (
           <input
@@ -222,29 +232,10 @@ function AmountCell({
             }}
             className="amt-input"
             value={text}
-            onFocus={() => {
-              onFocus();
-              syncCaret();
-            }}
-            onSelect={syncCaret}
-            onKeyUp={syncCaret}
-            onChange={(e) => {
-              let cleaned = e.target.value.replace(/[^0-9.\-]/g, '');
-              cleaned = cleaned.replace(/(?!^)-/g, '');
-              const firstDot = cleaned.indexOf('.');
-              if (firstDot >= 0) {
-                cleaned =
-                  cleaned.slice(0, firstDot + 1) + cleaned.slice(firstDot + 1).replace(/\./g, '');
-              }
-              if (Math.abs(parseFloat(cleaned) || 0) >= 1e8) {
-                Message.warning('单笔金额不能超过 99,999,999.99');
-                return;
-              }
-              onChange(cleaned);
-              requestAnimationFrame(syncCaret);
-            }}
-            onKeyDown={onKeyDown}
-            inputMode="decimal"
+            onFocus={onFocus}
+            onChange={() => undefined}
+            onKeyDown={handleKey}
+            inputMode="numeric"
             readOnly={readOnly}
             autoFocus
           />
@@ -1710,7 +1701,7 @@ const styles = `
 .cell-input:focus, .amt-cell.active { background: #f2f8ff; }
 .cell-input.num { text-align: right; }
 .amt-cell { position: relative; padding: 0; cursor: text; }
-.amt-wrap {
+.amt-wrap { position: relative; width: 100%; height: 100%; }
   position: relative; width: 100%; height: 100%;
   background-image:
     linear-gradient(to right, #cbe9f7 0 1px, transparent 1px),
@@ -1721,7 +1712,10 @@ const styles = `
   background-position: 27.2727% 0, 54.5455% 0, 81.8182% 0;
 }
 .amt-digits { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); width: 100%; height: 100%; }
-.amt-digit { min-width: 0; height: 100%; display: flex; align-items: center; justify-content: center; box-sizing: border-box; font-family: tahoma, 'Microsoft Yahei', sans-serif; font-weight: 700; font-size: 14px; color: #1d2129; }
+.amt-digit { min-width: 0; height: 100%; display: flex; align-items: center; justify-content: center; box-sizing: border-box; border-right: 1px solid #e9e9e9; font-family: tahoma, 'Microsoft Yahei', sans-serif; font-weight: 700; font-size: 14px; color: #1d2129; }
+.amt-digit:nth-child(3), .amt-digit:nth-child(6) { border-right-color: #a7d9f5; }
+.amt-digit:nth-child(9) { border-right-color: #edb9b9; }
+.amt-digit:last-child { border-right: 0; }
 .amt-caret { position: absolute; top: 14%; height: 72%; width: 2px; background: #165dff; animation: amt-blink 1.05s steps(1) infinite; pointer-events: none; }
 @keyframes amt-blink { 50% { opacity: 0; } }
 .amt-input { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; outline: none; background: transparent; color: transparent; caret-color: transparent; padding: 0; font-size: 16px; }
