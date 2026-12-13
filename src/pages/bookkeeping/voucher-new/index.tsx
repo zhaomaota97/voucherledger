@@ -607,6 +607,13 @@ export default function VoucherNewPage() {
     }
     const targetRow = rows[ri];
     const targetField = order[fi];
+
+    // 跳到会计科目列：直接打开科目选择器（金蝶回车即选科目）
+    if (targetField === 'account') {
+      setActive(cellId(targetRow.key, 'account'));
+      setPickerRow(targetRow.key);
+      return;
+    }
     // 金额格只有处于 active 时才渲染 input，必须先切 active 再聚焦
     if (targetField === 'debit' || targetField === 'credit') {
       setActive(cellId(targetRow.key, targetField));
