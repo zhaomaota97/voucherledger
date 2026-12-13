@@ -645,7 +645,8 @@ export default function VoucherNewPage() {
   const save = (andNew = false) => {
     const filled = rows.filter((r) => r.accountCode || num(r.debit) || num(r.credit));
     if (!filled.length) {
-      Message.error('至少填一行分录');
+      const touched = rows.some((r) => r.summary || r.accountCode || r.debit || r.credit);
+      Message.error(touched ? '请填写会计科目和金额' : '至少填一行分录');
       return;
     }
     for (const r of filled) {
