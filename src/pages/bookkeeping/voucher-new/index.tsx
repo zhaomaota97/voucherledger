@@ -131,17 +131,87 @@ function AmountCell({
   readOnly?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [caret, setCaret] = useState(11);
+
+  /** 把输入框里的光标位置换算成第几格（0..11，11 表示最后面） */
+  const syncCaret = () => {
+    const el = inputRef.current;
+    if (!el) return;
+    const sel = el.selectionStart ?? el.value.length;
+    const raw = el.value;
+    const cents = Math.round(Math.abs(Number(raw) || 0) * 100);
+    const len = cents ? String(cents).length : 0;
+    const before = raw.slice(0, sel).replace(/\D/g, '').length;
+    const col = 11 - (len - before);
+    setCaret(Math.max(0, Math.min(11, col)));
+  };
+
+  /** 点第几格 → 把光标放到对应数字后 */
+  const placeCaretAtColumn = (col: number) => {
+    const el = inputRef.current;
+    if (!el) return;
+    const raw = el.value;
+    const cents = Math.round(Math.abs(Number(raw) || 0) * 100);
+    const len = cents ? String(cents).length : 0;
+    const pad = Math.max(0, 11 - len);
+    const digitIdx = col - pad;
+    if (digitIdx <= 0) {
+      el.setSelectionRange(0, 0);
+    } else {
+      let seen = 0;
+      let pos = raw.length;
+      for (let i = 0; i < raw.length; i += 1) {
+        if (/\d/.test(raw[i])) {
+          seen += 1;
+          if (seen === digitIdx) {
+            pos = i + 1;
+            break;
+          }
+        }
+      }
+      el.setSelectionRange(pos, pos);
+    }
+    syncCaret();
+  };
+
+  const handleCellClick = (event: React.MouseEvent<HTMLTableCellElement>) => {
+    onFocus();
+    const box = wrapRef.current?.getBoundingClientRect();
+    const x = event.clientX - (box ? box.left : 0);
+    const col = box ? Math.min(11, Math.max(0, Math.floor((x / box.width) * 11))) : 11;
+    setTimeout(() => {
+      inputRef.current?.focus();
+      placeCaretAtColumn(col);
+    }, 0);
+  };
+
+  const value = Number(text) || 0;
+  const cents = value ? Math.round(Math.abs(value) * 100) : 0;
+  const rawDigits = cents ? String(cents).slice(-11) : '';
+  const cells = rawDigits.padStart(11, ' ').split('');
+
   return (
     <td
       className={`amt-cell${active ? ' active' : ''}`}
       colSpan={11}
-      onClick={() => {
-        onFocus();
-        setTimeout(() => inputRef.current?.focus(), 0);
-      }}
+      onClick={readOnly ? undefined : handleCellClick}
     >
-      <div className="amt-wrap">
-        <MoneyDigits text={text} caret={active && !readOnly} />
+      <div className="amt-wrap" ref={wrapRef}>
+        <div className={`amt-digits${value < 0 ? ' negative' : ''}`}>
+          {cells.map((ch, i) => (
+            <span key={i} className="amt-digit">
+              {ch !== ' ' ? ch : ''}
+            </span>
+          ))}
+        </div>
+        {active && !readOnly && (
+          <i
+            className="amt-caret"
+            style={{ left: `${(caret / 11) * 100}%` }}
+            aria-hidden
+          />
+        )}
         {active && (
           <input
             ref={(el) => {
@@ -150,7 +220,12 @@ function AmountCell({
             }}
             className="amt-input"
             value={text}
-            onFocus={onFocus}
+            onFocus={() => {
+              onFocus();
+              syncCaret();
+            }}
+            onSelect={syncCaret}
+            onKeyUp={syncCaret}
             onChange={(e) => {
               let cleaned = e.target.value.replace(/[^0-9.\-]/g, '');
               cleaned = cleaned.replace(/(?!^)-/g, '');
@@ -164,6 +239,7 @@ function AmountCell({
                 return;
               }
               onChange(cleaned);
+              requestAnimationFrame(syncCaret);
             }}
             onKeyDown={onKeyDown}
             inputMode="decimal"
@@ -1610,7 +1686,7 @@ const styles = `
 .amt-digits { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); width: 100%; height: 100%; }
 .amt-digit { min-width: 0; height: 100%; display: flex; align-items: center; justify-content: center; box-sizing: border-box; border-right: 1px solid #e5e6eb; font-family: tahoma, 'Microsoft Yahei', sans-serif; font-weight: 700; font-size: 14px; color: #1d2129; }
 .amt-digit:last-child { border-right: 0; }
-.amt-caret { display: inline-block; width: 1px; height: 16px; background: #165dff; animation: amt-blink 1.05s steps(1) infinite; }
+.amt-caret { position: absolute; top: 14%; height: 72%; width: 2px; background: #165dff; animation: amt-blink 1.05s steps(1) infinite; pointer-events: none; }
 @keyframes amt-blink { 50% { opacity: 0; } }
 .amt-input { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; outline: none; background: transparent; color: transparent; caret-color: transparent; padding: 0; font-size: 16px; }
 
