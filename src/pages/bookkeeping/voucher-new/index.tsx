@@ -1781,7 +1781,7 @@ function ymd(d: Date) {
 }
 
 const styles = `
-.vp-page { background: var(--color-fill-2); min-height: calc(100vh - 96px); padding: 12px 16px 20px; display: flex; flex-direction: column; }
+.vp-page { background: var(--color-fill-2); min-height: calc(100vh - 104px); padding: 10px 16px 8px; display: flex; flex-direction: column; }
 .vp-page > .vp-sheet { flex: 1 1 auto; }
 .vp-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .vp-toolbar .left { display: flex; gap: 8px; }
@@ -1809,7 +1809,7 @@ const styles = `
 .vp-table th:first-child, .vp-table td:first-child { border-left-width: 2px; }
 .vp-table th:last-child, .vp-table td:last-child { border-right-width: 2px; }
 .vp-table { flex: 1 1 auto; }
-.vp-table td { height: auto; min-height: 60px; padding: 8px 0; vertical-align: middle; }
+.vp-table td { height: auto; min-height: 56px; padding: 6px 0; vertical-align: middle; }
 .vp-table tbody tr { height: auto; }
 .amt-digits.negative .amt-digit { color: #f53f3f; }
 .amt-static { width: 100%; height: 100%; display: flex; align-items: center; justify-content: flex-end; padding-right: 4px; box-sizing: border-box; font-family: tahoma, 'Microsoft Yahei', 微软雅黑, sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 11px; }
