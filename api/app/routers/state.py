@@ -389,3 +389,47 @@ def reset_maker(user: User = Depends(current_user), db: Session = Depends(get_db
     )
     db.commit()
     return {"ok": True, "cleared": result.rowcount or 0}
+
+@router.post("/state/repair-entries")
+def repair_entries(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """一次性维护：清理异常膨胀的凭证分录（>200 行且大量完全重复时去重）。"""
+    ids = user_enterprise_ids(db, user)
+    if not ids:
+        return {"ok": True, "vouchers": 0, "removed": 0}
+    removed_total = 0
+    fixed = 0
+    for ent in db.scalars(select(Enterprise).where(Enterprise.id.in_(ids))).all():
+        vouchers = db.scalars(
+            select(Voucher)
+            .where(Voucher.enterprise_id == ent.id)
+            .options(selectinload(Voucher.entries))
+        ).all()
+        for v in vouchers:
+            rows = list(v.entries)
+            if len(rows) <= 200:
+                continue
+            seen: set = set()
+            keep = []
+            for e in rows:
+                key = (
+                    e.summary, e.account_code, e.account_name, float(e.debit or 0), float(e.credit or 0),
+                    e.qty, e.price, e.currency, e.amount_fx, e.rate, e.cashflow_item,
+                )
+                if key in seen:
+                    continue
+                seen.add(key)
+                keep.append(e)
+            if len(keep) == len(rows):
+                continue
+            keep_ids = {e.id for e in keep}
+            for e in rows:
+                if e.id not in keep_ids:
+                    db.delete(e)
+            removed_total += len(rows) - len(keep)
+            fixed += 1
+            for i, e in enumerate(keep, 1):
+                e.seq = i
+    _bump_state_version(db)
+    db.commit()
+    _STATE_CACHE.clear()
+    return {"ok": True, "vouchers": fixed, "removed": removed_total}
