@@ -792,6 +792,7 @@ export default function VoucherNewPage() {
               </Button>
               <Button
                 onClick={() => {
+                const copyId = `v-copy-${Date.now()}`;
                   patchAll((current: any) => {
                     const source = current.vouchers.find((v: any) => String(v.id) === String(currentId));
                     if (!source) return current;
@@ -800,7 +801,7 @@ export default function VoucherNewPage() {
                       vouchers: [
                         {
                           ...source,
-                          id: `v-${Date.now()}`,
+                          id: copyId,
                           number: (() => {
                             const parts = String(source.number || '').split('-');
                             const w = parts[0] || '记';
@@ -815,12 +816,13 @@ export default function VoucherNewPage() {
                             return `${prefix}${String(max + 1).padStart(3, '0')}`;
                           })(),
                           status: 'draft',
-                          entries: (source.entries || []).map((e: any, i: number) => ({ ...e, id: `${source.id}-c${i}` })),
+                          entries: (source.entries || []).map((e: any, i: number) => ({ ...e, id: `${copyId}-e${i}` })),
                         },
                         ...current.vouchers,
                       ],
                     };
                   });
+                  setCurrentId(copyId);
                   Message.success('已复制为新凭证');
                 }}
               >
