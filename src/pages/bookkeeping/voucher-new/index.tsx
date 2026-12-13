@@ -146,8 +146,9 @@ function AmountCell({
   })();
 
   const writeCells = (next: string[]) => {
-    const joined = next.join('').replace(/\s+/g, '');
-    const num = joined ? Number(joined) / 100 : 0;
+    // 11 格按位重组为「分」数：空格按 0 计，不能简单拼字符串（会错位）
+    const cents = next.reduce((acc, ch) => acc * 10 + (ch === ' ' ? 0 : Number(ch)), 0);
+    const num = cents / 100;
     onChange(`${negative && num ? '-' : ''}${num.toFixed(2)}`);
   };
 
