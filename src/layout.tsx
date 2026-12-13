@@ -110,7 +110,11 @@ const TOUR_STEPS: TourStep[] = [
     desc: '切换要处理的月份。凭证、报表都按当前期间呈现；右侧期间列表只显示有数据的月份。',
   },
   {
-    selector: '#tour-content',
+    selectors: [
+      '#tour-content .arco-layout-content > div > div > *:first-child',
+      '#tour-content .arco-layout-content > div > div',
+      '#tour-content',
+    ],
     title: '主工作区',
     desc: '财务台账在这里录入凭证、导入发票；凭证 + 发票为一组。月末到这里做结转，然后出资产负债表、利润表、现金流量表和科目余额表。',
   },

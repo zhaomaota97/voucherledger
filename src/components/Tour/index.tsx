@@ -4,6 +4,8 @@ import { Button } from '@arco-design/web-react';
 export interface TourStep {
   /** CSS 选择器，找不到就居中显示 */
   selector?: string;
+  /** 多选择器：从左到右找第一个存在的（用于不同页面结构不同的锚点） */
+  selectors?: string[];
   title: string;
   desc: string;
   /** 圈选区域的额外留白 */
@@ -25,11 +27,13 @@ const Tour: React.FC<TourProps> = ({ steps, visible, onClose }) => {
 
   const measure = useCallback(() => {
     const step = steps[index];
-    if (!step?.selector) {
+    if (!step?.selector && !step?.selectors?.length) {
       setRect(null);
       return;
     }
-    const el = document.querySelector(step.selector) as HTMLElement | null;
+    const el = (step.selectors || [])
+      .map((sel) => document.querySelector(sel) as HTMLElement | null)
+      .find(Boolean) || (step.selector ? (document.querySelector(step.selector) as HTMLElement | null) : null);
     if (!el) {
       setRect(null);
       return;
