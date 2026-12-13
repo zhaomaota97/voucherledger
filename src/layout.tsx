@@ -174,7 +174,7 @@ function PageLayout() {
         .then((r) => (r.ok ? r.json() : null))
         .then((me) => {
           if (me && !me.tour_done) {
-            timer = window.setTimeout(() => setTourVisible(true), 1500);
+            timer = window.setTimeout(() => setTourVisible(true), 600);
           }
         })
         .catch(() => undefined);

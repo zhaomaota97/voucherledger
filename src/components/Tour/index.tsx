@@ -34,10 +34,16 @@ const Tour: React.FC<TourProps> = ({ steps, visible, onClose }) => {
       setRect(null);
       return;
     }
-    el.scrollIntoView({ block: 'center', inline: 'center' });
-    timer.current = window.setTimeout(() => {
-      setRect(el.getBoundingClientRect());
-    }, 220);
+    const box = el.getBoundingClientRect();
+    // 元素本身已在视口内就别滚动，避免无谓的滚动/闪动
+    const visible =
+      box.top >= 0 && box.left >= 0 && box.bottom <= window.innerHeight && box.right <= window.innerWidth;
+    if (!visible) {
+      el.scrollIntoView({ block: 'center', inline: 'center' });
+    }
+    // 同步量一次，再在下一帧校正（滚动后位置会变）
+    setRect(el.getBoundingClientRect());
+    requestAnimationFrame(() => setRect(el.getBoundingClientRect()));
   }, [index, steps]);
 
   useEffect(() => {
@@ -50,8 +56,10 @@ const Tour: React.FC<TourProps> = ({ steps, visible, onClose }) => {
     measure();
     const onResize = () => measure();
     window.addEventListener('resize', onResize);
+    window.addEventListener('scroll', onResize, true);
     return () => {
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', onResize, true);
       window.clearTimeout(timer.current);
     };
   }, [visible, measure]);
@@ -73,38 +81,82 @@ const Tour: React.FC<TourProps> = ({ steps, visible, onClose }) => {
   const pad = step.padding ?? 6;
   const last = index === steps.length - 1;
 
-  const tipStyle: React.CSSProperties = rect
-    ? {
-        position: 'fixed',
-        top: Math.min(Math.max(rect.bottom + pad + 12, 16), window.innerHeight - 220),
-        left: Math.min(Math.max(rect.left, 16), window.innerWidth - TOOLTIP_W - 16),
-        width: TOOLTIP_W,
-      }
-    : {
+  const vh = typeof window === 'undefined' ? 800 : window.innerHeight;
+  const vw = typeof window === 'undefined' ? 1200 : window.innerWidth;
+  const TIP_H = 200;
+  const gap = pad + 12;
+
+  const placeTip = (): React.CSSProperties => {
+    if (!rect) {
+      return {
         position: 'fixed',
         top: '38%',
         left: `calc(50% - ${TOOLTIP_W / 2}px)`,
         width: TOOLTIP_W,
       };
+    }
+    const clampTop = (v: number) => Math.min(Math.max(v, 16), vh - TIP_H - 16);
+    const clampLeft = (v: number) => Math.min(Math.max(v, 16), vw - TOOLTIP_W - 16);
+    const fitsBelow = rect.bottom + gap + TIP_H <= vh;
+    const fitsAbove = rect.top - gap - TIP_H >= 0;
+    const fitsRight = rect.right + gap + TOOLTIP_W <= vw;
+    const fitsLeft = rect.left - gap - TOOLTIP_W >= 0;
+    const tall = rect.height > vh * 0.45;
+
+    // 目标比视口还高（侧边栏 / 工作区）：提示框放目标旁边，别压目标底部
+    if (tall) {
+      if (fitsRight) {
+        return { position: 'fixed', top: clampTop(rect.top + 16), left: rect.right + gap, width: TOOLTIP_W };
+      }
+      if (fitsLeft) {
+        return { position: 'fixed', top: clampTop(rect.top + 16), left: rect.left - gap - TOOLTIP_W, width: TOOLTIP_W };
+      }
+      return { position: 'fixed', top: 16, left: clampLeft(rect.left + 16), width: TOOLTIP_W };
+    }
+    if (fitsBelow) {
+      return { position: 'fixed', top: rect.bottom + gap, left: clampLeft(rect.left), width: TOOLTIP_W };
+    }
+    if (fitsAbove) {
+      return { position: 'fixed', top: rect.top - gap - TIP_H, left: clampLeft(rect.left), width: TOOLTIP_W };
+    }
+    if (fitsRight) {
+      return { position: 'fixed', top: clampTop(rect.top), left: rect.right + gap, width: TOOLTIP_W };
+    }
+    if (fitsLeft) {
+      return { position: 'fixed', top: clampTop(rect.top), left: rect.left - gap - TOOLTIP_W, width: TOOLTIP_W };
+    }
+    return { position: 'fixed', top: clampTop(rect.top), left: clampLeft(rect.left), width: TOOLTIP_W };
+  };
+
+  const tipStyle = placeTip();
 
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 2000, pointerEvents: 'none' }}>
       {/* 遮罩 + 高亮 */}
       {rect ? (
-        <div
-          style={{
-            position: 'fixed',
-            top: rect.top - pad,
-            left: rect.left - pad,
-            width: rect.width + pad * 2,
-            height: rect.height + pad * 2,
-            borderRadius: 8,
-            boxShadow: '0 0 0 9999px rgba(0,0,0,0.55)',
-            border: '2px solid var(--color-primary-light-4, #4080ff)',
-            pointerEvents: 'none',
-            transition: 'all .25s ease',
-          }}
-        />
+        (() => {
+          const top = Math.max(rect.top - pad, 0);
+          const left = Math.max(rect.left - pad, 0);
+          const height = Math.min(rect.bottom + pad, vh) - top;
+          const width = Math.min(rect.right + pad, vw) - left;
+          return (
+            <div
+              style={{
+                position: 'fixed',
+                top,
+                left,
+                width: Math.max(width, 0),
+                height: Math.max(height, 0),
+                borderRadius: 8,
+                boxShadow: '0 0 0 9999px rgba(0,0,0,0.55)',
+                border: '2px solid var(--color-primary-light-4, #4080ff)',
+                pointerEvents: 'none',
+                transition: 'all .18s ease',
+              }}
+            />
+          );
+        })()
+
       ) : (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)' }} />
       )}
@@ -115,6 +167,7 @@ const Tour: React.FC<TourProps> = ({ steps, visible, onClose }) => {
           pointerEvents: 'auto',
           background: '#fff',
           borderRadius: 8,
+          boxSizing: 'border-box',
           padding: 18,
           boxShadow: '0 8px 28px rgba(0,0,0,0.22)',
         }}
