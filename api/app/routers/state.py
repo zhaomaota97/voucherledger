@@ -37,13 +37,14 @@ def _opt_num(value):
         return None
 
 
-def _voucher_out(v: Voucher, attach_count: int | None = None) -> dict:
+def _voucher_out(v: Voucher, attach_count: int | None = None, maker_name: str = "") -> dict:
     return {
         "id": v.number,
         "number": v.number,
         "date": v.date,
         "summary": v.summary,
         "status": v.status,
+        "createdBy": maker_name or "",
         "reviewedBy": v.reviewed_by or "",
         "reviewedAt": v.reviewed_at or "",
         "source": v.source,
@@ -89,6 +90,15 @@ def get_state(user: User = Depends(current_user), db: Session = Depends(get_db))
             .options(selectinload(Voucher.entries))
             .order_by(Voucher.date, Voucher.number)
         ).all()
+        maker_ids = {v.created_by for v in vouchers if v.created_by}
+        maker_names = (
+            {
+                u.id: (u.display_name or u.account)
+                for u in db.scalars(select(User).where(User.id.in_(maker_ids)))
+            }
+            if maker_ids
+            else {}
+        )
         accounts = db.scalars(select(Account).where(Account.enterprise_id == ent.id).order_by(Account.code)).all()
         openings = db.scalars(select(Opening).where(Opening.enterprise_id == ent.id)).all()
         invoices = db.scalars(select(Invoice).where(Invoice.enterprise_id == ent.id)).all()
@@ -108,7 +118,10 @@ def get_state(user: User = Depends(current_user), db: Session = Depends(get_db))
             ).all()
         }
         data_by_ent[ent.eid] = {
-            "vouchers": [_voucher_out(v, attach_counts.get(v.id, 0)) for v in vouchers],
+            "vouchers": [
+                _voucher_out(v, attach_counts.get(v.id, 0), maker_names.get(v.created_by, ""))
+                for v in vouchers
+            ],
             "accounts": [
                 {
                     "code": a.code,
@@ -207,6 +220,7 @@ def put_state(body: dict, user: User = Depends(current_user), db: Session = Depe
             voucher.period = date[:7]
             voucher.summary = v.get("summary") or ""
             voucher.status = v.get("status") or "posted"
+            voucher.created_by = voucher.created_by or user.id
             voucher.reviewed_by = v.get("reviewedBy") or ""
             voucher.reviewed_at = v.get("reviewedAt") or ""
             voucher.source = v.get("source") or "manual"
