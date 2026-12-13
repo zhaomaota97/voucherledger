@@ -68,7 +68,6 @@ const Tour: React.FC<TourProps> = ({ steps, visible, onClose, onNavigate }) => {
         } else {
           setRect(null);
           setRectIndex(index);
-          setRectIndex(index);
         }
         return;
       }
@@ -80,11 +79,28 @@ const Tour: React.FC<TourProps> = ({ steps, visible, onClose, onNavigate }) => {
       if (!visible && !tallerThanViewport) {
         el.scrollIntoView({ block: 'center', inline: 'center' });
       }
-      setRect(el.getBoundingClientRect());
-      setRectIndex(index);
-      requestAnimationFrame(() => setRect(el.getBoundingClientRect()));
+      // 等布局稳定再落位置：跳页后的第一两帧目标尺寸还会变
+      const commit = (tries = 0) => {
+        const r1 = el.getBoundingClientRect();
+        requestAnimationFrame(() => {
+          const r2 = el.getBoundingClientRect();
+          const moved =
+            Math.abs(r1.top - r2.top) > 2 ||
+            Math.abs(r1.left - r2.left) > 2 ||
+            Math.abs(r1.height - r2.height) > 2 ||
+            Math.abs(r1.width - r2.width) > 2;
+          if (moved && tries < 4) {
+            commit(tries + 1);
+            return;
+          }
+          setRect(r2);
+          setRectIndex(index);
+        });
+      };
+      commit();
     },
     [index, steps, pick],
+  );
   );
 
   useEffect(() => {
