@@ -788,22 +788,32 @@ export default function VoucherNewPage() {
   };
 
   const save = (andNew = false) => {
-    const filled = rows.filter((r) => r.accountCode || num(r.debit) || num(r.credit));
-    if (!filled.length) {
-      const touched = rows.some((r) => r.summary || r.accountCode || r.debit || r.credit);
-      Message.error(touched ? '请填写会计科目和金额' : '至少填一行分录');
+    // 金蝶式逐行校验：第 N 条分录「摘要 / 会计科目 / 金额」不能为空
+    const touchedRows = rows.filter(
+      (r) => r.summary || r.accountCode || num(r.debit) || num(r.credit)
+    );
+    if (!touchedRows.length) {
+      Message.error('请先录入分录');
       return;
     }
-    for (const r of filled) {
+    for (let i = 0; i < rows.length; i += 1) {
+      const r = rows[i];
+      const hasAny = r.summary || r.accountCode || num(r.debit) || num(r.credit);
+      if (!hasAny) continue;
+      if (!String(r.summary || '').trim()) {
+        Message.error(`第${i + 1}条分录摘要不能为空！`);
+        return;
+      }
       if (!r.accountCode) {
-        Message.error('每行都要选会计科目');
+        Message.error(`第${i + 1}条分录会计科目不能为空！`);
         return;
       }
       if (!num(r.debit) && !num(r.credit)) {
-        Message.error('每行都要填借方或贷方金额');
+        Message.error(`第${i + 1}条分录金额不能为空！`);
         return;
       }
     }
+    const filled = rows.filter((r) => r.accountCode || num(r.debit) || num(r.credit));
     if (!balanced) {
       Message.error(`借贷不平衡，差额 ${diff.toFixed(2)}`);
       return;
@@ -919,6 +929,17 @@ export default function VoucherNewPage() {
       if (e.ctrlKey && e.key === 'F7') {
         e.preventDefault();
         setCalcOpen(true);
+        return;
+      }
+      if (e.key === 'F7' && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        const rowKey = (active || '').split(':')[0];
+        if (rowKey) {
+          openSubjectPicker(rowKey);
+        } else {
+          const first = rows.find((r) => r.summary || r.accountCode || num(r.debit) || num(r.credit));
+          openSubjectPicker((first || rows[0]).key);
+        }
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') {
@@ -1210,9 +1231,7 @@ export default function VoucherNewPage() {
           <colgroup>
             <col style={{ width: 26 }} />
             <col style={{ width: extras === 'none' ? '30%' : '22%' }} />
-            <col style={{ width: 30 }} />
             <col style={{ width: extras === 'none' ? '30%' : '22%' }} />
-            <col style={{ width: 30 }} />
             {extras === 'qty' && (
               <>
                 <col style={{ width: '5%' }} />
@@ -1237,9 +1256,7 @@ export default function VoucherNewPage() {
             <tr>
               <th className="col_operate" />
               <th>摘要</th>
-              <th className="col_option" />
               <th>会计科目</th>
-              <th className="col_option" />
               {extras === 'qty' && (
                 <>
                   <th>数量</th>
@@ -1322,21 +1339,6 @@ export default function VoucherNewPage() {
                   />
                   <span className="row-resize" title="拖动调整行高" onMouseDown={(e) => startRowResize(e, r.key)} />
                 </td>
-                <td className="col_option">
-                  <div className="option">
-                    <a
-                      className="selSummary"
-                      onClick={() => {
-                        if (!readonly) {
-                          loadSummaries();
-                          setSummaryOpen(r.key);
-                        }
-                      }}
-                    >
-                      摘要
-                    </a>
-                  </div>
-                </td>
                 <td className="text-cell account-cell" onClick={() => !readonly && openSubjectPicker(r.key)}>
                   {pickerRow === r.key ? (
                     <div className="subject-edit" onClick={(e) => e.stopPropagation()}>
@@ -1404,16 +1406,6 @@ export default function VoucherNewPage() {
                   ) : (
                     <span className="ph">点击选择科目</span>
                   )}
-                </td>
-                <td className="col_option">
-                  <div className="option">
-                    <a
-                      className="selSub"
-                      onClick={() => openSubjectPicker(r.key)}
-                    >
-                      科目
-                    </a>
-                  </div>
                 </td>
                 {extras === 'qty' && (
                   <>
@@ -1488,7 +1480,7 @@ export default function VoucherNewPage() {
           <tfoot>
             <tr>
               <td className="col_operate" />
-              <td className="total-label" colSpan={extras === 'none' ? 4 : extras === 'qty' ? 5 : 6}>
+              <td className="total-label" colSpan={extras === 'none' ? 2 : extras === 'qty' ? 4 : 5}>
                 合计：{debitTotal > 0 ? amountToChinese(debitTotal) : ''}
                 {!balanced && <span className="bad">（差额 {diff.toFixed(2)}）</span>}
               </td>
