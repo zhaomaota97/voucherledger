@@ -1833,7 +1833,8 @@ const styles = `
 .cell-input:focus, .amt-cell.active { background: #f2f8ff; }
 .cell-input.num { text-align: right; }
 .amt-cell { position: relative; padding: 0; cursor: text; }
-.amt-wrap { position: relative; width: 100%; height: 100%; }
+/* 用绝对定位铺满单元格：table 单元格里的百分比高度算不出确定值，会塌成 0，竖线就不见了 */
+.amt-wrap { position: absolute; inset: 0; }
 .amt-digits { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); width: 100%; height: 100%; }
 .amt-digit { min-width: 0; height: 100%; display: flex; align-items: center; justify-content: center; box-sizing: border-box; border-right: 1px solid #e9e9e9; font-family: tahoma, 'Microsoft Yahei', sans-serif; font-weight: 700; font-size: 14px; color: #1d2129; }
 .amt-digit:nth-child(3), .amt-digit:nth-child(6) { border-right-color: #a7d9f5; }
