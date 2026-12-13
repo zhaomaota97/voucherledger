@@ -146,6 +146,8 @@ function AmountCell({
   // 金额按「分」为单位的数字串，光标是字符串里的插入位置
   const [digits, setDigits] = useState<string>(() => toDigits(text));
   const [caret, setCaret] = useState<number>(digits.length);
+  // 用户点过某一格后，输入直接替换该格（角/分可直接改）
+  const [clickedCol, setClickedCol] = useState<number | null>(null);
 
   useEffect(() => {
     if (text !== emitted.current) {
@@ -169,6 +171,17 @@ function AmountCell({
   const pad = 11 - digits.length;
   const caretCol = Math.max(0, Math.min(11, pad + caret));
 
+  /** 直接写入第 col 格（右侧空位补 0），用于点格替换 */
+  const replaceAt = (col: number, d: string) => {
+    const arr = cells.slice();
+    arr[col] = d;
+    for (let j = col + 1; j < 11; j += 1) {
+      if (arr[j] === ' ') arr[j] = '0';
+    }
+    const next = arr.join('').replace(/\s+/g, '');
+    commit(next, next.length);
+  };
+
   const insertDigit = (d: string) => {
     const next = (digits.slice(0, caret) + d + digits.slice(caret)).slice(-11);
     const nextCaret = Math.min(11, caret + 1 + Math.max(0, digits.length + 1 - 11));
@@ -178,10 +191,16 @@ function AmountCell({
   const handleKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (/^[0-9]$/.test(e.key)) {
       e.preventDefault();
-      insertDigit(e.key);
+      if (clickedCol !== null) {
+        replaceAt(clickedCol, e.key);
+        setClickedCol(clickedCol < 10 ? clickedCol + 1 : null);
+      } else {
+        insertDigit(e.key);
+      }
       return;
     }
     if (e.key === 'Backspace') {
+      setClickedCol(null);
       e.preventDefault();
       if (!caret) return;
       commit(digits.slice(0, caret - 1) + digits.slice(caret), caret - 1);
@@ -212,6 +231,7 @@ function AmountCell({
     const x = event.clientX - (box ? box.left : 0);
     const col = box ? Math.min(10, Math.max(0, Math.floor((x / box.width) * 11))) : 10;
     // 点第几格 → 光标放在那一格数字之后
+    setClickedCol(col);
     const nextCaret = Math.max(0, Math.min(digits.length, col - pad + 1));
     setCaret(nextCaret);
     setTimeout(() => inputRef.current?.focus(), 0);
