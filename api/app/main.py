@@ -53,11 +53,13 @@ if DIST.is_dir():
         app.mount("/assets", StaticFiles(directory=str(assets)), name="assets")
         # 前端 base=/app-assets/：由后端提供，才能享受 GZipMiddleware 压缩
         app.mount("/app-assets", StaticFiles(directory=str(DIST)), name="app-assets")
+        # /api 会被 nginx 反代到后端：把静态资源放在 /api/static 下才能拿到 gzip
+        app.mount("/api/static", StaticFiles(directory=str(DIST)), name="api-static")
 
         @app.middleware("http")
         async def _asset_cache(request, call_next):
             response = await call_next(request)
-            if request.url.path.startswith("/app-assets/"):
+            if request.url.path.startswith(("/app-assets/", "/api/static/")):
                 response.headers["Cache-Control"] = "public, max-age=2592000"
             return response
 
