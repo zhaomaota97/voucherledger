@@ -1597,17 +1597,17 @@ const styles = `
 .vp-table thead th { background: #fff; color: #555; border-color: #666; }
 .col_money { padding: 0; }
 .col_money .tit { display: block; height: 25px; line-height: 25px; }
-.money_unit { height: 22px; line-height: 22px; font-weight: normal; border-top: 1px solid #dadada; display: flex; justify-content: flex-start; padding: 0; }
-.money_unit span { width: 20px; height: 100%; text-align: center; font-weight: normal; font-size: 12px; color: #555; }
+.money_unit { height: 22px; line-height: 22px; font-weight: normal; border-top: 1px solid #dadada; display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); width: 100%; }
+.money_unit span { min-width: 0; height: 100%; text-align: center; font-weight: normal; font-size: 12px; color: #555; }
 
 .text-cell { padding: 0; position: relative; }
 .cell-input { width: 100%; height: 100%; border: 0; outline: none; padding: 0 8px; font-size: 13px; background: transparent; }
 .cell-input:focus, .amt-cell.active { background: #f2f8ff; }
 .cell-input.num { text-align: right; }
 .amt-cell { position: relative; padding: 0; cursor: text; }
-.amt-wrap { position: relative; width: 220px; height: 100%; margin-left: auto; }
-.amt-digits { display: flex; width: 220px; height: 100%; }
-.amt-digit { width: 20px; height: 100%; display: flex; align-items: center; justify-content: center; box-sizing: border-box; border-right: 1px solid #e5e6eb; font-family: tahoma, 'Microsoft Yahei', sans-serif; font-weight: 700; font-size: 14px; color: #1d2129; }
+.amt-wrap { position: relative; width: 100%; height: 100%; }
+.amt-digits { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); width: 100%; height: 100%; }
+.amt-digit { min-width: 0; height: 100%; display: flex; align-items: center; justify-content: center; box-sizing: border-box; border-right: 1px solid #e5e6eb; font-family: tahoma, 'Microsoft Yahei', sans-serif; font-weight: 700; font-size: 14px; color: #1d2129; }
 .amt-digit:last-child { border-right: 0; }
 .amt-caret { display: inline-block; width: 1px; height: 16px; background: #165dff; animation: amt-blink 1.05s steps(1) infinite; }
 @keyframes amt-blink { 50% { opacity: 0; } }
