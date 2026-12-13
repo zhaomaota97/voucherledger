@@ -1598,7 +1598,8 @@ const styles = `
 .col_money { padding: 0; }
 .col_money .tit { display: block; height: 25px; line-height: 25px; }
 .money_unit { height: 22px; line-height: 22px; font-weight: normal; border-top: 1px solid #dadada; display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); width: 100%; }
-.money_unit span { min-width: 0; height: 100%; text-align: center; font-weight: normal; font-size: 12px; color: #555; }
+.money_unit span { min-width: 0; height: 100%; text-align: center; font-weight: normal; font-size: 12px; color: #555; border-right: 1px solid #e5e6eb; box-sizing: border-box; }
+.money_unit span:last-child { border-right: 0; }
 
 .text-cell { padding: 0; position: relative; }
 .cell-input { width: 100%; height: 100%; border: 0; outline: none; padding: 0 8px; font-size: 13px; background: transparent; }
