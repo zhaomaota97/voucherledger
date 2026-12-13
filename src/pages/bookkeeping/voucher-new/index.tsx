@@ -135,113 +135,129 @@ function AmountCell({
   const inputRef = useRef<HTMLInputElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const emitted = useRef<string>('');
-  const negative = Number(text) < 0;
 
-  const toDigits = (raw: string) => {
-    const value = Number(raw) || 0;
-    const cents = value ? Math.round(Math.abs(value) * 100) : 0;
-    return cents ? String(cents).slice(-11) : '';
-  };
-
-  // 金额按「分」为单位的数字串，光标是字符串里的插入位置
-  const [digits, setDigits] = useState<string>(() => toDigits(text));
-  const [caret, setCaret] = useState<number>(digits.length);
-  // 用户点过某一格后，输入直接替换该格（角/分可直接改）
-  const [clickedCol, setClickedCol] = useState<number | null>(null);
+  // digits：以「分」为单位的纯数字串（金额的唯一真相）
+  const [digits, setDigits] = useState<string>(() => {
+    const n = Math.round(Math.abs(Number(text) || 0) * 100);
+    return n ? String(n).slice(-11) : '';
+  });
+  // caret：数字串里的插入位置（0..len）
+  const [caret, setCaret] = useState<number>(0);
+  // fracPos：按小数点后，还差几位没落位（0=待填角，1=待填分，null=普通模式）
+  const [fracPos, setFracPos] = useState<number | null>(null);
 
   useEffect(() => {
     if (text !== emitted.current) {
-      const next = toDigits(text);
+      const n = Math.round(Math.abs(Number(text) || 0) * 100);
+      const next = n ? String(n).slice(-11) : '';
       setDigits(next);
       setCaret(next.length);
+      setFracPos(null);
     }
   }, [text]);
 
-  const commit = (nextDigits: string, nextCaret: number) => {
-    const trimmed = nextDigits.replace(/^0+/, '').slice(-11);
+  const commit = (next: string, nextCaret: number) => {
+    const trimmed = next.replace(/^0+(?=\d)/, '');
     setDigits(trimmed);
     setCaret(Math.max(0, Math.min(trimmed.length, nextCaret)));
     const num = trimmed ? Number(trimmed) / 100 : 0;
-    const value = `${negative && num ? '-' : ''}${num.toFixed(2)}`;
+    const value = `${Number(text) < 0 && num ? '-' : ''}${num.toFixed(2)}`;
     emitted.current = value;
     onChange(value);
   };
 
   const cells = digits.padStart(11, ' ').split('');
-  const pad = 11 - digits.length;
-  const caretCol = Math.max(0, Math.min(11, pad + caret));
+  const caretkCol = Math.max(0, Math.min(11, 11 - digits.length + caret));
 
-  /** 直接写入第 col 格（右侧空位补 0），用于点格替换 */
-  const replaceAt = (col: number, d: string) => {
-    const arr = cells.slice();
-    arr[col] = d;
-    for (let j = col + 1; j < 11; j += 1) {
-      if (arr[j] === ' ') arr[j] = '0';
+  /** 普通数字：caret 在中间则替换那一位，否则追加（KD 式从右往左进） */
+  const typeDigit = (d: string) => {
+    if (fracPos === 0 || fracPos === 1) {
+      const n = Number(digits || 0);
+      const intPart = Math.floor(n / 100);
+      const frac = n % 100;
+      const next =
+        fracPos === 0
+          ? intPart * 100 + Number(d) * 10 + (frac % 10)
+          : intPart * 100 + Math.floor(frac / 10) * 10 + Number(d);
+      const str = String(next);
+      setFracPos(fracPos + 1);
+      commit(str, str.length);
+      return;
     }
-    const next = arr.join('').replace(/\s+/g, '');
-    commit(next, next.length);
+    let next: string;
+    let c: number;
+    if (caret < digits.length) {
+      next = digits.slice(0, caret) + d + digits.slice(caret + 1);
+      c = caret + 1;
+    } else {
+      next = (digits + d).slice(-11);
+      c = next.length;
+    }
+    setFracPos(null);
+    commit(next, c);
   };
 
-  const insertDigit = (d: string) => {
-    const next = (digits.slice(0, caret) + d + digits.slice(caret)).slice(-11);
-    const nextCaret = Math.min(11, caret + 1 + Math.max(0, digits.length + 1 - 11));
-    commit(next, nextCaret);
+  /** 小数点：把已输入的数字当作整数部分，后续两位落到角/分 */
+  const typeDot = () => {
+    if (fracPos !== null) return;
+    const n = Number(digits || 0);
+    const str = String(n * 100);
+    setFracPos(0);
+    commit(str, str.length);
   };
 
   const handleKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (/^[0-9]$/.test(e.key)) {
       e.preventDefault();
-      if (clickedCol !== null) {
-        replaceAt(clickedCol, e.key);
-        setClickedCol(clickedCol < 10 ? clickedCol + 1 : null);
-      } else {
-        insertDigit(e.key);
-      }
+      typeDigit(e.key);
+      return;
+    }
+    if (e.key === '.' || e.key === ',' || e.key === '，' || e.key === '。') {
+      e.preventDefault();
+      typeDot();
       return;
     }
     if (e.key === 'Backspace') {
-      setClickedCol(null);
       e.preventDefault();
+      setFracPos(null);
       if (!caret) return;
       commit(digits.slice(0, caret - 1) + digits.slice(caret), caret - 1);
       return;
     }
     if (e.key === 'Delete') {
       e.preventDefault();
+      setFracPos(null);
       commit(digits.slice(0, caret) + digits.slice(caret + 1), caret);
       return;
     }
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
+      setFracPos(null);
       setCaret((c) => Math.max(0, c - 1));
       return;
     }
     if (e.key === 'ArrowRight') {
       e.preventDefault();
+      setFracPos(null);
       setCaret((c) => Math.min(digits.length, c + 1));
       return;
     }
     onKeyDown(e);
   };
 
-    const handleCellClick = (event: React.MouseEvent<HTMLTableCellElement>) => {
-      if (readOnly) return;
-      onFocus();
-      const box = wrapRef.current?.getBoundingClientRect();
-      const rawX = Number(event.clientX) || 0;
-      const hasPoint = !!box && rawX > 0 && rawX >= box.left && rawX <= box.right;
-      const col = hasPoint && box ? Math.min(10, Math.max(0, Math.floor(((rawX - box.left) / box.width) * 11))) : 10;
-      // 没有真实点击坐标（键盘/脚本触发）时不清空，按“末尾追加”处理
-      setClickedCol(hasPoint ? col : null);
-      const nextCaret = Math.max(0, Math.min(digits.length, col - pad + 1));
-      setCaret(nextCaret);
-      setTimeout(() => inputRef.current?.focus(), 0);
-    };
+  const handleCellClick = (event: React.MouseEvent<HTMLTableCellElement>) => {
+    if (readOnly) return;
+    onFocus();
+    // 点哪里都从末尾继续录入（想改某一位用左右方向键移动）
+    setFracPos(null);
+    setCaret(digits.length);
+    setTimeout(() => inputRef.current?.focus(), 0);
+  };
 
   return (
     <td className={`amt-cell${active ? ' active' : ''}`} colSpan={11} onClick={handleCellClick}>
       <div className="amt-wrap" ref={wrapRef}>
-        <div className={`amt-digits${negative ? ' negative' : ''}`}>
+        <div className={`amt-digits${Number(text) < 0 ? ' negative' : ''}`}>
           {cells.map((ch, i) => (
             <span key={i} className="amt-digit">
               {ch !== ' ' ? ch : ''}
@@ -249,7 +265,7 @@ function AmountCell({
           ))}
         </div>
         {active && !readOnly && (
-          <i className="amt-caret" style={{ left: `${(caretCol / 11) * 100}%` }} aria-hidden />
+          <i className="amt-caret" style={{ left: `${(caretkCol / 11) * 100}%` }} aria-hidden />
         )}
         {active && (
           <input
@@ -262,7 +278,7 @@ function AmountCell({
             onFocus={onFocus}
             onChange={() => undefined}
             onKeyDown={handleKey}
-            inputMode="numeric"
+            inputMode="decimal"
             readOnly={readOnly}
             autoFocus
           />
