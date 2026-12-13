@@ -26,6 +26,8 @@ interface Row {
   currency: string;
   amountFx: string;
   rate: string;
+  /** 摘要行高（拖拽调整） */
+  rowH?: number;
 }
 
 const emptyRow = (): Row => ({
@@ -526,6 +528,24 @@ export default function VoucherNewPage() {
 
   const updateRow = (key: string, patch: Partial<Row>) =>
     setRows((cur) => cur.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+
+  /** 拖动摘要格右下角调整这一行的高度（金蝶同款） */
+  const startRowResize = (event: React.MouseEvent, rowKey: string) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const startY = event.clientY;
+    const current = rows.find((r) => r.key === rowKey)?.rowH || 60;
+    const onMove = (e: MouseEvent) => {
+      const next = Math.min(240, Math.max(60, current + (e.clientY - startY)));
+      setRows((cur) => cur.map((r) => (r.key === rowKey ? { ...r, rowH: next } : r)));
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
 
   const cellId = (rowKey: string, field: string) => `${rowKey}:${field}`;
 
@@ -1192,7 +1212,7 @@ export default function VoucherNewPage() {
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.key}>
+              <tr key={r.key} style={{ height: r.rowH ? `${r.rowH}px` : undefined }}>
                 <td className="col_operate">
                   <div className="operate">
                     <a title="增加分录" className="add" onClick={() => addRowAfter(r.key)}>+</a>
@@ -1214,11 +1234,12 @@ export default function VoucherNewPage() {
                     ≡
                   </span>
                   )}
-                  <input
-                    ref={(el) => { inputRefs.current[cellId(r.key, 'summary')] = el; }}
-                    className="cell-input"
+                  <textarea
+                    ref={(el) => { inputRefs.current[cellId(r.key, 'summary')] = el as any; }}
+                    className="cell-input summary-input"
                     readOnly={readonly}
                     value={r.summary}
+                    rows={1}
                     onFocus={() => setActive(cellId(r.key, 'summary'))}
                     onChange={(e) => updateRow(r.key, { summary: e.target.value })}
                     onKeyDown={(e) => {
@@ -1238,6 +1259,7 @@ export default function VoucherNewPage() {
                       }
                     }}
                   />
+                  <span className="row-resize" title="拖动调整行高" onMouseDown={(e) => startRowResize(e, r.key)} />
                 </td>
                 <td className="col_option">
                   <div className="option">
@@ -1674,18 +1696,25 @@ const styles = `
 .col_money { padding: 0; }
 .col_money .tit { display: block; height: 25px; line-height: 25px; }
 .money_unit { height: 22px; line-height: 22px; font-weight: normal; border-top: 1px solid #dadada; display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); width: 100%; }
-.money_unit span { min-width: 0; height: 100%; text-align: center; font-weight: normal; font-size: 12px; color: #555; border-right: 1px solid #e5e6eb; box-sizing: border-box; }
-.money_unit span:last-child { border-right: 0; }
+.money_unit span { min-width: 0; height: 100%; text-align: center; font-weight: normal; font-size: 12px; color: #555; }
 
 .text-cell { padding: 0; position: relative; }
 .cell-input { width: 100%; height: 100%; border: 0; outline: none; padding: 0 8px; font-size: 13px; background: transparent; }
 .cell-input:focus, .amt-cell.active { background: #f2f8ff; }
 .cell-input.num { text-align: right; }
 .amt-cell { position: relative; padding: 0; cursor: text; }
-.amt-wrap { position: relative; width: 100%; height: 100%; }
+.amt-wrap {
+  position: relative; width: 100%; height: 100%;
+  background-image:
+    linear-gradient(to right, #cbe9f7 0 1px, transparent 1px),
+    linear-gradient(to right, #cbe9f7 0 1px, transparent 1px),
+    linear-gradient(to right, #f6dcdc 0 1px, transparent 1px);
+  background-repeat: no-repeat;
+  background-size: 1px 100%, 1px 100%, 1px 100%;
+  background-position: 27.2727% 0, 54.5455% 0, 81.8182% 0;
+}
 .amt-digits { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); width: 100%; height: 100%; }
-.amt-digit { min-width: 0; height: 100%; display: flex; align-items: center; justify-content: center; box-sizing: border-box; border-right: 1px solid #e5e6eb; font-family: tahoma, 'Microsoft Yahei', sans-serif; font-weight: 700; font-size: 14px; color: #1d2129; }
-.amt-digit:last-child { border-right: 0; }
+.amt-digit { min-width: 0; height: 100%; display: flex; align-items: center; justify-content: center; box-sizing: border-box; font-family: tahoma, 'Microsoft Yahei', sans-serif; font-weight: 700; font-size: 14px; color: #1d2129; }
 .amt-caret { position: absolute; top: 14%; height: 72%; width: 2px; background: #165dff; animation: amt-blink 1.05s steps(1) infinite; pointer-events: none; }
 @keyframes amt-blink { 50% { opacity: 0; } }
 .amt-input { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; outline: none; background: transparent; color: transparent; caret-color: transparent; padding: 0; font-size: 16px; }
@@ -1702,6 +1731,8 @@ const styles = `
 .ph { color: #bbb; }
 .summary-cell { position: relative; overflow: hidden; }
 .summary-cell .cell-input { position: absolute; inset: 0; width: auto; padding-left: 26px; }
+.summary-cell .summary-input { resize: none; border: 0; outline: none; background: transparent; line-height: 1.5; padding-top: 6px; padding-right: 8px; font-family: inherit; }
+.row-resize { position: absolute; right: 1px; bottom: 1px; width: 10px; height: 10px; cursor: ns-resize; background: linear-gradient(135deg, transparent 0 45%, #b8c0cc 45% 55%, transparent 55% 100%); z-index: 2; }
 .summary-pick { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); font-size: 12px; color: #86909c; cursor: pointer; user-select: none; }
 .summary-pick:hover { color: #165dff; }
 .account-cell { cursor: pointer; padding: 0 8px; font-size: 13px; white-space: nowrap; }
