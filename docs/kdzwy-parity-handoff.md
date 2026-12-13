@@ -1054,3 +1054,76 @@ step5: 仅 (276,16)
 - 之前删除走 `PUT /api/state`，后端把缺失凭证**物理删除**，但界面提示「可在回收站恢复」，回收站永远 0 张
 - 改为软删除：`deleted_at` 打标记；同号重存会复活；恢复时校验号码是否被占用（占用则 409 提示先整理凭证号）
 - 实测：删除 → 回收站 1 张 → 恢复 → 查凭证出现 → 再删 → 彻底删除 → 回收站 0 张
+
+### 全站页面性能（2026-12-14）
+
+测试方法：headless Edge 打开每个菜单页，用 MutationObserver + performance.now() 量「从导航开始到页面有内容」的时间，每页 3 次取最快。
+冷启动（首次访问）：登录页 633ms，登录后落地页 873ms。
+
+结果（50 个菜单页）：**最小 620ms / 中位数 869ms / 最大 1295ms，无一个超过 2s**。
+
+**发现的性能问题与修复**
+
+1. /api/state 1.33MB、无压缩、每次 2.9–3.5s
+   → 开启 GZip（1.33MB → 90KB）+ ETag/304 + 数据库级响应缓存（写入时失效）
+   → 现在 149–225ms
+2. 静态资源 nginx 不压缩，vendor.js 1.65MB 传输 4.7s，首屏 4.9s
+   → 前端 base 改为 /api/static/（nginx 会把 /api 反代给后端），FastAPI 输出 gzip
+   → vendor 445KB、index 49KB；冷启动 4.9s → 633ms
+3. 数据损坏：记-202601-001 有 35,840 条分录（17,920 对完全重复），state 膨胀到 12MB、GET 60s
+   → 新增 POST /api/state/repair-entries 去重修复，删掉 35,838 条
+   → state 回到 1.3MB，所有页面恢复正常
+
+**注意**：静态资源路径从 /assets/ 变为 /api/static/assets/；/assets/ 仍保留兼容。
+| 页面 | 打开耗时(ms) |
+|---|---|
+| bookkeeping/recycle | 1295 |
+| bookkeeping/qty-amount | 1259 |
+| bookkeeping/multi-column | 1225 |
+| bookkeeping/sync-center | 1200 |
+| bookkeeping/general-ledger | 1187 |
+| bookkeeping/attachments | 1141 |
+| bookkeeping/op-logs | 1139 |
+| bookkeeping/inspection | 1122 |
+| bookkeeping/voucher-words | 1110 |
+| bookkeeping/assets | 1105 |
+| admin/overview | 1079 |
+| bookkeeping/detail-ledger | 1039 |
+| bookkeeping/payroll | 1031 |
+| admin/users | 1029 |
+| user/setting | 1015 |
+| bookkeeping/aux-detail | 991 |
+| bookkeeping/accounts | 967 |
+| bookkeeping/book | 945 |
+| bookkeeping/invoices | 928 |
+| bookkeeping/clients | 928 |
+| bookkeeping/cashflow-standard | 925 |
+| bookkeeping/backup | 925 |
+| bookkeeping/trial-balance | 905 |
+| bookkeeping/balance-sheet | 872 |
+| bookkeeping/reports | 870 |
+| bookkeeping/ledger-query | 869 |
+| bookkeeping/aux-project | 868 |
+| bookkeeping/aux-accounting | 855 |
+| bookkeeping/period-close | 841 |
+| bookkeeping/summary | 839 |
+| bookkeeping/cash-flow-statement | 836 |
+| bookkeeping/templates | 828 |
+| bookkeeping/opening | 824 |
+| admin/data | 821 |
+| bookkeeping/cashflow | 808 |
+| bookkeeping/vouchers | 791 |
+| bookkeeping/voucher-new | 772 |
+| bookkeeping/tax | 760 |
+| bookkeeping/evoucher-pool | 751 |
+| bookkeeping/ticket-templates | 741 |
+| bookkeeping/inventory | 739 |
+| bookkeeping/ledger | 724 |
+| bookkeeping/system-params | 711 |
+| bookkeeping/enterprise | 711 |
+| bookkeeping/cashflow-simple | 706 |
+| bookkeeping/closing | 702 |
+| bookkeeping/settle-templates | 683 |
+| bookkeeping/bank | 669 |
+| bookkeeping/income-statement | 646 |
+| bookkeeping/qty-gl | 620 |
