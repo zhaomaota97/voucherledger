@@ -94,6 +94,24 @@ const digitCells = (text: string) => {
   return Array.from({ length: 11 }).map((_, i) => (cents[i] === ' ' ? '' : cents[i]));
 };
 
+/** 金额分栏显示：11 个等宽格子（亿…分），与表头逐格对齐 */
+function MoneyDigits({ text, caret }: { text: string; caret?: boolean }) {
+  const value = Number(text) || 0;
+  const cents = value ? Math.round(Math.abs(value) * 100) : 0;
+  const raw = cents ? String(cents).slice(-11) : '';
+  const padded = raw.padStart(11, ' ').split('');
+  const caretAt = caret ? 10 - raw.length : -1;
+  return (
+    <div className={`amt-digits${value < 0 ? ' negative' : ''}`}>
+      {padded.map((ch, i) => (
+        <span key={i} className="amt-digit">
+          {ch !== ' ' ? ch : i === caretAt ? <i className="amt-caret" /> : ''}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** 金额分栏输入：外观是 11 个数字栏（亿…分），输入用隐藏 input 承接 */
 function AmountCell({
   text,
@@ -113,7 +131,6 @@ function AmountCell({
   readOnly?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const cells = digitCells(text);
   return (
     <td
       className={`amt-cell${active ? ' active' : ''}`}
@@ -123,8 +140,9 @@ function AmountCell({
         setTimeout(() => inputRef.current?.focus(), 0);
       }}
     >
-      <div className="amt-wrap" style={{ backgroundImage: `url(${moneyRp})` }}>
-        {active ? (
+      <div className="amt-wrap">
+        <MoneyDigits text={text} caret={active && !readOnly} />
+        {active && (
           <input
             ref={(el) => {
               inputRef.current = el;
@@ -152,12 +170,6 @@ function AmountCell({
             readOnly={readOnly}
             autoFocus
           />
-        ) : (
-          <div className={`amt-static${Number(text) < 0 ? ' negative' : ''}`}>
-            {text.trim()
-              ? `${Number(text) < 0 ? '-' : ''}${Math.abs(Number(text)).toFixed(2).replace('.', '')}`
-              : ''}
-          </div>
         )}
       </div>
     </td>
@@ -1044,12 +1056,6 @@ export default function VoucherNewPage() {
             <col style={{ width: 30 }} />
             <col style={{ width: extras === 'none' ? '30%' : '22%' }} />
             <col style={{ width: 30 }} />
-            {extras === 'none' && (
-              <>
-                <col style={{ width: 0 }} />
-                <col style={{ width: 0 }} />
-              </>
-            )}
             {extras === 'qty' && (
               <>
                 <col style={{ width: '5%' }} />
@@ -1077,12 +1083,6 @@ export default function VoucherNewPage() {
               <th className="col_option" />
               <th>会计科目</th>
               <th className="col_option" />
-              {extras === 'none' && (
-                <>
-                  <th className="col_quantity hidden-col" />
-                  <th className="col_currency hidden-col" />
-                </>
-              )}
               {extras === 'qty' && (
                 <>
                   <th>数量</th>
@@ -1211,12 +1211,6 @@ export default function VoucherNewPage() {
                     </a>
                   </div>
                 </td>
-                {extras === 'none' && (
-                  <>
-                    <td className="col_quantity hidden-col" />
-                    <td className="col_currency hidden-col" />
-                  </>
-                )}
                 {extras === 'qty' && (
                   <>
                     <td className="text-cell">
@@ -1589,7 +1583,7 @@ const styles = `
 .vp-table th:first-child, .vp-table td:first-child { border-left-width: 2px; }
 .vp-table th:last-child, .vp-table td:last-child { border-right-width: 2px; }
 .vp-table td { height: 60px; }
-.amt-static.negative { color: #f53f3f; }
+.amt-digits.negative .amt-digit { color: #f53f3f; }
 .amt-static { width: 100%; height: 100%; display: flex; align-items: center; justify-content: flex-end; padding-right: 4px; box-sizing: border-box; font-family: tahoma, 'Microsoft Yahei', 微软雅黑, sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 11px; }
 .col_operate { width: 26px; text-align: center; border: 1px solid #fff; border-right: 1px solid #ccc; }
 .col_operate .operate a { display: block; width: 16px; height: 16px; line-height: 14px; margin: 0 auto; color: #666; font-size: 14px; cursor: pointer; }
@@ -1601,17 +1595,23 @@ const styles = `
 .vp-table tbody td.summary-cell, .vp-table tbody td.account-cell { border-right: 0; }
 .hidden-col { display: none; }
 .vp-table thead th { background: #fff; color: #555; border-color: #666; }
+.col_money { padding: 0; }
 .col_money .tit { display: block; height: 25px; line-height: 25px; }
-.money_unit { height: 22px; line-height: 22px; font-weight: normal; border-top: 1px solid #dadada; display: flex; justify-content: flex-end; padding-right: 1px; }
-.money_unit span { width: 19px; height: 100%; margin-right: 1px; background-color: #fff; text-align: center; font-weight: normal; font-size: 12px; color: #555; }
-.money_unit span.last { margin-right: 0; width: 18px; }
+.money_unit { height: 22px; line-height: 22px; font-weight: normal; border-top: 1px solid #dadada; display: flex; justify-content: flex-start; padding: 0; }
+.money_unit span { width: 20px; height: 100%; text-align: center; font-weight: normal; font-size: 12px; color: #555; }
+
 .text-cell { padding: 0; position: relative; }
 .cell-input { width: 100%; height: 100%; border: 0; outline: none; padding: 0 8px; font-size: 13px; background: transparent; }
 .cell-input:focus, .amt-cell.active { background: #f2f8ff; }
 .cell-input.num { text-align: right; }
 .amt-cell { position: relative; padding: 0; cursor: text; }
-.amt-wrap { width: 220px; height: 100%; margin-left: auto; background-repeat: repeat-y; background-position: right top; }
-.amt-input { display: block; width: 100%; height: 100%; border: 0; outline: none; background: transparent; box-sizing: border-box; padding: 0 4px 0 0; font-family: tahoma, 'Microsoft Yahei', 微软雅黑, sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 11px; text-align: right; }
+.amt-wrap { position: relative; width: 220px; height: 100%; margin-left: auto; }
+.amt-digits { display: flex; width: 220px; height: 100%; }
+.amt-digit { width: 20px; height: 100%; display: flex; align-items: center; justify-content: center; box-sizing: border-box; border-right: 1px solid #e5e6eb; font-family: tahoma, 'Microsoft Yahei', sans-serif; font-weight: 700; font-size: 14px; color: #1d2129; }
+.amt-digit:last-child { border-right: 0; }
+.amt-caret { display: inline-block; width: 1px; height: 16px; background: #165dff; animation: amt-blink 1.05s steps(1) infinite; }
+@keyframes amt-blink { 50% { opacity: 0; } }
+.amt-input { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; outline: none; background: transparent; color: transparent; caret-color: transparent; padding: 0; font-size: 16px; }
 
 .total-label { text-align: right; padding-right: 8px; font-weight: 600; }
 .total .digits span { font-weight: 600; }
