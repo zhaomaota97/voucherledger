@@ -486,13 +486,13 @@ export default function VoucherNewPage() {
       return;
     }
     const targetRow = rows[ri];
-    const field = order[fi];
+    const targetField = order[fi];
     // 金额格只有处于 active 时才渲染 input，必须先切 active 再聚焦
-    if (field === 'debit' || field === 'credit') {
-      setActive(cellId(targetRow.key, field));
-      setTimeout(() => focusCell(targetRow.key, field), 30);
+    if (targetField === 'debit' || targetField === 'credit') {
+      setActive(cellId(targetRow.key, targetField));
+      setTimeout(() => focusCell(targetRow.key, targetField), 30);
     } else {
-      focusCell(targetRow.key, field);
+      focusCell(targetRow.key, targetField);
     }
   };
 
