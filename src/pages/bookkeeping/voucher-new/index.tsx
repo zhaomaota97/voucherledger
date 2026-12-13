@@ -1798,6 +1798,7 @@ const styles = `
 .amt-digit:nth-child(3), .amt-digit:nth-child(6) { border-right-color: #a7d9f5; }
 .amt-digit:nth-child(9) { border-right-color: #edb9b9; }
 .amt-digit:last-child { border-right: 0; }
+.amt-input::selection { background: transparent; color: transparent; }
 .amt-caret { position: absolute; top: 14%; height: 72%; width: 2px; background: #165dff; animation: amt-blink 1.05s steps(1) infinite; pointer-events: none; }
 @keyframes amt-blink { 50% { opacity: 0; } }
 .amt-input { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; outline: none; background: transparent; color: transparent; caret-color: transparent; padding: 0; font-size: 16px; }
