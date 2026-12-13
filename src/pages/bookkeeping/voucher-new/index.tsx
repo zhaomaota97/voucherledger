@@ -287,6 +287,8 @@ export default function VoucherNewPage() {
   const [active, setActive] = useState<string>('');
   const [tpls, setTpls] = useState<any[]>([]);
   const [pickerRow, setPickerRow] = useState<string | null>(null);
+  const [subjectQuery, setSubjectQuery] = useState('');
+  const [subjectIndex, setSubjectIndex] = useState(0);
   const [tplSaveOpen, setTplSaveOpen] = useState(false);
   const [tplName, setTplName] = useState('');
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -941,6 +943,28 @@ export default function VoucherNewPage() {
     [accounts]
   );
 
+  const subjectOptions = useMemo(() => {
+    const q = subjectQuery.trim();
+    const list = (accounts || []).filter(
+      (a: any) => !q || String(a.code).startsWith(q) || String(a.name).includes(q) || String(a.code).includes(q)
+    );
+    return list.slice(0, 80);
+  }, [accounts, subjectQuery]);
+
+  const openSubjectPicker = (rowKey: string) => {
+    if (readonly) return;
+    setSubjectQuery('');
+    setSubjectIndex(0);
+    setPickerRow(rowKey);
+  };
+
+  const pickSubject = (rowKey: string, subject: { code: string; name: string }) => {
+    updateRow(rowKey, { accountCode: subject.code, accountName: subject.name });
+    setPickerRow(null);
+    setSubjectQuery('');
+    setTimeout(() => move(rowKey, 'account', 1), 30);
+  };
+
   return (
     <div className="vp-page">
       <style>{styles}</style>
@@ -1300,8 +1324,55 @@ export default function VoucherNewPage() {
                     </a>
                   </div>
                 </td>
-                <td className="text-cell account-cell" onClick={() => !readonly && setPickerRow(r.key)}>
-                  {r.accountCode ? (
+                <td className="text-cell account-cell" onClick={() => !readonly && openSubjectPicker(r.key)}>
+                  {pickerRow === r.key ? (
+                    <div className="subject-edit" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        className="subject-input"
+                        autoFocus
+                        value={subjectQuery}
+                        placeholder="输入编码或名称筛选"
+                        onChange={(e) => {
+                          setSubjectQuery(e.target.value);
+                          setSubjectIndex(0);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'ArrowDown') {
+                            e.preventDefault();
+                            setSubjectIndex((i) => Math.min(i + 1, subjectOptions.length - 1));
+                          } else if (e.key === 'ArrowUp') {
+                            e.preventDefault();
+                            setSubjectIndex((i) => Math.max(0, i - 1));
+                          } else if (e.key === 'Enter') {
+                            e.preventDefault();
+                            const hit = subjectOptions[subjectIndex];
+                            if (hit) pickSubject(r.key, hit);
+                          } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            setPickerRow(null);
+                          }
+                        }}
+                        onBlur={() => window.setTimeout(() => setPickerRow(null), 150)}
+                      />
+                      <div className="subject-drop">
+                        {subjectOptions.length === 0 && <div className="subject-empty">没有匹配的科目</div>}
+                        {subjectOptions.map((a: any, idx: number) => (
+                          <div
+                            key={a.code}
+                            className={`subject-row${idx === subjectIndex ? ' active' : ''}`}
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              pickSubject(r.key, a);
+                            }}
+                            onMouseEnter={() => setSubjectIndex(idx)}
+                          >
+                            <span className="code">{a.code}</span>
+                            <span className="name">{a.name}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : r.accountCode ? (
                     <span className="account-picked">
                       {r.accountCode} {r.accountName}
                       {isCashAccount(r.accountCode) && (
@@ -1325,9 +1396,7 @@ export default function VoucherNewPage() {
                   <div className="option">
                     <a
                       className="selSub"
-                      onClick={() => {
-                        if (!readonly) setPickerRow(r.key);
-                      }}
+                      onClick={() => openSubjectPicker(r.key)}
                     >
                       科目
                     </a>
@@ -1661,17 +1730,7 @@ export default function VoucherNewPage() {
           </div>
         </div>
       </Modal>
-      <AccountPicker
-        visible={!!pickerRow}
-        accounts={(accounts || []).map((a) => ({ code: a.code, name: a.name, category: (a as any).category }))}
-        value={rows.find((r) => r.key === pickerRow)?.accountCode}
-        recent={recentAccounts}
-        onSelect={(a) => {
-          if (pickerRow) updateRow(pickerRow, { accountCode: a.code, accountName: a.name });
-          setPickerRow(null);
-        }}
-        onCancel={() => setPickerRow(null)}
-      />
+
     </div>
   );
 }
@@ -1755,6 +1814,14 @@ const styles = `
 .summary-pick:hover { color: #165dff; }
 .account-cell { cursor: pointer; padding: 0 8px; font-size: 13px; white-space: nowrap; }
 .account-cell:hover { background: #f2f8ff; }
+.subject-edit { position: absolute; inset: 0; z-index: 30; background: #fff; }
+.subject-input { width: 100%; height: 100%; border: 0; outline: none; padding: 0 8px; font-size: 13px; }
+.subject-drop { position: absolute; left: 0; top: 100%; width: 340px; max-height: 260px; overflow: auto; background: #fff; border: 1px solid #d9d9d9; box-shadow: 0 6px 18px rgba(0,0,0,.12); z-index: 60; }
+.subject-row { display: flex; gap: 8px; padding: 5px 8px; font-size: 13px; cursor: pointer; }
+.subject-row.active { background: #e8f3ff; }
+.subject-row .code { color: #1d2129; flex: 0 0 auto; }
+.subject-row .name { color: #4e5969; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subject-empty { padding: 8px; color: #86909c; font-size: 12px; }
 .account-picked { color: #1d2129; display: flex; gap: 6px; align-items: center; min-width: 0; }
 .account-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cf-link { flex: 0 0 auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: #165dff; border: 1px dashed #94bfff; border-radius: 3px; padding: 0 4px; line-height: 16px; cursor: pointer; }
