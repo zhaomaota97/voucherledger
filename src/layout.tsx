@@ -209,10 +209,21 @@ function PageLayout() {
 
 
   const [tourVisible, setTourVisible] = useState(false);
+  /** 引导开始前的页签/页面快照：结束引导后恢复，别把导览开的页签留给用户 */
+  const tourSnapshot = useRef<{ scope: string; tabs: TabItem[]; pathname: string; search: string } | null>(null);
+  /** 由后半段注册的「恢复页签」执行器（避免这里引用尚未声明的 tabsByScope） */
+  const tourRestoreRef = useRef<(() => void) | null>(null);
 
   // 新手引导：按版本号判断——看过旧版(或没看过)的用户会再看到一次新版，看完不再自动弹
+  const openTour = useCallback(() => {
+    if (!tourSnapshot.current) {
+      tourSnapshot.current = { scope, tabs: loadOpenTabs(scope), pathname, search };
+    }
+    setTourVisible(true);
+  }, [scope, pathname, search]);
+
   useEffect(() => {
-    const start = () => setTourVisible(true);
+    const start = () => openTour();
     window.addEventListener('vl-start-tour', start);
     let timer = 0;
     if (!userLoading) {
@@ -221,7 +232,7 @@ function PageLayout() {
         .then((me) => {
           const seenVersion = Number(me?.tour_version || 0);
           if (me && seenVersion < TOUR_VERSION) {
-            timer = window.setTimeout(() => setTourVisible(true), 600);
+            timer = window.setTimeout(() => openTour(), 600);
           }
         })
         .catch(() => undefined);
@@ -230,7 +241,7 @@ function PageLayout() {
       window.clearTimeout(timer);
       window.removeEventListener('vl-start-tour', start);
     };
-  }, [userLoading]);
+  }, [userLoading, openTour]);
 
   const closeTour = () => {
     setTourVisible(false);
@@ -239,6 +250,9 @@ function PageLayout() {
       headers: { Authorization: `Bearer ${getToken()}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ version: TOUR_VERSION }),
     }).catch(() => undefined);
+
+    tourRestoreRef.current?.();
+    tourSnapshot.current = null;
   };
 
   const routeMap = useRef<Map<string, React.ReactNode[]>>(new Map());  const menuMap = useRef<
@@ -279,6 +293,23 @@ function PageLayout() {
     },
     [scope]
   );
+
+    // 引导结束后：恢复开始前的页签与页面（导览期间跳过的页签一并关掉）
+    useEffect(() => {
+      tourRestoreRef.current = () => {
+        const snap = tourSnapshot.current;
+        if (!snap) return;
+        setTabsByScope((all) => {
+          saveOpenTabs(snap.scope, snap.tabs);
+          return { ...all, [snap.scope]: snap.tabs };
+        });
+        const target = snap.pathname + (snap.search || '');
+        if (target !== pathname + (search || '')) {
+          history.push(target);
+        }
+      };
+    }, [pathname, search, history]);
+
   const [remount, setRemount] = useState<Record<string, number>>({});
   /** 页签级查询期间覆盖：改过之后不再跟随顶部 */
   const [periodOverrides, setPeriodOverrides] = useState<Record<string, string>>({});
