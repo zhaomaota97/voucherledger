@@ -597,7 +597,11 @@ export default function VoucherNewPage() {
     const idx = rows.findIndex((r) => r.key === rowKey);
     let fi = order.indexOf(field) + step;
     let ri = idx;
-    if (fi < 0) {
+    // 金蝶实测：借方金额按 Enter/Tab 直接到下一行摘要（贷方需点击进入）
+    if (field === 'debit' && step > 0) {
+      ri += 1;
+      fi = 0;
+    } else if (fi < 0) {
       ri -= 1;
       fi = 3;
     } else if (fi > 3) {
@@ -624,6 +628,11 @@ export default function VoucherNewPage() {
         }
       }, 60);
       return;
+    }
+    // 金蝶「自动摘要」：进入新行摘要格时带入上一行摘要
+    if (order[fi] === 'summary' && autoSummary && ri > 0 && !rows[ri].summary) {
+      const prevSummary = rows[ri - 1].summary || '';
+      if (prevSummary) updateRow(rows[ri].key, { summary: prevSummary });
     }
     const targetRow = rows[ri];
     const targetField = order[fi];
