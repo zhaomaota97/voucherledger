@@ -1864,8 +1864,8 @@ const styles = `
 .account-cell:hover { background: #f2f8ff; }
 .subject-edit { position: absolute; inset: 0; z-index: 30; background: #fff; }
 .subject-input { width: 100%; height: 100%; border: 0; outline: none; padding: 0 8px; font-size: 13px; }
-.subject-drop { position: absolute; left: -1px; right: -1px; top: 100%; max-height: 260px; overflow: auto; background: #fff; border: 1px solid #666; box-shadow: 0 6px 18px rgba(0,0,0,.12); z-index: 60; }
-.subject-row { display: flex; gap: 8px; padding: 5px 8px; font-size: 13px; cursor: pointer; }
+.subject-drop { position: absolute; left: 0; top: calc(100% + 4px); min-width: 100%; width: max-content; max-width: 460px; max-height: 260px; overflow: auto; background: #fff; border: 1px solid #e5e6eb; border-radius: 8px; box-shadow: 0 10px 28px rgba(0,0,0,.16); z-index: 200; padding: 4px 0; }
+.subject-row { display: flex; gap: 8px; margin: 0 4px; padding: 5px 8px; font-size: 13px; border-radius: 4px; cursor: pointer; }
 .subject-row.active { background: #e8f3ff; }
 .subject-row .code { color: #1d2129; flex: 0 0 auto; }
 .subject-row .name { color: #4e5969; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
