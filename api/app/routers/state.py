@@ -215,12 +215,13 @@ def put_state(body: dict, user: User = Depends(current_user), db: Session = Depe
             voucher = existing.get(number)
             if voucher is None:
                 voucher = Voucher(enterprise_id=ent.id, number=number)
+                # 只有新建的凭证才记制单人，避免历史凭证被回填成当前用户
+                voucher.created_by = user.id
                 db.add(voucher)
             voucher.date = date
             voucher.period = date[:7]
             voucher.summary = v.get("summary") or ""
             voucher.status = v.get("status") or "posted"
-            voucher.created_by = voucher.created_by or user.id
             voucher.reviewed_by = v.get("reviewedBy") or ""
             voucher.reviewed_at = v.get("reviewedAt") or ""
             voucher.source = v.get("source") or "manual"
