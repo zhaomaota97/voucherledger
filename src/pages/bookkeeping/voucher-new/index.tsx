@@ -1173,7 +1173,9 @@ export default function VoucherNewPage() {
           <colgroup>
             <col style={{ width: 26 }} />
             <col style={{ width: extras === 'none' ? '30%' : '22%' }} />
+            <col style={{ width: 30 }} />
             <col style={{ width: extras === 'none' ? '30%' : '22%' }} />
+            <col style={{ width: 30 }} />
             {extras === 'qty' && (
               <>
                 <col style={{ width: '5%' }} />
@@ -1198,7 +1200,9 @@ export default function VoucherNewPage() {
             <tr>
               <th className="col_operate" />
               <th>摘要</th>
+              <th className="col_option" />
               <th>会计科目</th>
+              <th className="col_option" />
               {extras === 'qty' && (
                 <>
                   <th>数量</th>
@@ -1281,6 +1285,21 @@ export default function VoucherNewPage() {
                   />
                   <span className="row-resize" title="拖动调整行高" onMouseDown={(e) => startRowResize(e, r.key)} />
                 </td>
+                <td className="col_option">
+                  <div className="option">
+                    <a
+                      className="selSummary"
+                      onClick={() => {
+                        if (!readonly) {
+                          loadSummaries();
+                          setSummaryOpen(r.key);
+                        }
+                      }}
+                    >
+                      摘要
+                    </a>
+                  </div>
+                </td>
                 <td className="text-cell account-cell" onClick={() => !readonly && setPickerRow(r.key)}>
                   {r.accountCode ? (
                     <span className="account-picked">
@@ -1301,6 +1320,18 @@ export default function VoucherNewPage() {
                   ) : (
                     <span className="ph">点击选择科目</span>
                   )}
+                </td>
+                <td className="col_option">
+                  <div className="option">
+                    <a
+                      className="selSub"
+                      onClick={() => {
+                        if (!readonly) setPickerRow(r.key);
+                      }}
+                    >
+                      科目
+                    </a>
+                  </div>
                 </td>
                 {extras === 'qty' && (
                   <>
@@ -1375,7 +1406,7 @@ export default function VoucherNewPage() {
           <tfoot>
             <tr>
               <td className="col_operate" />
-              <td className="total-label" colSpan={extras === 'none' ? 2 : extras === 'qty' ? 4 : 5}>
+              <td className="total-label" colSpan={extras === 'none' ? 4 : extras === 'qty' ? 5 : 6}>
                 合计：{debitTotal > 0 ? amountToChinese(debitTotal) : ''}
                 {!balanced && <span className="bad">（差额 {diff.toFixed(2)}）</span>}
               </td>
