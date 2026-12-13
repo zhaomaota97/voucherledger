@@ -38,7 +38,9 @@ const Tour: React.FC<TourProps> = ({ steps, visible, onClose }) => {
     // 元素本身已在视口内就别滚动，避免无谓的滚动/闪动
     const visible =
       box.top >= 0 && box.left >= 0 && box.bottom <= window.innerHeight && box.right <= window.innerWidth;
-    if (!visible) {
+    // 比视口还高的目标（工作区/长列表）不要滚动，否则会把页面滚到莫名其妙的位置
+    const tallerThanViewport = box.height > window.innerHeight * 0.9;
+    if (!visible && !tallerThanViewport) {
       el.scrollIntoView({ block: 'center', inline: 'center' });
     }
     // 同步量一次，再在下一帧校正（滚动后位置会变）
