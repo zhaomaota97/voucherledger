@@ -44,6 +44,8 @@ def _voucher_out(v: Voucher, attach_count: int | None = None) -> dict:
         "date": v.date,
         "summary": v.summary,
         "status": v.status,
+        "reviewedBy": v.reviewed_by or "",
+        "reviewedAt": v.reviewed_at or "",
         "source": v.source,
         "templateName": v.template_name,
         "invoiceIds": [],
@@ -205,6 +207,8 @@ def put_state(body: dict, user: User = Depends(current_user), db: Session = Depe
             voucher.period = date[:7]
             voucher.summary = v.get("summary") or ""
             voucher.status = v.get("status") or "posted"
+            voucher.reviewed_by = v.get("reviewedBy") or ""
+            voucher.reviewed_at = v.get("reviewedAt") or ""
             voucher.source = v.get("source") or "manual"
             voucher.template_name = v.get("templateName") or ""
             voucher.attach_count = int(v.get("attachCount") or len(v.get("attachments") or []))

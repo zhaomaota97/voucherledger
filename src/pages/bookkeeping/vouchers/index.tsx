@@ -21,6 +21,7 @@ import { useEnterprise } from '@/bookkeeping/enterprise';
 import { formatMoney, removeVoucher, voucherStatusText } from '@/bookkeeping/utils';
 import { buildVoucherEntriesCsv, downloadCsv } from '@/bookkeeping/export';
 import { enterpriseApi } from '@/utils/apiClient';
+import { getUser } from '@/utils/auth';
 
 function periodOptions() {
   return Array.from({ length: 12 }).map((_, i) => {
@@ -180,9 +181,20 @@ export default function VoucherListPage() {
       Message.warning(`所选凭证状态不符，无法${label}`);
       return;
     }
+    const reviewer = getUser()?.display_name || getUser()?.account || '当前用户';
+    const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
     patchAll((current: any) => ({
       ...current,
-      vouchers: current.vouchers.map((v: any) => (ids.has(v.id) && v.status === from ? { ...v, status: to } : v)),
+      vouchers: current.vouchers.map((v: any) =>
+        ids.has(v.id) && v.status === from
+          ? {
+              ...v,
+              status: to,
+              reviewedBy: to === 'audited' ? reviewer : '',
+              reviewedAt: to === 'audited' ? now : '',
+            }
+          : v
+      ),
     }));
     log?.(label, `${targets.length} 张`);
     Message.success(`${label}成功 ${targets.length} 张`);
@@ -630,11 +642,30 @@ export default function VoucherListPage() {
                       <>
                         <td rowSpan={entries.length} className="center">{v.createdBy || '-'}</td>
                         <td rowSpan={entries.length} className="center">
-                          {(voucherStatusText as any)[v.status] || v.status}
+                          {v.reviewedBy || (v.status === 'audited' ? '已审核' : '-')}
                         </td>
                         <td rowSpan={entries.length} className="center ops">
-                          <a onClick={() => history.push(`/bookkeeping/voucher-new?edit=${v.id}`)}>修改</a>
-                          <Popconfirm title={`删除凭证 ${v.number}？`} onOk={() => remove(v)}>
+                          <a
+                            onClick={() => {
+                              if (v.status === 'audited') {
+                                Message.warning('已审核凭证需先反审核才能修改');
+                                return;
+                              }
+                              history.push(`/bookkeeping/voucher-new?edit=${v.id}`);
+                            }}
+                          >
+                            修改
+                          </a>
+                          <Popconfirm
+                            title={`删除凭证 ${v.number}？`}
+                            onOk={() => {
+                              if (v.status === 'audited') {
+                                Message.warning('已审核凭证需先反审核才能删除');
+                                return;
+                              }
+                              remove(v);
+                            }}
+                          >
                             <a style={{ color: '#f53f3f' }}>删除</a>
                           </Popconfirm>
                           <a onClick={() => insertVoucher(v)}>插入</a>

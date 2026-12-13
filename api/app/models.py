@@ -154,6 +154,9 @@ class Voucher(Base, TimestampMixin):
     # 金蝶「现金流量项目指定」原始行（JSON 数组）：code/dc/amount/item/schedule
     cashflow_json: Mapped[str] = mapped_column(Text, default="")
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # 审核：记录审核人显示名与审核时间（字符串即可，随整份 state 一起存取）
+    reviewed_by: Mapped[str] = mapped_column(String(64), default="")
+    reviewed_at: Mapped[str] = mapped_column(String(32), default="")
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
 
     entries: Mapped[list[VoucherEntry]] = relationship(
