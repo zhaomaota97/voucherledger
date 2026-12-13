@@ -134,29 +134,37 @@ function AmountCell({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const emitted = useRef<string>('');
   // 当前光标所在的格子：0=亿 … 10=分
   const [col, setCol] = useState(10);
-
   const negative = Number(text) < 0;
-  const cells = (() => {
-    const value = Number(text) || 0;
-    const cents = value ? Math.round(Math.abs(value) * 100) : 0;
-    const raw = cents ? String(cents).slice(-11) : '';
-    return raw.padStart(11, ' ').split('');
-  })();
 
-  const writeCells = (next: string[]) => {
-    // 11 格按位重组为「分」数：空格按 0 计，不能简单拼字符串（会错位）
-    const cents = next.reduce((acc, ch) => acc * 10 + (ch === ' ' ? 0 : Number(ch)), 0);
-    const num = cents / 100;
-    onChange(`${negative && num ? '-' : ''}${num.toFixed(2)}`);
+  const fromText = (raw: string) => {
+    const value = Number(raw) || 0;
+    const cents = value ? Math.round(Math.abs(value) * 100) : 0;
+    const s = cents ? String(cents).slice(-11) : '';
+    return s.padStart(11, ' ').split('');
   };
 
-  /** 金蝶式：在当前格写入数字，光标左移一格（从「分」往「亿」填） */
+  // 自己改的不要回灌（否则中间的 0 会被数字归一化吃掉）
+  const [cells, setCells] = useState<string[]>(() => fromText(text));
+  useEffect(() => {
+    if (text !== emitted.current) setCells(fromText(text));
+  }, [text]);
+
+  const commit = (next: string[]) => {
+    setCells(next);
+    const cents = next.reduce((acc, ch) => acc * 10 + (ch === ' ' ? 0 : Number(ch)), 0);
+    const num = cents / 100;
+    const value = `${negative && num ? '-' : ''}${num.toFixed(2)}`;
+    emitted.current = value;
+    onChange(value);
+  };
+
   const writeDigit = (digit: string) => {
     const next = [...cells];
     next[col] = digit;
-    writeCells(next);
+    commit(next);
     setCol((c) => Math.max(0, c - 1));
   };
 
@@ -173,7 +181,7 @@ function AmountCell({
       if (i >= 0) {
         const next = [...cells];
         next[i] = ' ';
-        writeCells(next);
+        commit(next);
         setCol(i);
       }
       return;
@@ -182,7 +190,7 @@ function AmountCell({
       e.preventDefault();
       const next = [...cells];
       next[col] = ' ';
-      writeCells(next);
+      commit(next);
       return;
     }
     if (e.key === 'ArrowLeft') {
@@ -209,11 +217,7 @@ function AmountCell({
   };
 
   return (
-    <td
-      className={`amt-cell${active ? ' active' : ''}`}
-      colSpan={11}
-      onClick={handleCellClick}
-    >
+    <td className={`amt-cell${active ? ' active' : ''}`} colSpan={11} onClick={handleCellClick}>
       <div className="amt-wrap" ref={wrapRef}>
         <div className={`amt-digits${negative ? ' negative' : ''}`}>
           {cells.map((ch, i) => (
