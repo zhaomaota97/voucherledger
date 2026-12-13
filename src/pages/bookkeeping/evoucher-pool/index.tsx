@@ -88,7 +88,7 @@ export default function EvoucherPoolPage() {
       <Card>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <div>
-            <Title heading={5} style={{ margin: 0 }}>
+            <Title id="tour-evoucher-head" heading={5} style={{ margin: 0 }}>
               电子凭证池
             </Title>
             <Text type="secondary" style={{ fontSize: 12 }}>
