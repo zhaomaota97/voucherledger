@@ -1439,7 +1439,7 @@ export default function VoucherNewPage() {
                       )}
                     </span>
                   ) : (
-                    <span className="ph">点击选择科目</span>
+                    <span className="ph">点击或输入编码 / 名称</span>
                   )}
                 </td>
                 {extras === 'qty' && (
@@ -1781,12 +1781,13 @@ function ymd(d: Date) {
 }
 
 const styles = `
-.vp-page { background: var(--color-fill-2); min-height: 100vh; padding: 12px 16px 40px; }
+.vp-page { background: var(--color-fill-2); min-height: calc(100vh - 96px); padding: 12px 16px 20px; display: flex; flex-direction: column; }
+.vp-page > .vp-sheet { flex: 1 1 auto; }
 .vp-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .vp-toolbar .left { display: flex; gap: 8px; }
 .vp-toolbar .right { display: flex; gap: 8px; align-items: center; }
 .attach-icon { font-size: 16px; cursor: pointer; }
-.vp-sheet { background: #fff; border: 1px solid #cfcfcf; border-radius: 0; padding: 15px 45px; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.vp-sheet { background: #fff; border: 1px solid #cfcfcf; border-radius: 0; padding: 15px 45px; box-shadow: 0 1px 3px rgba(0,0,0,.2); display: flex; flex-direction: column; }
 .vp-head { display: flex; align-items: center; justify-content: space-between; position: relative; margin-bottom: 10px; }
 .head-left { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #333; }
 .num-box { display: inline-flex; align-items: center; gap: 2px; }
@@ -1807,7 +1808,9 @@ const styles = `
 .vp-table tfoot td { border-bottom-width: 2px; }
 .vp-table th:first-child, .vp-table td:first-child { border-left-width: 2px; }
 .vp-table th:last-child, .vp-table td:last-child { border-right-width: 2px; }
-.vp-table td { height: 60px; }
+.vp-table { flex: 1 1 auto; }
+.vp-table td { height: auto; min-height: 60px; padding: 8px 0; vertical-align: middle; }
+.vp-table tbody tr { height: auto; }
 .amt-digits.negative .amt-digit { color: #f53f3f; }
 .amt-static { width: 100%; height: 100%; display: flex; align-items: center; justify-content: flex-end; padding-right: 4px; box-sizing: border-box; font-family: tahoma, 'Microsoft Yahei', 微软雅黑, sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 11px; }
 .col_operate { width: 26px; text-align: center; border: 1px solid #fff; border-right: 1px solid #ccc; }
@@ -1861,7 +1864,7 @@ const styles = `
 .account-cell:hover { background: #f2f8ff; }
 .subject-edit { position: absolute; inset: 0; z-index: 30; background: #fff; }
 .subject-input { width: 100%; height: 100%; border: 0; outline: none; padding: 0 8px; font-size: 13px; }
-.subject-drop { position: absolute; left: 0; top: 100%; width: 340px; max-height: 260px; overflow: auto; background: #fff; border: 1px solid #d9d9d9; box-shadow: 0 6px 18px rgba(0,0,0,.12); z-index: 60; }
+.subject-drop { position: absolute; left: -1px; right: -1px; top: 100%; max-height: 260px; overflow: auto; background: #fff; border: 1px solid #666; box-shadow: 0 6px 18px rgba(0,0,0,.12); z-index: 60; }
 .subject-row { display: flex; gap: 8px; padding: 5px 8px; font-size: 13px; cursor: pointer; }
 .subject-row.active { background: #e8f3ff; }
 .subject-row .code { color: #1d2129; flex: 0 0 auto; }
