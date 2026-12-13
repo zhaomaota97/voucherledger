@@ -50,6 +50,12 @@ const Tour: React.FC<TourProps> = ({ steps, visible, onClose, onNavigate }) => {
         setRect(null);
         return;
       }
+      // 没有锚点的步骤直接居中显示说明，别空转轮询
+      const hasAnchor = step.selectors?.length || step.selector;
+      if (!hasAnchor) {
+        setRect(null);
+        return;
+      }
       const el = pick(step);
       if (!el) {
         // 刚跳页时目标还没渲染出来，短轮询等它出现

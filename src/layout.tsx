@@ -95,11 +95,9 @@ function getFlattenRoutes(routes) {
 
 const TOUR_VERSION = 2;
 
-const PAGE_ANCHORS = [
-  '#tour-content .arco-layout-content > div > div > *:first-child',
-  '#tour-content .arco-layout-content > div > div',
-  '#tour-content .arco-layout-content',
-];
+const PAGE_ANCHORS = ['#tour-content .arco-card'];
+/** 页面没有合适的框选目标时，居中显示说明（不整屏挖洞） */
+const NO_ANCHOR: string[] = [];
 
 const TOUR_STEPS: TourStep[] = [
   {
@@ -139,7 +137,7 @@ const TOUR_STEPS: TourStep[] = [
     desc: '财务台账就是这些「组」的集合。这里按发票号把凭证与发票绑成组，销项 / 进项 / 费用分池管理；只有凭证没有发票的（工资）也能成组。',
   },
   {
-    selectors: PAGE_ANCHORS,
+    selectors: NO_ANCHOR,
     path: '/bookkeeping/evoucher-pool',
     title: '凭证与电子发票绑定',
     desc: '电子凭证池集中存放原件，并显示它挂在哪张凭证上。凭证 + 电子发票已绑定，就不需要再打印纸质版归档。',
@@ -151,13 +149,13 @@ const TOUR_STEPS: TourStep[] = [
     desc: '结转是特殊凭证，不手工录：系统按固定公式，用上月凭证生成（例如结转损益）。做完结转再结账，本月账就封账。',
   },
   {
-    selectors: PAGE_ANCHORS,
+    selectors: NO_ANCHOR,
     path: '/bookkeeping/reports',
     title: '四张报表',
     desc: '资产负债表、利润表、现金流量表、科目余额表，每月各一份。取数规则：上月报表 + 本月全部记账凭证。',
   },
   {
-    selectors: PAGE_ANCHORS,
+    selectors: NO_ANCHOR,
     path: '/bookkeeping/ledger-query',
     title: '总账和明细账',
     desc: '总账、明细账由本月全部凭证汇总而来。最终交付给客户的是：财务台账 + 四张报表 + 总账/明细账。',
