@@ -170,13 +170,14 @@ export default function VoucherListPage() {
     else setSelected((cur) => Array.from(new Set([...cur, ...paged.map((v: any) => String(v.id))])));
   };
 
-  const setStatus = (from: string, to: string, label: string) => {
+  const setStatus = (from: string | string[], to: string, label: string) => {
+    const fromSet = new Set(Array.isArray(from) ? from : [from]);
     const ids = new Set(selected);
     if (!ids.size) {
       Message.info(`请先选择你想要${label}的凭证！`);
       return;
     }
-    const targets = rawVouchers.filter((v: any) => ids.has(v.id) && v.status === from);
+    const targets = rawVouchers.filter((v: any) => ids.has(v.id) && fromSet.has(v.status));
     if (!targets.length) {
       Message.warning(`所选凭证状态不符，无法${label}`);
       return;
@@ -186,7 +187,7 @@ export default function VoucherListPage() {
     patchAll((current: any) => ({
       ...current,
       vouchers: current.vouchers.map((v: any) =>
-        ids.has(v.id) && v.status === from
+        ids.has(v.id) && fromSet.has(v.status)
           ? {
               ...v,
               status: to,
@@ -525,8 +526,8 @@ export default function VoucherListPage() {
             droplist={
               <Menu
                 onClickMenuItem={(key) => {
-                  if (key === 'audit') setStatus('draft', 'audited', '审核凭证');
-                  if (key === 'unaudit') setStatus('audited', 'draft', '反审核凭证');
+                  if (key === 'audit') setStatus(['draft', 'posted'], 'audited', '审核凭证');
+                  if (key === 'unaudit') setStatus(['audited'], 'posted', '反审核凭证');
                 }}
               >
                 <Menu.Item key="audit">审核凭证</Menu.Item>
