@@ -46,6 +46,16 @@ def restore(eid: str, vid: int, user: User = Depends(current_user), db: Session 
     v = db.get(Voucher, vid)
     if v is None or v.enterprise_id != ent.id:
         raise HTTPException(404, "凭证不存在")
+    clash = db.scalar(
+        select(Voucher.id).where(
+            Voucher.enterprise_id == ent.id,
+            Voucher.number == v.number,
+            Voucher.deleted_at.is_(None),
+            Voucher.id != v.id,
+        )
+    )
+    if clash:
+        raise HTTPException(409, "该凭证号已被占用，请先整理凭证号再恢复")
     v.deleted_at = None
     db.add(AuditLog(user_id=user.id, enterprise_id=ent.id, action="voucher.restore", target=v.number))
     db.commit()

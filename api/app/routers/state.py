@@ -218,6 +218,8 @@ def put_state(body: dict, user: User = Depends(current_user), db: Session = Depe
                 # 只有新建的凭证才记制单人，避免历史凭证被回填成当前用户
                 voucher.created_by = user.id
                 db.add(voucher)
+            if voucher.deleted_at is not None:
+                voucher.deleted_at = None
             voucher.date = date
             voucher.period = date[:7]
             voucher.summary = v.get("summary") or ""
@@ -265,13 +267,16 @@ def put_state(body: dict, user: User = Depends(current_user), db: Session = Depe
             written += 1
             number_to_voucher[number] = voucher
 
-        # 只删除本次数据里已经没有的凭证
-        gone = [v for num, v in existing.items() if num not in incoming]
+        # 本次数据里已经没有的凭证：软删除（进回收站），不是直接物理删除
+        gone = [v for num, v in existing.items() if num not in incoming and v.deleted_at is None]
         if gone:
             gone_ids = [v.id for v in gone]
-            db.execute(delete(VoucherEntry).where(VoucherEntry.voucher_id.in_(gone_ids)))
-            db.execute(delete(Invoice).where(Invoice.enterprise_id == ent.id))
-            db.execute(delete(Voucher).where(Voucher.id.in_(gone_ids)))
+            db.execute(
+                update(Voucher)
+                .where(Voucher.id.in_(gone_ids))
+                .values(deleted_at=datetime.now(timezone.utc))
+            )
+        db.execute(delete(Invoice).where(Invoice.enterprise_id == ent.id))
 
         # 发票：按「凭证的 invoiceIds」回填 voucher_id，凭证册据此成组
         for inv in data.get("invoices") or []:
