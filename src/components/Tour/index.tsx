@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@arco-design/web-react';
 
 export interface TourStep {
@@ -26,7 +26,9 @@ const TOOLTIP_W = 340;
 
 const Tour: React.FC<TourProps> = ({ steps, visible, onClose, onNavigate }) => {
   const [index, setIndex] = useState(0);
-  const [rect, setRect] = useState<DOMRect | null>(null);
+  const [rectState, setRect] = useState<DOMRect | null>(null);
+  // 记录当前 rect 属于哪一步，避免切步时先按上一步的位置画一帧
+  const [rectIndex, setRectIndex] = useState(-1);
   const timer = useRef<number>(0);
 
   const pick = useCallback((step: TourStep): HTMLElement | null => {
@@ -63,6 +65,7 @@ const Tour: React.FC<TourProps> = ({ steps, visible, onClose, onNavigate }) => {
           timer.current = window.setTimeout(() => measure(attempt + 1), 80);
         } else {
           setRect(null);
+          setRectIndex(index);
         }
         return;
       }
@@ -85,11 +88,10 @@ const Tour: React.FC<TourProps> = ({ steps, visible, onClose, onNavigate }) => {
     setIndex(0);
   }, [visible]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!visible) return;
     const step = steps[index];
     if (step?.path && onNavigate) onNavigate(step.path);
-    setRect(null);
     measure();
     const onResize = () => measure();
     window.addEventListener('resize', onResize);
@@ -115,6 +117,17 @@ const Tour: React.FC<TourProps> = ({ steps, visible, onClose, onNavigate }) => {
   if (!visible || !steps.length) return null;
 
   const step = steps[index];
+  // 当前步还没量完就别用上一步的 rect 画，否则会先闪一下旧位置
+  const rect = rectIndex === index ? rectState : null;
+
+  // 新一步还没测量出来：只显示遮罩，别先画在旧位置再跳
+  if (rectIndex !== index) {
+    return (
+      <div style={{ position: 'fixed', inset: 0, zIndex: 2000, pointerEvents: 'none' }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)' }} />
+      </div>
+    );
+  }
   const pad = step.padding ?? 6;
   const last = index === steps.length - 1;
 
@@ -188,7 +201,7 @@ const Tour: React.FC<TourProps> = ({ steps, visible, onClose, onNavigate }) => {
                 boxShadow: '0 0 0 9999px rgba(0,0,0,0.55)',
                 border: '2px solid var(--color-primary-light-4, #4080ff)',
                 pointerEvents: 'none',
-                transition: 'all .18s ease',
+
               }}
             />
           );
