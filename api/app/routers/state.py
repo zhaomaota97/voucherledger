@@ -110,7 +110,16 @@ def get_state(request: Request, user: User = Depends(current_user), db: Session 
             media_type="application/json",
             headers={"ETag": etag, "Cache-Control": "private, no-cache"},
         )
-    payload = _build_state_payload(user, db)
+    result = _build_state_payload(user, db)
+    body = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+    if len(_STATE_CACHE) > 8:
+        _STATE_CACHE.clear()
+    _STATE_CACHE[cache_key] = body
+    return Response(
+        content=body,
+        media_type="application/json",
+        headers={"ETag": etag, "Cache-Control": "private, no-cache"},
+    )
 def _build_state_payload(user: User, db: Session) -> dict:
     ids = user_enterprise_ids(db, user)
     if not ids:
@@ -209,19 +218,7 @@ def _build_state_payload(user: User, db: Session) -> dict:
         "audit": [],
         "savedAt": datetime.now().isoformat(timespec="seconds"),
     }
-    body = json.dumps(
-        {"ok": True, "payload": payload, "updatedAt": datetime.now().isoformat(timespec="seconds")},
-        ensure_ascii=False,
-        separators=(",", ":"),
-    )
-    if len(_STATE_CACHE) > 8:
-        _STATE_CACHE.clear()
-    _STATE_CACHE[cache_key] = body
-    return Response(
-        content=body,
-        media_type="application/json",
-        headers={"ETag": etag, "Cache-Control": "private, no-cache"},
-    )
+    return {"ok": True, "payload": payload, "updatedAt": datetime.now().isoformat(timespec="seconds")}
 
 
 @router.put("/state")
