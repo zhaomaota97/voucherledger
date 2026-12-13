@@ -27,6 +27,16 @@ def _load_cashflow(v: Voucher) -> list:
         return []
 
 
+def _opt_num(value):
+    """空字符串 / None 统一转 None，避免 Numeric 列报错。"""
+    try:
+        if value is None or value == "":
+            return None
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def _voucher_out(v: Voucher, attach_count: int | None = None) -> dict:
     return {
         "id": v.number,
@@ -48,6 +58,12 @@ def _voucher_out(v: Voucher, attach_count: int | None = None) -> dict:
                 "accountName": e.account_name,
                 "debit": float(e.debit or 0),
                 "credit": float(e.credit or 0),
+                "qty": float(e.qty) if e.qty is not None else None,
+                "price": float(e.price) if e.price is not None else None,
+                "currency": e.currency or None,
+                "amountFx": float(e.amount_fx) if e.amount_fx is not None else None,
+                "rate": float(e.rate) if e.rate is not None else None,
+                "cashflowItem": e.cashflow_item or None,
             }
             for e in v.entries
         ],
@@ -219,6 +235,12 @@ def put_state(body: dict, user: User = Depends(current_user), db: Session = Depe
                         account_name=e.get("accountName") or "",
                         debit=e.get("debit") or 0,
                         credit=e.get("credit") or 0,
+                        qty=_opt_num(e.get("qty")),
+                        price=_opt_num(e.get("price")),
+                        currency=(e.get("currency") or None),
+                        amount_fx=_opt_num(e.get("amountFx")),
+                        rate=_opt_num(e.get("rate")),
+                        cashflow_item=(e.get("cashflowItem") or None),
                     )
                 )
             written += 1

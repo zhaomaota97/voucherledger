@@ -172,6 +172,13 @@ class VoucherEntry(Base):
     account_name: Mapped[str] = mapped_column(String(128), default="")
     debit: Mapped[float] = mapped_column(Numeric(18, 2), default=0)
     credit: Mapped[float] = mapped_column(Numeric(18, 2), default=0)
+    # 数量金额式 / 外币 / 现金流量项目（录凭证行级扩展，原来缺失导致刷新后丢失）
+    qty: Mapped[float | None] = mapped_column(Numeric(18, 4), nullable=True)
+    price: Mapped[float | None] = mapped_column(Numeric(18, 4), nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    amount_fx: Mapped[float | None] = mapped_column(Numeric(18, 2), nullable=True)
+    rate: Mapped[float | None] = mapped_column(Numeric(18, 6), nullable=True)
+    cashflow_item: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
     voucher: Mapped[Voucher] = relationship(back_populates="entries")
 
