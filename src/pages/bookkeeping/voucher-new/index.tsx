@@ -224,18 +224,19 @@ function AmountCell({
     onKeyDown(e);
   };
 
-  const handleCellClick = (event: React.MouseEvent<HTMLTableCellElement>) => {
-    if (readOnly) return;
-    onFocus();
-    const box = wrapRef.current?.getBoundingClientRect();
-    const x = event.clientX - (box ? box.left : 0);
-    const col = box ? Math.min(10, Math.max(0, Math.floor((x / box.width) * 11))) : 10;
-    // 点第几格 → 光标放在那一格数字之后
-    setClickedCol(col);
-    const nextCaret = Math.max(0, Math.min(digits.length, col - pad + 1));
-    setCaret(nextCaret);
-    setTimeout(() => inputRef.current?.focus(), 0);
-  };
+    const handleCellClick = (event: React.MouseEvent<HTMLTableCellElement>) => {
+      if (readOnly) return;
+      onFocus();
+      const box = wrapRef.current?.getBoundingClientRect();
+      const rawX = Number(event.clientX) || 0;
+      const hasPoint = !!box && rawX > 0 && rawX >= box.left && rawX <= box.right;
+      const col = hasPoint && box ? Math.min(10, Math.max(0, Math.floor(((rawX - box.left) / box.width) * 11))) : 10;
+      // 没有真实点击坐标（键盘/脚本触发）时不清空，按“末尾追加”处理
+      setClickedCol(hasPoint ? col : null);
+      const nextCaret = Math.max(0, Math.min(digits.length, col - pad + 1));
+      setCaret(nextCaret);
+      setTimeout(() => inputRef.current?.focus(), 0);
+    };
 
   return (
     <td className={`amt-cell${active ? ' active' : ''}`} colSpan={11} onClick={handleCellClick}>
