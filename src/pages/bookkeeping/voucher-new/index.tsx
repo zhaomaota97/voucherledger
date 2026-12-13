@@ -331,7 +331,8 @@ export default function VoucherNewPage() {
     const target = periodVouchers[idx + dir];
     if (target) loadVoucher(target);
     else if (dir > 0) resetNew();
-    else loadVoucher(periodVouchers[0]);
+    // 首张再往前：循环到最后一张（金蝶翻页也是循环的）
+    else loadVoucher(periodVouchers[periodVouchers.length - 1]);
   };
 
   const loadAttachments = async () => {
