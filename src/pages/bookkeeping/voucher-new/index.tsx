@@ -1794,7 +1794,7 @@ const styles = `
 .amt-input::selection { background: transparent; color: transparent; }
 .amt-caret { position: absolute; top: 14%; height: 72%; width: 2px; background: #165dff; animation: amt-blink 1.05s steps(1) infinite; pointer-events: none; }
 @keyframes amt-blink { 50% { opacity: 0; } }
-.amt-input { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; outline: none; background: #fff; color: #1d2129; caret-color: #165dff; text-align: right; padding: 0 6px; font-size: 17px; font-family: tahoma, Arial, sans-serif; }
+.amt-input { position: absolute; inset: 1px; width: auto; height: auto; box-sizing: border-box; border: 0; outline: none; background: #fff; color: #1d2129; caret-color: #165dff; text-align: right; padding: 0 6px; font-size: 17px; font-family: tahoma, Arial, sans-serif; }
 
 .total-label { text-align: right; padding-right: 8px; font-weight: 600; }
 .total .digits span { font-weight: 600; }
