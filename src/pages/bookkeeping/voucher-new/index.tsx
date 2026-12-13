@@ -133,14 +133,31 @@ function AmountCell({
             className="amt-input"
             value={text}
             onFocus={onFocus}
-            onChange={(e) => onChange(e.target.value.replace(/[^\d.]/g, ''))}
+            onChange={(e) => {
+              let cleaned = e.target.value.replace(/[^0-9.\-]/g, '');
+              cleaned = cleaned.replace(/(?!^)-/g, '');
+              const firstDot = cleaned.indexOf('.');
+              if (firstDot >= 0) {
+                cleaned =
+                  cleaned.slice(0, firstDot + 1) + cleaned.slice(firstDot + 1).replace(/\./g, '');
+              }
+              if (Math.abs(parseFloat(cleaned) || 0) >= 1e8) {
+                Message.warning('单笔金额不能超过 99,999,999.99');
+                return;
+              }
+              onChange(cleaned);
+            }}
             onKeyDown={onKeyDown}
             inputMode="decimal"
             readOnly={readOnly}
             autoFocus
           />
         ) : (
-          <div className="amt-static">{text.trim() ? Number(text).toFixed(2).replace('.', '') : ''}</div>
+          <div className={`amt-static${Number(text) < 0 ? ' negative' : ''}`}>
+            {text.trim()
+              ? `${Number(text) < 0 ? '-' : ''}${Math.abs(Number(text)).toFixed(2).replace('.', '')}`
+              : ''}
+          </div>
         )}
       </div>
     </td>
@@ -533,7 +550,8 @@ export default function VoucherNewPage() {
   };
 
   const onAmountKey = (e: React.KeyboardEvent<HTMLInputElement>, rowKey: string, dir: 'debit' | 'credit') => {
-    if (e.key === '=' || e.key === '+' || e.key === '＝' || e.key === '＋') {
+    const autoKeys = ['=', '＋', '＝', '+'];
+    if (autoKeys.includes(e.key) || e.code === 'Equal' || e.code === 'NumpadAdd') {
       e.preventDefault();
       autoBalance(rowKey, dir);
       return;
@@ -1513,6 +1531,7 @@ const styles = `
 .vp-table th:first-child, .vp-table td:first-child { border-left-width: 2px; }
 .vp-table th:last-child, .vp-table td:last-child { border-right-width: 2px; }
 .vp-table td { height: 60px; }
+.amt-static.negative { color: #f53f3f; }
 .amt-static { width: 100%; height: 100%; display: flex; align-items: center; justify-content: flex-end; padding-right: 4px; box-sizing: border-box; font-family: tahoma, 'Microsoft Yahei', 微软雅黑, sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 11px; }
 .col_operate { width: 26px; text-align: center; border: 1px solid #fff; border-right: 1px solid #ccc; }
 .col_operate .operate a { display: block; width: 16px; height: 16px; line-height: 14px; margin: 0 auto; color: #666; font-size: 14px; cursor: pointer; }
