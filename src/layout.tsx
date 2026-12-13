@@ -93,35 +93,79 @@ function getFlattenRoutes(routes) {
   return res;
 }
 
+const TOUR_VERSION = 2;
+
+const PAGE_ANCHORS = [
+  '#tour-content .arco-layout-content > div > div > *:first-child',
+  '#tour-content .arco-layout-content > div > div',
+  '#tour-content .arco-layout-content',
+];
+
 const TOUR_STEPS: TourStep[] = [
   {
-    selector: '#tour-menu',
-    title: '左侧功能导航',
-    desc: '这里按「代账工作台 / 工作台」分组。切到单家客户看账时用上面的分组，切到工作台可以管所有客户。',
+    selectors: PAGE_ANCHORS,
+    path: '/bookkeeping/ledger',
+    title: '每月数据从哪来',
+    desc: '两条来源：① 电子税务局下载的发票 Excel；② 口头的零星业务（比如「给李凡发 5000 工资」）。两者最终都会变成记账凭证，汇总进财务台账。',
   },
   {
-    selector: '#tour-account',
-    title: '客户与账套切换',
-    desc: '在这里选择当前要处理的客户账套；选「工作台（全部客户）」则是机构视角。',
+    selectors: ['#tour-import-invoice'],
+    path: '/bookkeeping/ledger',
+    title: '第 1 步：导入发票 Excel',
+    desc: '点「导入发票」上传税局明细表。规则：一个发票号 = 一张发票，同一发票号的多行合并成一张票（多行不拆票）。上传后先进「导入预览」，确认才生成凭证。',
   },
   {
-    selector: '#tour-period',
-    title: '会计期间',
-    desc: '切换要处理的月份。凭证、报表都按当前期间呈现；右侧期间列表只显示有数据的月份。',
+    selectors: ['#tour-import-voucher'],
+    path: '/bookkeeping/ledger',
+    title: '第 2 步：没有发票的业务',
+    desc: '发工资、银行手续费这类没有发票的业务，用「导入凭证」或「口头记账」补录，形成「只有凭证、没有发票」的组。',
   },
   {
-    selectors: [
-      '#tour-content .arco-layout-content > div > div > *:first-child',
-      '#tour-content .arco-layout-content > div > div',
-      '#tour-content',
-    ],
-    title: '主工作区',
-    desc: '财务台账在这里录入凭证、导入发票；凭证 + 发票为一组。月末到这里做结转，然后出资产负债表、利润表、现金流量表和科目余额表。',
+    selectors: ['#tour-import-einvoice'],
+    path: '/bookkeeping/ledger',
+    title: '第 3 步：挂上电子发票原件',
+    desc: '「导入电子发票」支持 PDF / OFD / XML，也支持「清单 + 影像」的 zip。原件按发票号自动挂到对应凭证，以后查账直接看原件，不用打印纸质票。',
+  },
+  {
+    selectors: PAGE_ANCHORS,
+    path: '/bookkeeping/templates',
+    title: '记账凭证模板 = 生成规则',
+    desc: '凭证由「凭证模板」这条规则生成：几种业务就配几条模板。一张凭证只能由一个模板生成；同一模板下的 1 张或多张发票可以合并成一张凭证。',
+  },
+  {
+    selectors: PAGE_ANCHORS,
+    path: '/bookkeeping/invoices',
+    title: '一组 = 一张凭证 + 它的发票',
+    desc: '财务台账就是这些「组」的集合。这里按发票号把凭证与发票绑成组，销项 / 进项 / 费用分池管理；只有凭证没有发票的（工资）也能成组。',
+  },
+  {
+    selectors: PAGE_ANCHORS,
+    path: '/bookkeeping/evoucher-pool',
+    title: '凭证与电子发票绑定',
+    desc: '电子凭证池集中存放原件，并显示它挂在哪张凭证上。凭证 + 电子发票已绑定，就不需要再打印纸质版归档。',
+  },
+  {
+    selectors: PAGE_ANCHORS,
+    path: '/bookkeeping/closing',
+    title: '月末结转',
+    desc: '结转是特殊凭证，不手工录：系统按固定公式，用上月凭证生成（例如结转损益）。做完结转再结账，本月账就封账。',
+  },
+  {
+    selectors: PAGE_ANCHORS,
+    path: '/bookkeeping/reports',
+    title: '四张报表',
+    desc: '资产负债表、利润表、现金流量表、科目余额表，每月各一份。取数规则：上月报表 + 本月全部记账凭证。',
+  },
+  {
+    selectors: PAGE_ANCHORS,
+    path: '/bookkeeping/ledger-query',
+    title: '总账和明细账',
+    desc: '总账、明细账由本月全部凭证汇总而来。最终交付给客户的是：财务台账 + 四张报表 + 总账/明细账。',
   },
   {
     selector: '#tour-btn',
     title: '随时重看',
-    desc: '忘了怎么用就点这里重看引导。管理空间属于高级功能，不参与新手引导。',
+    desc: '忘了流程就点这里重看。新版引导每人再出现一次，看完之后不再自动弹出。',
   },
 ];
 
@@ -168,7 +212,7 @@ function PageLayout() {
 
   const [tourVisible, setTourVisible] = useState(false);
 
-  // 新手引导：只有该账号「从未看过」时才自动播放；看过就只保留顶栏入口
+  // 新手引导：按版本号判断——看过旧版(或没看过)的用户会再看到一次新版，看完不再自动弹
   useEffect(() => {
     const start = () => setTourVisible(true);
     window.addEventListener('vl-start-tour', start);
@@ -177,7 +221,8 @@ function PageLayout() {
       fetch('/api/auth/me', { headers: { Authorization: `Bearer ${getToken()}` } })
         .then((r) => (r.ok ? r.json() : null))
         .then((me) => {
-          if (me && !me.tour_done) {
+          const seenVersion = Number(me?.tour_version || 0);
+          if (me && seenVersion < TOUR_VERSION) {
             timer = window.setTimeout(() => setTourVisible(true), 600);
           }
         })
@@ -193,7 +238,8 @@ function PageLayout() {
     setTourVisible(false);
     fetch('/api/auth/tour-done', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${getToken()}` },
+      headers: { Authorization: `Bearer ${getToken()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ version: TOUR_VERSION }),
     }).catch(() => undefined);
   };
 
@@ -567,7 +613,16 @@ function PageLayout() {
           </Layout>
         </Layout>
       )}
-      <Tour visible={tourVisible} steps={TOUR_STEPS} onClose={closeTour} />
+      <Tour
+          visible={tourVisible}
+          steps={TOUR_STEPS}
+          onClose={closeTour}
+          onNavigate={(path) => {
+            if (history.location.pathname !== path) {
+              history.push(path);
+            }
+          }}
+        />
     </Layout>
   );
 }

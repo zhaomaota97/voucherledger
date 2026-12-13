@@ -6,6 +6,8 @@ export interface TourStep {
   selector?: string;
   /** 多选择器：从左到右找第一个存在的（用于不同页面结构不同的锚点） */
   selectors?: string[];
+  /** 讲这一步之前先跳到哪个页面，如 /bookkeeping/templates */
+  path?: string;
   title: string;
   desc: string;
   /** 圈选区域的额外留白 */
@@ -16,41 +18,61 @@ interface TourProps {
   steps: TourStep[];
   visible: boolean;
   onClose: () => void;
+  /** 步骤带 path 时用于跳页 */
+  onNavigate?: (path: string) => void;
 }
 
 const TOOLTIP_W = 340;
 
-const Tour: React.FC<TourProps> = ({ steps, visible, onClose }) => {
+const Tour: React.FC<TourProps> = ({ steps, visible, onClose, onNavigate }) => {
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const timer = useRef<number>(0);
 
-  const measure = useCallback(() => {
-    const step = steps[index];
-    if (!step?.selector && !step?.selectors?.length) {
-      setRect(null);
-      return;
+  const pick = useCallback((step: TourStep): HTMLElement | null => {
+    const sels = step.selectors?.length ? step.selectors : step.selector ? [step.selector] : [];
+    for (const sel of sels) {
+      const nodes = Array.from(document.querySelectorAll(sel)) as HTMLElement[];
+      // 多个页签并存（keep-alive），只认可见的那个
+      const node = nodes.find((n) => {
+        const r = n.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      });
+      if (node) return node;
     }
-    const el = (step.selectors || [])
-      .map((sel) => document.querySelector(sel) as HTMLElement | null)
-      .find(Boolean) || (step.selector ? (document.querySelector(step.selector) as HTMLElement | null) : null);
-    if (!el) {
-      setRect(null);
-      return;
-    }
-    const box = el.getBoundingClientRect();
-    // 元素本身已在视口内就别滚动，避免无谓的滚动/闪动
-    const visible =
-      box.top >= 0 && box.left >= 0 && box.bottom <= window.innerHeight && box.right <= window.innerWidth;
-    // 比视口还高的目标（工作区/长列表）不要滚动，否则会把页面滚到莫名其妙的位置
-    const tallerThanViewport = box.height > window.innerHeight * 0.9;
-    if (!visible && !tallerThanViewport) {
-      el.scrollIntoView({ block: 'center', inline: 'center' });
-    }
-    // 同步量一次，再在下一帧校正（滚动后位置会变）
-    setRect(el.getBoundingClientRect());
-    requestAnimationFrame(() => setRect(el.getBoundingClientRect()));
-  }, [index, steps]);
+    return null;
+  }, []);
+
+  const measure = useCallback(
+    (attempt = 0) => {
+      const step = steps[index];
+      if (!step) {
+        setRect(null);
+        return;
+      }
+      const el = pick(step);
+      if (!el) {
+        // 刚跳页时目标还没渲染出来，短轮询等它出现
+        if (attempt < 30) {
+          timer.current = window.setTimeout(() => measure(attempt + 1), 80);
+        } else {
+          setRect(null);
+        }
+        return;
+      }
+      const box = el.getBoundingClientRect();
+      const visible =
+        box.top >= 0 && box.left >= 0 && box.bottom <= window.innerHeight && box.right <= window.innerWidth;
+      // 比视口还高的目标（工作区/长列表）不要滚动，否则会把页面滚到莫名其妙的位置
+      const tallerThanViewport = box.height > window.innerHeight * 0.9;
+      if (!visible && !tallerThanViewport) {
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+      }
+      setRect(el.getBoundingClientRect());
+      requestAnimationFrame(() => setRect(el.getBoundingClientRect()));
+    },
+    [index, steps, pick],
+  );
 
   useEffect(() => {
     if (!visible) return;
@@ -59,6 +81,9 @@ const Tour: React.FC<TourProps> = ({ steps, visible, onClose }) => {
 
   useEffect(() => {
     if (!visible) return;
+    const step = steps[index];
+    if (step?.path && onNavigate) onNavigate(step.path);
+    setRect(null);
     measure();
     const onResize = () => measure();
     window.addEventListener('resize', onResize);
@@ -68,7 +93,7 @@ const Tour: React.FC<TourProps> = ({ steps, visible, onClose }) => {
       window.removeEventListener('scroll', onResize, true);
       window.clearTimeout(timer.current);
     };
-  }, [visible, measure]);
+  }, [visible, measure, index, steps, onNavigate]);
 
   useEffect(() => {
     if (!visible) return;

@@ -709,10 +709,11 @@ export default function LedgerPage() {
                 event.target.value = '';
               }}
             />
-            <Button icon={<IconUpload />} disabled={locked} onClick={() => appendRef.current?.click()}>
+            <Button id="tour-import-voucher" icon={<IconUpload />} disabled={locked} onClick={() => appendRef.current?.click()}>
               导入凭证
             </Button>
             <Button
+              id="tour-import-invoice"
               type="primary"
               icon={<IconUpload />}
               loading={importing}
@@ -734,6 +735,7 @@ export default function LedgerPage() {
               }}
             />
             <Button
+              id="tour-import-einvoice"
               icon={<IconUpload />}
               loading={einvoiceBusy}
               disabled={locked}

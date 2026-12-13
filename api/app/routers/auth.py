@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Body
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -85,17 +85,29 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dic
         "status": user.status,
         "enterprise_ids": list(grants),
         "tour_done": bool(tour and (tour.value or {}).get("done")),
+        "tour_version": int((tour.value or {}).get("version") or 0) if tour else 0,
     }
 
 
 @router.post("/tour-done")
-def tour_done(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+def tour_done(
+    payload: dict | None = Body(default=None),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict:
     key = f"tour_done:{user.id}"
+    version = int((payload or {}).get("version") or 0)
     row = db.get(AppSetting, key)
     if row is None:
-        db.add(AppSetting(key=key, value={"done": True}, note=f"新手引导已完成 user={user.account}"))
+        db.add(
+            AppSetting(
+                key=key,
+                value={"done": True, "version": version},
+                note=f"新手引导已完成 user={user.account}",
+            )
+        )
     else:
-        row.value = {"done": True}
+        row.value = {"done": True, "version": max(int((row.value or {}).get("version") or 0), version)}
     db.commit()
     return {"ok": True}
 
