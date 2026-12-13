@@ -8,15 +8,38 @@ import json
 from collections import defaultdict
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_db
-from ..models import Account, Attachment, Enterprise, Invoice, Opening, User, Voucher, VoucherEntry
+from ..models import Account, AppSetting, Attachment, Enterprise, Invoice, Opening, User, Voucher, VoucherEntry
 from ..security import current_user, user_enterprise_ids
 
 router = APIRouter()
+
+# /api/state 结果缓存：整份账套 JSON 序列化很贵（1MB+），同一版本直接复用
+_STATE_CACHE: dict[str, tuple[str, dict, str]] = {}
+
+
+def _state_version(db: Session) -> str:
+    row = db.get(AppSetting, "state_version")
+    if row is None:
+        row = AppSetting(key="state_version", value={"v": "", "n": 0})
+        db.add(row)
+        db.commit()
+    data = row.value or {}
+    return str(data.get("v") or "")
+
+
+def _bump_state_version(db: Session) -> None:
+    import uuid as _uuid
+
+    row = db.get(AppSetting, "state_version")
+    if row is None:
+        row = AppSetting(key="state_version", value={})
+        db.add(row)
+    row.value = {"v": _uuid.uuid4().hex, "n": int((row.value or {}).get("n") or 0) + 1}
 
 
 def _load_cashflow(v: Voucher) -> list:
@@ -74,7 +97,21 @@ def _voucher_out(v: Voucher, attach_count: int | None = None, maker_name: str = 
 
 
 @router.get("/state")
-def get_state(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+def get_state(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    version = _state_version(db)
+    etag = 'W/"%s"' % version
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag})
+    cache_key = f"{user.id}:{version}"
+    cached = _STATE_CACHE.get(cache_key)
+    if cached is not None:
+        return Response(
+            content=cached,
+            media_type="application/json",
+            headers={"ETag": etag, "Cache-Control": "private, no-cache"},
+        )
+    payload = _build_state_payload(user, db)
+def _build_state_payload(user: User, db: Session) -> dict:
     ids = user_enterprise_ids(db, user)
     if not ids:
         # 新账号：返回空账套状态，前端会正常降级
@@ -172,7 +209,19 @@ def get_state(user: User = Depends(current_user), db: Session = Depends(get_db))
         "audit": [],
         "savedAt": datetime.now().isoformat(timespec="seconds"),
     }
-    return {"ok": True, "payload": payload, "updatedAt": datetime.now().isoformat(timespec="seconds")}
+    body = json.dumps(
+        {"ok": True, "payload": payload, "updatedAt": datetime.now().isoformat(timespec="seconds")},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    if len(_STATE_CACHE) > 8:
+        _STATE_CACHE.clear()
+    _STATE_CACHE[cache_key] = body
+    return Response(
+        content=body,
+        media_type="application/json",
+        headers={"ETag": etag, "Cache-Control": "private, no-cache"},
+    )
 
 
 @router.put("/state")
@@ -304,6 +353,9 @@ def put_state(body: dict, user: User = Depends(current_user), db: Session = Depe
                 )
             )
     db.commit()
+    _bump_state_version(db)
+    db.commit()
+    _STATE_CACHE.clear()
     return {"ok": True, "vouchers": written, "updatedAt": datetime.now().isoformat(timespec="seconds")}
 
 
