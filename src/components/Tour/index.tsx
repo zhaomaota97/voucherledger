@@ -50,12 +50,14 @@ const Tour: React.FC<TourProps> = ({ steps, visible, onClose, onNavigate }) => {
       const step = steps[index];
       if (!step) {
         setRect(null);
+        setRectIndex(index);
         return;
       }
       // 没有锚点的步骤直接居中显示说明，别空转轮询
       const hasAnchor = step.selectors?.length || step.selector;
       if (!hasAnchor) {
         setRect(null);
+        setRectIndex(index);
         return;
       }
       const el = pick(step);
@@ -65,6 +67,7 @@ const Tour: React.FC<TourProps> = ({ steps, visible, onClose, onNavigate }) => {
           timer.current = window.setTimeout(() => measure(attempt + 1), 80);
         } else {
           setRect(null);
+          setRectIndex(index);
           setRectIndex(index);
         }
         return;
@@ -78,6 +81,7 @@ const Tour: React.FC<TourProps> = ({ steps, visible, onClose, onNavigate }) => {
         el.scrollIntoView({ block: 'center', inline: 'center' });
       }
       setRect(el.getBoundingClientRect());
+      setRectIndex(index);
       requestAnimationFrame(() => setRect(el.getBoundingClientRect()));
     },
     [index, steps, pick],
