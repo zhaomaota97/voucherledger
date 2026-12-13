@@ -23,13 +23,16 @@ _STATE_CACHE: dict[str, tuple[str, dict, str]] = {}
 
 
 def _state_version(db: Session) -> str:
+    import uuid as _uuid
+
     row = db.get(AppSetting, "state_version")
-    if row is None:
-        row = AppSetting(key="state_version", value={"v": "", "n": 0})
-        db.add(row)
+    if row is None or not (row.value or {}).get("v"):
+        if row is None:
+            row = AppSetting(key="state_version", value={})
+            db.add(row)
+        row.value = {"v": _uuid.uuid4().hex, "n": int((row.value or {}).get("n") or 0)}
         db.commit()
-    data = row.value or {}
-    return str(data.get("v") or "")
+    return str((row.value or {}).get("v") or "")
 
 
 def _bump_state_version(db: Session) -> None:
