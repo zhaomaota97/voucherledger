@@ -1127,3 +1127,9 @@ step5: 仅 (276,16)
 | bookkeeping/bank | 669 |
 | bookkeeping/income-statement | 646 |
 | bookkeeping/qty-gl | 620 |
+
+### 科目下拉遮挡框线（2026-12-14）
+
+- 现象：下拉面板比科目列宽（max-content / max-width 460px），右侧盖住金额列左边框，看起来像表格缺线
+- 修复：改为 `left/right: 2px`、宽度跟随单元格（`width:auto`），顶部留 4px 不压行线，浅边框 + 圆角 + 阴影表示浮层
+- 实测：单元格 704–1078，面板 707–1075，左右各留 3px，列线完整可见
