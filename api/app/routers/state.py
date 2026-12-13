@@ -107,7 +107,13 @@ def get_state(request: Request, user: User = Depends(current_user), db: Session 
         return Response(status_code=304, headers={"ETag": etag})
     cache_key = f"{user.id}:{version}"
     cached = _STATE_CACHE.get(cache_key)
+    if cached is None:
+        # 跨进程缓存：整份序列化后的 JSON 存库，多 worker 也能命中
+        row = db.get(AppSetting, "state_body_cache")
+        if row is not None and (row.value or {}).get("version") == version:
+            cached = (row.value or {}).get("body") or None
     if cached is not None:
+        _STATE_CACHE[cache_key] = cached
         return Response(
             content=cached,
             media_type="application/json",
@@ -115,6 +121,12 @@ def get_state(request: Request, user: User = Depends(current_user), db: Session 
         )
     result = _build_state_payload(user, db)
     body = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+    row = db.get(AppSetting, "state_body_cache")
+    if row is None:
+        row = AppSetting(key="state_body_cache", value={})
+        db.add(row)
+    row.value = {"version": version, "body": body}
+    db.commit()
     if len(_STATE_CACHE) > 8:
         _STATE_CACHE.clear()
     _STATE_CACHE[cache_key] = body
