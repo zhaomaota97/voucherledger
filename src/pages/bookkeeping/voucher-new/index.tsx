@@ -945,10 +945,23 @@ export default function VoucherNewPage() {
 
   const subjectOptions = useMemo(() => {
     const q = subjectQuery.trim();
-    const list = (accounts || []).filter(
-      (a: any) => !q || String(a.code).startsWith(q) || String(a.name).includes(q) || String(a.code).includes(q)
-    );
-    return list.slice(0, 80);
+    const all = accounts || [];
+    if (!q) return all.slice(0, 80);
+    const rank = (a: any) => {
+      const code = String(a.code);
+      const name = String(a.name);
+      if (code === q) return 0;
+      if (code.startsWith(q)) return 1;
+      if (code.includes(q)) return 2;
+      if (name.includes(q)) return 3;
+      return 9;
+    };
+    return all
+      .map((a: any) => ({ a, r: rank(a) }))
+      .filter((x: any) => x.r < 9)
+      .sort((x: any, y: any) => x.r - y.r || String(x.a.code).localeCompare(String(y.a.code)))
+      .slice(0, 80)
+      .map((x: any) => x.a);
   }, [accounts, subjectQuery]);
 
   const openSubjectPicker = (rowKey: string) => {
