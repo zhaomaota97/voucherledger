@@ -123,6 +123,7 @@ function AmountCell({
   active,
   cellRef,
   readOnly,
+  centsMode = true,
 }: {
   text: string;
   onChange: (v: string) => void;
@@ -131,6 +132,7 @@ function AmountCell({
   active: boolean;
   cellRef?: (el: HTMLInputElement | null) => void;
   readOnly?: boolean;
+  centsMode?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const emitted = useRef<string>('');
@@ -151,8 +153,12 @@ function AmountCell({
       const frac = Number((fracPart.replace(/[^\d]/g, '') + '00').slice(0, 2)) || 0;
       return int * 100 + frac;
     }
-    // 普通金额输入器语义：没有小数点时按「元」理解（1234 → 1234.00）
     const digits = s.replace(/[^\d]/g, '');
+    if (centsMode) {
+      // 金蝶习惯：没有小数点时按「分」理解（1234 → 12.34）
+      return Number(digits.slice(-11) || 0);
+    }
+    // 普通金额输入器：没有小数点时按「元」理解（1234 → 1234.00）
     return Number(digits.slice(-11) || 0) * 100;
   };
 
@@ -205,7 +211,7 @@ function AmountCell({
               inputRef.current = el;
               cellRef?.(el);
             }}
-            className="amt-input"
+            className={`amt-input${centsMode ? ' ghost' : ' opaque'}`}
             value={raw}
             onFocus={onFocus}
             onChange={handleChange}
@@ -245,6 +251,21 @@ export default function VoucherNewPage() {
   const [tplName, setTplName] = useState('');
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [autoSummary, setAutoSummary] = useState(true);
+  // 金额录入方式：true = 金蝶分位录入（1234 → 12.34）；false = 普通金额输入（1234 → 1234.00）
+  const [centsMode, setCentsMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('vl_amount_cents_mode') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('vl_amount_cents_mode', centsMode ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  }, [centsMode]);
   const [calcOpen, setCalcOpen] = useState(false);
   const [calcExpr, setCalcExpr] = useState('');
   const [currentId, setCurrentId] = useState<string | null>(null);
@@ -1448,6 +1469,7 @@ export default function VoucherNewPage() {
                   active={active === cellId(r.key, 'debit')}
                   onFocus={() => setActive(cellId(r.key, 'debit'))}
                   onChange={(v) => updateRow(r.key, { debit: v })}
+                  centsMode={centsMode}
                   onKeyDown={(e) => onAmountKey(e, r.key, 'debit')}
                   cellRef={(el) => { inputRefs.current[cellId(r.key, 'debit')] = el; }}
                 />
@@ -1457,6 +1479,7 @@ export default function VoucherNewPage() {
                   active={active === cellId(r.key, 'credit')}
                   onFocus={() => setActive(cellId(r.key, 'credit'))}
                   onChange={(v) => updateRow(r.key, { credit: v })}
+                  centsMode={centsMode}
                   onKeyDown={(e) => onAmountKey(e, r.key, 'credit')}
                   cellRef={(el) => { inputRefs.current[cellId(r.key, 'credit')] = el; }}
                 />
@@ -1520,6 +1543,13 @@ export default function VoucherNewPage() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0' }}>
           <span>新增分录自动带出上一行摘要</span>
           <Switch checked={autoSummary} onChange={setAutoSummary} />
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderTop: '1px solid #f2f3f5' }}>
+          <span>
+            金额按分位录入（金蝶习惯）
+            <span style={{ color: '#86909c', fontSize: 12, marginLeft: 6 }}>输入 1234 得到 12.34</span>
+          </span>
+          <Switch checked={centsMode} onChange={setCentsMode} />
         </div>
         <div style={{ color: '#86909c', fontSize: 12, marginTop: 8 }}>
           快捷键：Ctrl+S 保存 · F12 保存并新增 · Ctrl+L 模板 · = 自动平衡 · 空格 借贷互换 · 小键盘 / 复制首条摘要 · 小键盘 . 复制上条摘要 · Ctrl+F7 计算器
@@ -1794,7 +1824,8 @@ const styles = `
 .amt-input::selection { background: transparent; color: transparent; }
 .amt-caret { position: absolute; top: 14%; height: 72%; width: 2px; background: #165dff; animation: amt-blink 1.05s steps(1) infinite; pointer-events: none; }
 @keyframes amt-blink { 50% { opacity: 0; } }
-.amt-input { position: absolute; inset: 1px; width: auto; height: auto; box-sizing: border-box; border: 0; outline: none; background: #fff; color: #1d2129; caret-color: #165dff; text-align: right; padding: 0 6px; font-size: 17px; font-family: tahoma, Arial, sans-serif; }
+.amt-input { position: absolute; inset: 1px; width: auto; height: auto; box-sizing: border-box; border: 0; outline: none; background: transparent; color: transparent; caret-color: #165dff; text-align: right; padding: 0 6px; font-size: 17px; font-family: tahoma, Arial, sans-serif; }
+.amt-input.opaque { background: #fff; color: #1d2129; }
 
 .total-label { text-align: right; padding-right: 8px; font-weight: 600; }
 .total .digits span { font-weight: 600; }
