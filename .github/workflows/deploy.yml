@@ -22,6 +22,7 @@ jobs:
       memory_limit: 768m
       transport: ssh
       use_env_file: true     # 读 /srv/stack/voucherledger/.env
+      data_network: true     # 接入 data 网络，连 platform-postgres
       compress: true
       # 凭证附件（图片/PDF）落在宿主机目录，容器内挂到 /data/storage
       volumes: /opt/voucherledger-app/shared/storage:/data/storage:rw
