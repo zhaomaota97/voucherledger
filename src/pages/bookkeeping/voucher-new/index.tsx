@@ -238,7 +238,17 @@ export default function VoucherNewPage() {
   const refreshNumber = useCallback(() => {
     enterpriseApi
       .nextVoucherNumber(period?.key || '2026-11', word)
-      .then((res: any) => setNumber(String(res.next)))
+      .then((res: any) => {
+        // 刚保存后服务端可能还没同步，本地已存在更大号时以本地为准，避免「保存并新增」拿到重复号
+        const prefix = `${word}-${(period?.key || '2026-11').replace('-', '')}-`;
+        const localMax = (data.vouchers || [])
+          .filter((v: any) => String(v.number || '').startsWith(prefix))
+          .reduce((max: number, v: any) => {
+            const tail = Number(String(v.number).slice(prefix.length));
+            return Number.isFinite(tail) && tail > max ? tail : max;
+          }, 0);
+        setNumber(String(Math.max(Number(res.next) || 0, localMax + 1)));
+      })
       .catch(() => {
         const count = (data.vouchers || []).filter((v: any) => (v.date || '').startsWith(period?.key || '')).length;
         setNumber(String(count + 1));
