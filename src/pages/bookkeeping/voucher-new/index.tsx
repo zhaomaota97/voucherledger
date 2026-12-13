@@ -1865,7 +1865,8 @@ const styles = `
 .account-cell:hover { background: #f2f8ff; }
 /* 内缩 1px 且背景透明：否则会盖住合并边框的右/左那条线 */
 .subject-edit { position: absolute; inset: 1px; z-index: 30; background: transparent; }
-.subject-input { width: 100%; height: 100%; border: 0; outline: none; padding: 0 8px; font-size: 13px; }
+/* box-sizing + 透明背景：默认 input 白底且 padding 会撑出单元格，盖住右边框 */
+.subject-input { width: 100%; height: 100%; box-sizing: border-box; border: 0; outline: none; padding: 0 8px; font-size: 13px; background: transparent; }
 .subject-drop { position: absolute; left: 2px; right: 2px; top: calc(100% + 4px); width: auto; min-width: 0; max-width: none; max-height: 260px; overflow: auto; background: #fff; border: 1px solid #c9cdd4; border-radius: 6px; box-shadow: 0 10px 28px rgba(0,0,0,.16); z-index: 200; padding: 4px 0; }
 .subject-row { display: flex; gap: 8px; margin: 0 4px; padding: 5px 8px; font-size: 13px; border-radius: 4px; cursor: pointer; }
 .subject-row.active { background: #e8f3ff; }
