@@ -1,0 +1,15 @@
+node_modules
+dist
+data
+.git
+.github
+docs
+*.png
+*.tgz
+.venv
+__pycache__
+*.pyc
+.env
+tests
+tools
+scripts

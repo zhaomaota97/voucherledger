@@ -5,9 +5,11 @@
 # ---------- 1) 前端构建 ----------
 FROM node:20-bookworm-slim AS web
 WORKDIR /app
-ENV HUSKY=0 CI=1
+# HUSKY=0 + --ignore-scripts：容器里没有 .git，prepare 里的 husky install 会失败
+ENV HUSKY=0 CI=1 npm_config_ignore_scripts=true
 COPY package.json package-lock.json ./
-RUN npm ci --legacy-peer-deps --no-audit --no-fund || npm install --legacy-peer-deps --no-audit --no-fund
+RUN npm ci --legacy-peer-deps --no-audit --no-fund --ignore-scripts \
+    || npm install --legacy-peer-deps --no-audit --no-fund --ignore-scripts
 COPY . .
 RUN npm run build
 
