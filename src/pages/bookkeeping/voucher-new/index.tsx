@@ -1728,15 +1728,6 @@ const styles = `
 .cell-input.num { text-align: right; }
 .amt-cell { position: relative; padding: 0; cursor: text; }
 .amt-wrap { position: relative; width: 100%; height: 100%; }
-  position: relative; width: 100%; height: 100%;
-  background-image:
-    linear-gradient(to right, #cbe9f7 0 1px, transparent 1px),
-    linear-gradient(to right, #cbe9f7 0 1px, transparent 1px),
-    linear-gradient(to right, #f6dcdc 0 1px, transparent 1px);
-  background-repeat: no-repeat;
-  background-size: 1px 100%, 1px 100%, 1px 100%;
-  background-position: 27.2727% 0, 54.5455% 0, 81.8182% 0;
-}
 .amt-digits { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); width: 100%; height: 100%; }
 .amt-digit { min-width: 0; height: 100%; display: flex; align-items: center; justify-content: center; box-sizing: border-box; border-right: 1px solid #e9e9e9; font-family: tahoma, 'Microsoft Yahei', sans-serif; font-weight: 700; font-size: 14px; color: #1d2129; }
 .amt-digit:nth-child(3), .amt-digit:nth-child(6) { border-right-color: #a7d9f5; }
