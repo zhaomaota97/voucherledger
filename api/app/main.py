@@ -51,6 +51,15 @@ if DIST.is_dir():
     assets = DIST / "assets"
     if assets.is_dir():
         app.mount("/assets", StaticFiles(directory=str(assets)), name="assets")
+        # 前端 base=/app-assets/：由后端提供，才能享受 GZipMiddleware 压缩
+        app.mount("/app-assets", StaticFiles(directory=str(DIST)), name="app-assets")
+
+        @app.middleware("http")
+        async def _asset_cache(request, call_next):
+            response = await call_next(request)
+            if request.url.path.startswith("/app-assets/"):
+                response.headers["Cache-Control"] = "public, max-age=2592000"
+            return response
 
     @app.get("/{full_path:path}")
     def spa(full_path: str):

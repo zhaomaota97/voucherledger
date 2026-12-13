@@ -6,6 +6,8 @@ import setting from './src/settings.json';
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  // 静态资源走 /app-assets/：由后端 FastAPI 提供，可启用 gzip（nginx 的 /assets 不压缩）
+  base: '/app-assets/',
   resolve: {
     alias: [{ find: '@', replacement: '/src' }],
   },
