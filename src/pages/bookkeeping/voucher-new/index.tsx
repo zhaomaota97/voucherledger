@@ -193,6 +193,7 @@ export default function VoucherNewPage() {
   const [attachAll, setAttachAll] = useState<any[]>([]);
   const [cfOpen, setCfOpen] = useState<string | null>(null);
   const [cfItems, setCfItems] = useState<{ name: string; group: string }[]>([]);
+  const [tplOpen, setTplOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState<string | null>(null);
   const [summaryBank, setSummaryBank] = useState<string[]>([]);
   const [extras, setExtras] = useState<'none' | 'qty' | 'fx'>('none');
@@ -776,6 +777,11 @@ export default function VoucherNewPage() {
         setCalcOpen(true);
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        setTplOpen(true);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         save(false);
@@ -888,7 +894,9 @@ export default function VoucherNewPage() {
           <Dropdown
             droplist={
               <Menu onClickMenuItem={(key) => {
-                if (key === 'save-tpl') {
+                if (key === 'tpl') {
+                  setTplOpen(true);
+                } else if (key === 'save-tpl') {
                   setTplName(filledSummary());
                   setTplSaveOpen(true);
                 } else if (key === 'options') {
@@ -1334,6 +1342,36 @@ export default function VoucherNewPage() {
 
       <Modal visible={calcOpen} title="计算器（Ctrl+F7）" onCancel={() => setCalcOpen(false)} onOk={evalCalc} okText="填入当前金额">
         <Input value={calcExpr} onChange={setCalcExpr} placeholder="如 40500*0.12" onPressEnter={evalCalc} autoFocus />
+      </Modal>
+
+      <Modal
+        visible={tplOpen}
+        title="从模板生成凭证"
+        onCancel={() => setTplOpen(false)}
+        footer={null}
+        style={{ width: 560 }}
+        unmountOnExit
+      >
+        <div style={{ maxHeight: 420, overflow: 'auto' }}>
+          {tpls.length === 0 && (
+            <div className="ph">还没有凭证模板。可先把常用分录「保存为凭证模板」，下次一键带入。</div>
+          )}
+          {tpls.map((t: any) => (
+            <div
+              key={t.id}
+              className="cf-row"
+              onClick={() => {
+                applyTemplate(t.id);
+                setTplOpen(false);
+              }}
+            >
+              <span>{t.name}</span>
+              <span style={{ color: 'var(--color-text-3)', marginLeft: 8, fontSize: 12 }}>
+                {(t.entries || []).length} 条分录
+              </span>
+            </div>
+          ))}
+        </div>
       </Modal>
 
       <Modal
