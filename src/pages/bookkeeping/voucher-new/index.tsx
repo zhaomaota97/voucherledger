@@ -485,7 +485,15 @@ export default function VoucherNewPage() {
       }, 60);
       return;
     }
-    focusCell(rows[ri].key, order[fi]);
+    const targetRow = rows[ri];
+    const field = order[fi];
+    // 金额格只有处于 active 时才渲染 input，必须先切 active 再聚焦
+    if (field === 'debit' || field === 'credit') {
+      setActive(cellId(targetRow.key, field));
+      setTimeout(() => focusCell(targetRow.key, field), 30);
+    } else {
+      focusCell(targetRow.key, field);
+    }
   };
 
   /** 金蝶行为：在金额格按 = 把本方向补成差额，使整张凭证借贷相等 */
