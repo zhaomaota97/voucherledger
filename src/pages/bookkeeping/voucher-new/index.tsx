@@ -1289,13 +1289,13 @@ export default function VoucherNewPage() {
                 {!balanced && <span className="bad">（差额 {diff.toFixed(2)}）</span>}
               </td>
               <td className="amt-cell total" colSpan={11}>
-                <div className="amt-wrap" style={{ backgroundImage: `url(${moneyRp})` }}>
-                  <div className="amt-static">{debitTotal ? debitTotal.toFixed(2).replace('.', '') : ''}</div>
+                <div className="amt-wrap">
+                  <MoneyDigits text={debitTotal ? String(debitTotal) : ''} />
                 </div>
               </td>
               <td className="amt-cell total" colSpan={11}>
-                <div className="amt-wrap" style={{ backgroundImage: `url(${moneyRp})` }}>
-                  <div className="amt-static">{creditTotal ? creditTotal.toFixed(2).replace('.', '') : ''}</div>
+                <div className="amt-wrap">
+                  <MoneyDigits text={creditTotal ? String(creditTotal) : ''} />
                 </div>
               </td>
             </tr>
