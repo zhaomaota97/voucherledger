@@ -942,14 +942,11 @@ export default function VoucherNewPage() {
         return;
       }
       if (e.key === 'F7' && !e.ctrlKey && !e.metaKey) {
+        // 金蝶：F7 = 打开「凭证摘要库」（科目选择走点击/回车）
         e.preventDefault();
-        const rowKey = (active || '').split(':')[0];
-        if (rowKey) {
-          openSubjectPicker(rowKey);
-        } else {
-          const first = rows.find((r) => r.summary || r.accountCode || num(r.debit) || num(r.credit));
-          openSubjectPicker((first || rows[0]).key);
-        }
+        const rowKey = (active || '').split(':')[0] || rows[0].key;
+        loadSummaries();
+        setSummaryOpen(rowKey);
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') {
@@ -1196,12 +1193,28 @@ export default function VoucherNewPage() {
                 options={[{ label: '记', value: '记' }, { label: '转', value: '转' }, { label: '付', value: '付' }, { label: '收', value: '收' }]}
               />
             </span>
-            <Input
-              value={number}
-              onChange={(v) => setNumber(v)}
-              style={{ width: 70 }}
-              size="small"
-            />
+            <span className="num-box">
+              <Input
+                value={number}
+                onChange={(v) => setNumber(v)}
+                style={{ width: 62 }}
+                size="small"
+              />
+              <span className="num-arrows">
+                <i
+                  title="增加凭证号"
+                  onClick={() => setNumber(String(Math.max(1, (parseInt(number, 10) || 0) + 1)))}
+                >
+                  ▲
+                </i>
+                <i
+                  title="减少凭证号"
+                  onClick={() => setNumber(String(Math.max(1, (parseInt(number, 10) || 0) - 1)))}
+                >
+                  ▼
+                </i>
+              </span>
+            </span>
             <span>号</span>
             <span className="field">
               日期
@@ -1328,7 +1341,19 @@ export default function VoucherNewPage() {
                     readOnly={readonly}
                     value={r.summary}
                     rows={1}
-                    onFocus={() => setActive(cellId(r.key, 'summary'))}
+                    onFocus={() => {
+                      setActive(cellId(r.key, 'summary'));
+                      // 金蝶：空摘要聚焦时自动带上一条有值的摘要
+                      if (!readonly && !String(r.summary || '').trim()) {
+                        const idx = rows.findIndex((x) => x.key === r.key);
+                        for (let i = idx - 1; i >= 0; i -= 1) {
+                          if (String(rows[i].summary || '').trim()) {
+                            updateRow(r.key, { summary: rows[i].summary });
+                            break;
+                          }
+                        }
+                      }
+                    }}
                     onChange={(e) => updateRow(r.key, { summary: e.target.value })}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === 'Tab') {
@@ -1764,6 +1789,10 @@ const styles = `
 .vp-sheet { background: #fff; border: 1px solid #cfcfcf; border-radius: 0; padding: 15px 45px; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
 .vp-head { display: flex; align-items: center; justify-content: space-between; position: relative; margin-bottom: 10px; }
 .head-left { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #333; }
+.num-box { display: inline-flex; align-items: center; gap: 2px; }
+.num-arrows { display: inline-flex; flex-direction: column; line-height: 8px; cursor: pointer; }
+.num-arrows i { font-size: 8px; color: #86909c; font-style: normal; }
+.num-arrows i:hover { color: #165dff; }
 .head-center { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: baseline; gap: 10px; }
 .head-center h1 { font-size: 22px; font-weight: 700; letter-spacing: 6px; margin: 0; }
 .head-center .period { font-size: 12px; color: #666; }
