@@ -14,9 +14,11 @@ const money = (v: number) => (v || 0).toLocaleString('zh-CN', { minimumFractionD
  * 明细账结构：工具栏（期间 / 快捷查询 / 刷新 / ◀▶ / 打印·连续打印·导出）+ 右侧「快速切换」科目树 + 表格（凭证字号/摘要/借方/贷方/方向/余额）
  * 表格含 期初余额 / 明细行 / 本期合计 / 本年累计 四类行
  */
-export default function LedgerQueryPage() {
+export default function LedgerQueryPage({ fixedTab }: { fixedTab?: string } = {}) {
   const { accounts, period } = useEnterprise() as any;
-  const [tab, setTab] = useState('detail');
+  const [tab, setTab] = useState(
+    () => fixedTab || new URLSearchParams(window.location.search).get('tab') || 'detail'
+  );
   const history = useHistory();
   const queryPeriod = useQueryPeriod() || '2026-11';
   const periodKey = queryPeriod.replace('-', '');

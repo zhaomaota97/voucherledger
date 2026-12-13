@@ -553,11 +553,11 @@ function KdBalanceSheet({
   );
 }
 
-export default function ReportsPage() {
+export default function ReportsPage({ fixedTab }: { fixedTab?: string } = {}) {
   const { enterprise, data, opening, accounts, usesCustomAccounts, allData, period } = useEnterprise();
   const queryPeriod = useQueryPeriod() || String(period?.key || '2026-11');
   const [tab, setTab] = useState(
-    () => new URLSearchParams(window.location.search).get('tab') || 'balance'
+    () => fixedTab || new URLSearchParams(window.location.search).get('tab') || 'balance'
   );
   const [detailCode, setDetailCode] = useState('');
   // 科目余额表级次：1/2/3 按级次汇总，「全部」保留到最末级明细
