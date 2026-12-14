@@ -73,6 +73,10 @@ export default function AttachViewer({
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const [rotate, setRotate] = useState(0);
   const stageRef = React.useRef<HTMLDivElement>(null);
+  const canvasRef = React.useRef<HTMLCanvasElement>(null);
+  const [pdfDoc, setPdfDoc] = useState<any>(null);
+  const [pdfPage, setPdfPage] = useState(1);
+  const [pdfPages, setPdfPages] = useState(0);
   const fileRef = React.useRef<HTMLInputElement>(null);
 
   const load = async () => {
@@ -206,7 +210,70 @@ export default function AttachViewer({
     setZoom(null);
     setNatural(null);
     setRotate(0);
+    setPdfDoc(null);
+    setPdfPage(1);
+    setPdfPages(0);
   }, [activeId, mode, visible]);
+
+  // PDF 用 pdf.js 自己渲染：不受浏览器内置阅读器影响，标题栏/翻页统一
+  useEffect(() => {
+    if (!visible || mode !== 'image' || !active || !isPdf(active)) return;
+    const url = urls[Number(active.id)];
+    if (!url) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const pdfjs: any = await import('pdfjs-dist');
+        const worker: any = await import('pdfjs-dist/build/pdf.worker.min.js?url');
+        (pdfjs as any).GlobalWorkerOptions.workerSrc = worker.default;
+        const buf = await (await fetch(url)).arrayBuffer();
+        const doc = await (pdfjs as any).getDocument({ data: buf }).promise;
+        if (cancelled) return;
+        setPdfDoc(doc);
+        setPdfPages(doc.numPages || 0);
+        setPdfPage(1);
+      } catch {
+        /* ignore */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, mode, active, urls]);
+
+  // 渲染当前页
+  useEffect(() => {
+    if (!pdfDoc || !canvasRef.current) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const page = await pdfDoc.getPage(pdfPage);
+        if (cancelled) return;
+        const base = page.getViewport({ scale: 1 });
+        const box = stageRef.current?.getBoundingClientRect();
+        const fit = box ? Math.min((box.width - 32) / base.width, (box.height - 32) / base.height) : 1;
+        const scale = Math.max(0.1, Math.min(zoom ?? fit, 6));
+        const vp = page.getViewport({ scale });
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.floor(vp.width * dpr);
+        canvas.height = Math.floor(vp.height * dpr);
+        canvas.style.width = `${Math.floor(vp.width)}px`;
+        canvas.style.height = `${Math.floor(vp.height)}px`;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      } catch {
+        /* ignore */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [pdfDoc, pdfPage, zoom]);
 
   const idx = linked.findIndex((x) => Number(x.id) === Number(activeId));
 
@@ -359,6 +426,17 @@ export default function AttachViewer({
             <span className="av-name" title={active ? active.filename : ''}>
               {active ? active.filename : '未选择附件'}
             </span>
+            {mode === 'image' && active && isPdf(active) && pdfPages > 1 && (
+              <span className="av-tools">
+                <Button size="mini" disabled={pdfPage <= 1} onClick={() => setPdfPage((p) => Math.max(1, p - 1))}>
+                  ‹
+                </Button>
+                <span className="pct">{pdfPage} / {pdfPages}</span>
+                <Button size="mini" disabled={pdfPage >= pdfPages} onClick={() => setPdfPage((p) => Math.min(pdfPages, p + 1))}>
+                  ›
+                </Button>
+              </span>
+            )}
             {mode === 'image' && active && isImage(active) && (
               <span className="av-tools">
                 <Button size="mini" onClick={() => setZoom((z) => Math.max(0.1, (z ?? shownZoom) / 1.25))}>−</Button>
@@ -407,7 +485,7 @@ export default function AttachViewer({
                   }}
                 />
               ) : isPdf(active) ? (
-                <iframe src={urls[Number(active.id)]} title={active.filename} />
+                <canvas ref={canvasRef} style={{ background: '#fff', display: 'block', maxWidth: 'none', maxHeight: 'none' }} />
               ) : (
                 <div style={{ color: '#c9cdd4', textAlign: 'center' }}>
                   该类型不支持预览，请点右上角「下载」查看
