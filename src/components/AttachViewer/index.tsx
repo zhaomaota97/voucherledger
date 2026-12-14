@@ -437,23 +437,31 @@ export default function AttachViewer({
                 </Button>
               </span>
             )}
-            {mode === 'image' && active && isImage(active) && (
+            {mode === 'image' && active && (isImage(active) || isPdf(active)) && (
               <span className="av-tools">
                 <Button size="mini" onClick={() => setZoom((z) => Math.max(0.1, (z ?? shownZoom) / 1.25))}>−</Button>
                 <span className="pct">{Math.round(shownZoom * 100)}%</span>
                 <Button size="mini" onClick={() => setZoom((z) => Math.min(8, (z ?? shownZoom) * 1.25))}>＋</Button>
                 <Button
                   size="mini"
-                  onClick={() => natural && setZoom(fitZoom(natural.w, natural.h))}
+                  onClick={() => {
+                    if (isPdf(active)) {
+                      setZoom(null);
+                    } else if (natural) {
+                      setZoom(fitZoom(natural.w, natural.h));
+                    }
+                  }}
                 >
                   适应
                 </Button>
                 <Button size="mini" onClick={() => setZoom(1)}>
                   1:1
                 </Button>
-                <Button size="mini" onClick={() => setRotate((r) => (r + 90) % 360)}>
-                  旋转
-                </Button>
+                {isImage(active) && (
+                  <Button size="mini" onClick={() => setRotate((r) => (r + 90) % 360)}>
+                    旋转
+                  </Button>
+                )}
               </span>
             )}
             {active && (
