@@ -240,7 +240,8 @@ export default function AttachViewer({
     const box = stageRef.current?.getBoundingClientRect();
     if (!box || !w || !h) return 1;
     const scale = Math.min((box.width - 32) / w, (box.height - 32) / h);
-    return Math.max(0.1, Math.min(scale, 8));
+    // 小图（扫描件缩略图）放大到 3 倍就够看，再大只会更糊
+    return Math.max(0.1, Math.min(scale, 3));
   };
 
   const shownZoom = zoom ?? (natural ? fitZoom(natural.w, natural.h) : 1);
