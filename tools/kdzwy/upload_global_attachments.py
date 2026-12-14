@@ -5,7 +5,7 @@ import uuid
 
 BASE = "https://zzb.focus.beer/api"
 DEST = r"C:\Users\ning\Desktop\test\kdzwy-attachments"
-ACCOUNT, PASSWORD = "***REMOVED***", "***REMOVED***"
+ACCOUNT, PASSWORD = os.environ.get("KD_PHONE", ""), os.environ.get("KD_PASSWORD", "")
 
 
 def post_json(path, body):

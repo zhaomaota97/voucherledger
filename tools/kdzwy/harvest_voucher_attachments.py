@@ -3,6 +3,7 @@ from selenium import webdriver
 from selenium.webdriver.edge.options import Options
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.action_chains import ActionChains
+import os
 
 OUT = r"C:\Users\ning\Desktop\test"
 STORE = os.path.join(OUT, "kdzwy-voucher-attach")
@@ -40,8 +41,8 @@ def dl(url, path):
 
 try:
     d.get("https://gj.kdzwy.com/index_new.html"); time.sleep(5)
-    a = d.find_element(By.ID, "log-account"); a.clear(); a.send_keys("***REMOVED***")
-    p = d.find_element(By.ID, "log-pwd"); p.clear(); p.send_keys("***REMOVED***")
+    a = d.find_element(By.ID, "log-account"); a.clear(); a.send_keys(os.environ.get("KD_PHONE", ""))
+    p = d.find_element(By.ID, "log-pwd"); p.clear(); p.send_keys(os.environ.get("KD_PASSWORD", ""))
     for el in d.find_elements(By.XPATH, "//*[normalize-space(text())='立即登录']"):
         try:
             ActionChains(d).move_to_element(el).pause(.2).click(el).perform(); break

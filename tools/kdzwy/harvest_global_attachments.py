@@ -3,11 +3,12 @@ from selenium import webdriver
 from selenium.webdriver.edge.options import Options
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.action_chains import ActionChains
+import os
 
 OUT = r"C:\Users\ning\Desktop\test"
 DEST = os.path.join(OUT, "kdzwy-attachments")
 PROFILE = os.path.join(OUT, ".edge-kdzwy2")
-PHONE, PASSWD = "***REMOVED***", "***REMOVED***"
+PHONE, PASSWD = os.environ.get("KD_PHONE", ""), os.environ.get("KD_PASSWORD", "")
 os.makedirs(DEST, exist_ok=True)
 
 opts = Options()

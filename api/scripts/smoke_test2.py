@@ -3,6 +3,7 @@ import json
 import sys
 import urllib.error
 import urllib.request
+import os
 
 BASE = "http://127.0.0.1:8789"
 EID = "kd-9400001143556"
@@ -24,7 +25,7 @@ def call(method, path, body=None, token=None, raw=False):
 
 def main():
     ok = True
-    st, body, _ = call("POST", "/api/auth/login", {"account": "***REMOVED***", "password": "***REMOVED***"})
+    st, body, _ = call("POST", "/api/auth/login", {"account": os.environ.get("SMOKE_ACCOUNT", ""), "password": os.environ.get("SMOKE_PASSWORD", "")})
     tok = (body or {}).get("token")
     print("[login]", st)
     ok &= st == 200 and bool(tok)

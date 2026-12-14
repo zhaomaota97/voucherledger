@@ -45,8 +45,8 @@ REPO = HERE.parent
 DEFAULT_SQLITE = REPO / "data" / "voucherledger.db"
 EXTRA_DIRS = [Path(r"C:\Users\ning\Desktop\test")]
 
-PRESET_ACCOUNT = "***REMOVED***"
-PRESET_PASSWORD = "***REMOVED***"
+PRESET_ACCOUNT = os.environ.get("BOOTSTRAP_ACCOUNT", "")
+PRESET_PASSWORD = os.environ.get("BOOTSTRAP_PASSWORD", "")
 ADMIN_ACCOUNT = "admin"
 ADMIN_PASSWORD = "***REMOVED***"
 

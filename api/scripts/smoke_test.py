@@ -3,6 +3,7 @@ import json
 import sys
 import urllib.error
 import urllib.request
+import os
 
 BASE = "http://127.0.0.1:8789"
 
@@ -36,7 +37,7 @@ def main():
     ok &= st == 200 and body.get("user", {}).get("role") == "admin"
     admin_token = body.get("token")
 
-    st, body = call("POST", "/api/auth/login", {"account": "***REMOVED***", "password": "***REMOVED***"})
+    st, body = call("POST", "/api/auth/login", {"account": os.environ.get("SMOKE_ACCOUNT", ""), "password": os.environ.get("SMOKE_PASSWORD", "")})
     print(f"[preset login] {st} user={body.get('user', {}).get('account')}")
     ok &= st == 200
     user_token = body.get("token")
