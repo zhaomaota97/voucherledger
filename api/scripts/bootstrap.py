@@ -48,7 +48,7 @@ EXTRA_DIRS = [Path(r"C:\Users\ning\Desktop\test")]
 PRESET_ACCOUNT = os.environ.get("BOOTSTRAP_ACCOUNT", "")
 PRESET_PASSWORD = os.environ.get("BOOTSTRAP_PASSWORD", "")
 ADMIN_ACCOUNT = "admin"
-ADMIN_PASSWORD = "***REMOVED***"
+ADMIN_PASSWORD = os.environ.get("BOOTSTRAP_ADMIN_PASSWORD", "")
 
 
 def load_extras(name: str):

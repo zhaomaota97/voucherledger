@@ -32,7 +32,7 @@ def main():
     print(f"[health] {st} {body}")
     ok &= st == 200
 
-    st, body = call("POST", "/api/auth/login", {"account": "admin", "password": "***REMOVED***"})
+    st, body = call("POST", "/api/auth/login", {"account": os.environ.get("SMOKE_ADMIN_ACCOUNT", "admin"), "password": os.environ.get("SMOKE_ADMIN_PASSWORD", "")})
     print(f"[admin login] {st} role={body.get('user', {}).get('role')}")
     ok &= st == 200 and body.get("user", {}).get("role") == "admin"
     admin_token = body.get("token")
@@ -70,7 +70,7 @@ def main():
     ok &= st == 200 and body.get("vouchers") == 1062
 
     # 注册新账号 → 应无数据
-    st, body = call("POST", "/api/auth/register", {"account": "newbie_20261211", "password": "***REMOVED***"})
+    st, body = call("POST", "/api/auth/register", {"account": os.environ.get("SMOKE_NEW_ACCOUNT", ""), "password": os.environ.get("SMOKE_NEW_PASSWORD", "")})
     print(f"[register] {st} role={body.get('user', {}).get('role')}")
     ok &= st in (200, 409)
     new_token = body.get("token")
