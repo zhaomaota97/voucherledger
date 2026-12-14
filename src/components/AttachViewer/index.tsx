@@ -461,10 +461,8 @@ export default function AttachViewer({
   if (asPage) {
     return (
       <div style={{ background: 'var(--color-bg-2)', border: '1px solid #e5e6eb', minHeight: 640 }}>
-        <div style={{ padding: '8px 12px', borderBottom: '1px solid #e5e6eb', fontWeight: 600 }}>
-          附件预览{voucherNumber ? ` · ${voucherNumber}` : ''}
-        </div>
-        <div style={{ padding: 12 }}>{body}</div>
+        {/* 独立页签里页签标题已含凭证号，这里不再重复标题，给预览腾高度 */}
+        <div style={{ padding: '10px 12px' }}>{body}</div>
       </div>
     );
   }
