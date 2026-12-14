@@ -69,6 +69,10 @@ export default function AttachViewer({
   const [mode, setMode] = useState<'image' | 'list'>('image');
   const [busy, setBusy] = useState(false);
   const [pickOpen, setPickOpen] = useState(false);
+  const [zoom, setZoom] = useState<number | null>(null);
+  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  const [rotate, setRotate] = useState(0);
+  const stageRef = React.useRef<HTMLDivElement>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
 
   const load = async () => {
@@ -197,25 +201,74 @@ export default function AttachViewer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, linked]);
 
+  // 切换附件/模式时重置缩放，重新按窗口适配
+  useEffect(() => {
+    setZoom(null);
+    setNatural(null);
+    setRotate(0);
+  }, [activeId, mode, visible]);
+
   const idx = linked.findIndex((x) => Number(x.id) === Number(activeId));
+
+  // 键盘：← → 切换，Esc 关闭，+/- 缩放
+  useEffect(() => {
+    if (!visible) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (mode !== 'image') return;
+      if (e.key === 'ArrowLeft' && idx > 0) {
+        e.preventDefault();
+        setActiveId(Number(linked[idx - 1].id));
+      } else if (e.key === 'ArrowRight' && idx >= 0 && idx < linked.length - 1) {
+        e.preventDefault();
+        setActiveId(Number(linked[idx + 1].id));
+      } else if (e.key === 'Escape') {
+        onClose();
+      } else if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        setZoom((z) => Math.min(8, (z || 1) * 1.25));
+      } else if (e.key === '-') {
+        e.preventDefault();
+        setZoom((z) => Math.max(0.1, (z || 1) / 1.25));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [visible, mode, idx, linked, onClose]);
+
+  /** 适应窗口：按图片原始尺寸和舞台大小算缩放比 */
+  const fitZoom = (w: number, h: number) => {
+    const box = stageRef.current?.getBoundingClientRect();
+    if (!box || !w || !h) return 1;
+    const scale = Math.min((box.width - 32) / w, (box.height - 32) / h);
+    return Math.max(0.1, Math.min(scale, 8));
+  };
+
+  const shownZoom = zoom ?? (natural ? fitZoom(natural.w, natural.h) : 1);
 
   const body = (
     <>
       <style>{`
         .av-bar { display:flex; align-items:center; gap:8px; padding-bottom:8px; border-bottom:1px solid var(--color-border-2); }
-        .av-body { display:flex; gap:8px; height:560px; margin-top:8px; }
-        .av-left { width:220px; border:1px solid var(--color-border-2); display:flex; flex-direction:column; }
-        .av-left .hd { padding:6px 8px; border-bottom:1px solid var(--color-border-2); font-size:12px; color:var(--color-text-2); }
-        .av-thumbs { flex:1; overflow:auto; padding:8px; }
-        .av-thumb { border:1px solid var(--color-border-2); border-radius:2px; margin-bottom:8px; padding:4px; cursor:pointer; font-size:12px; }
+        .av-body { display:flex; gap:8px; height:calc(100vh - 220px); min-height:420px; margin-top:8px; }
+        .av-left { width:168px; border:1px solid var(--color-border-2); display:flex; flex-direction:column; border-radius:4px; overflow:hidden; }
+        .av-left .hd { padding:5px 8px; border-bottom:1px solid var(--color-border-2); font-size:12px; color:var(--color-text-2); display:flex; align-items:center; justify-content:space-between; }
+        .av-thumbs { flex:1; overflow:auto; padding:6px; }
+        .av-thumb { position:relative; border:1px solid var(--color-border-2); border-radius:3px; margin-bottom:6px; cursor:pointer; overflow:hidden; background:var(--color-bg-2); }
         .av-thumb.active { border-color:#165dff; box-shadow:0 0 0 1px #165dff inset; }
-        .av-thumb img { width:100%; height:120px; object-fit:contain; background:var(--color-fill-2); display:block; }
-        .av-right { flex:1; border:1px solid var(--color-border-2); display:flex; flex-direction:column; }
-        .av-right .hd { display:flex; align-items:center; gap:8px; padding:6px 8px; border-bottom:1px solid var(--color-border-2); }
-        .av-stage { flex:1; overflow:auto; background:#525659; display:flex; align-items:center; justify-content:center; }
-        .av-stage img { max-width:100%; max-height:100%; background:var(--color-bg-2); }
-        .av-stage iframe { width:100%; height:100%; border:0; background:var(--color-bg-2); }
-        .av-ft { padding:4px 8px; border-top:1px solid #e5e6eb; color:var(--color-text-3); font-size:12px; text-align:center; }
+        .av-thumb img { width:100%; height:84px; object-fit:contain; display:block; background:#f7f8fa; }
+        .av-thumb .nm { font-size:11px; color:var(--color-text-2); padding:2px 4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .av-thumb .cb { position:absolute; left:4px; top:4px; opacity:0; transition:opacity .15s; }
+        .av-thumb:hover .cb, .av-thumb.active .cb { opacity:1; }
+        .av-thumb .ord { position:absolute; right:4px; top:4px; background:rgba(0,0,0,.55); color:#fff; font-size:10px; line-height:14px; padding:0 4px; border-radius:2px; }
+        .av-right { flex:1; border:1px solid var(--color-border-2); display:flex; flex-direction:column; border-radius:4px; overflow:hidden; min-width:0; }
+        .av-right .hd { display:flex; align-items:center; gap:6px; padding:5px 8px; border-bottom:1px solid var(--color-border-2); }
+        .av-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; color:var(--color-text-2); }
+        .av-tools { display:flex; align-items:center; gap:2px; }
+        .av-tools .pct { min-width:46px; text-align:center; font-size:12px; color:var(--color-text-3); }
+        .av-stage { flex:1; overflow:auto; background:#3b3f45; display:flex; align-items:center; justify-content:center; position:relative; }
+        .av-stage img { display:block; background:#fff; transition:transform .08s ease-out; }
+        .av-stage iframe { width:100%; height:100%; border:0; background:#fff; }
+        .av-ft { padding:3px 8px; border-top:1px solid var(--color-border-2); color:var(--color-text-3); font-size:12px; display:flex; justify-content:space-between; }
         .av-empty { color:var(--color-text-3); padding:40px 0; text-align:center; }
       `}</style>
 
@@ -237,45 +290,42 @@ export default function AttachViewer({
         <Button size="small" onClick={() => setPickOpen(true)}>
           选择已有票据
         </Button>
-        <Button size="small" onClick={unlink}>
+        <Button size="small" disabled={!selected.length && !active} onClick={unlink}>
           取消关联
         </Button>
-        <Button size="small" onClick={onClose}>
-          关闭
-        </Button>
+        {!asPage && (
+          <Button size="small" onClick={onClose}>
+            关闭
+          </Button>
+        )}
         <span style={{ marginLeft: 'auto', color: '#86909c', fontSize: 12 }}>
-          共 {linked.length} 个附件
-          {typeof attachCount === 'number' && attachCount !== linked.length && (
-            <span
-              style={{ marginLeft: 6, color: '#ff7d00' }}
-              title="附单据是金蝶凭证上手工填写的张数（含纸质单据），不等于上传的影像数量；金蝶对该凭证同样只显示 1 个影像"
-            >
-              （附单据 {attachCount} 张，其中 {Math.max(attachCount - linked.length, 0)} 张为纸质/未上传影像）
-            </span>
-          )}
+          {typeof attachCount === 'number' && attachCount > linked.length
+            ? `共 ${linked.length} 个附件（另有 ${attachCount - linked.length} 张纸质单据）`
+            : `共 ${linked.length} 个附件`}
         </span>
       </div>
 
       <div className="av-body">
         <div className="av-left">
           <div className="hd">
+            <span>附件 {linked.length}</span>
             <Checkbox
               checked={selected.length === linked.length && linked.length > 0}
               indeterminate={selected.length > 0 && selected.length < linked.length}
               onChange={(c) => setSelected(c ? linked.map((x) => Number(x.id)) : [])}
-            >
-              全选
-            </Checkbox>
+            />
           </div>
           <div className="av-thumbs">
             {linked.length === 0 && <div className="av-empty">本凭证暂无附件</div>}
-            {linked.map((a) => (
+            {linked.map((a, i) => (
               <div
                 key={a.id}
                 className={`av-thumb${Number(a.id) === Number(activeId) ? ' active' : ''}`}
                 onClick={() => setActiveId(Number(a.id))}
+                title={a.filename}
               >
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 4 }}>
+                <span className="ord">{i + 1}</span>
+                <span className="cb">
                   <Checkbox
                     checked={selected.includes(Number(a.id))}
                     onChange={(c) =>
@@ -285,17 +335,15 @@ export default function AttachViewer({
                     }
                     onClick={(e) => e.stopPropagation()}
                   />
-                  <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {a.filename}
-                  </span>
-                </div>
+                </span>
                 {isImage(a) && urls[Number(a.id)] ? (
                   <img src={urls[Number(a.id)]} alt={a.filename} />
                 ) : (
-                  <div style={{ height: 60, background: '#f7f8fa', lineHeight: '60px', textAlign: 'center', color: '#86909c' }}>
+                  <div style={{ height: 84, background: '#f7f8fa', lineHeight: '84px', textAlign: 'center', color: '#86909c', fontSize: 12 }}>
                     {isPdf(a) ? 'PDF' : '文件'}
                   </div>
                 )}
+                <div className="nm">{a.filename}</div>
               </div>
             ))}
           </div>
@@ -307,24 +355,60 @@ export default function AttachViewer({
               <Radio value="image">图像</Radio>
               <Radio value="list">列表</Radio>
             </Radio.Group>
-            <span style={{ marginLeft: 'auto', color: '#86909c', fontSize: 12 }}>
+            <span className="av-name" title={active ? active.filename : ''}>
               {active ? active.filename : '未选择附件'}
             </span>
+            {mode === 'image' && active && isImage(active) && (
+              <span className="av-tools">
+                <Button size="mini" onClick={() => setZoom((z) => Math.max(0.1, (z ?? shownZoom) / 1.25))}>−</Button>
+                <span className="pct">{Math.round(shownZoom * 100)}%</span>
+                <Button size="mini" onClick={() => setZoom((z) => Math.min(8, (z ?? shownZoom) * 1.25))}>＋</Button>
+                <Button
+                  size="mini"
+                  onClick={() => natural && setZoom(fitZoom(natural.w, natural.h))}
+                >
+                  适应
+                </Button>
+                <Button size="mini" onClick={() => setZoom(1)}>
+                  1:1
+                </Button>
+                <Button size="mini" onClick={() => setRotate((r) => (r + 90) % 360)}>
+                  旋转
+                </Button>
+              </span>
+            )}
             {active && (
               <a href={urls[Number(active.id)] || active.url} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>
                 下载
               </a>
             )}
           </div>
-          <div className="av-stage">
+          <div className="av-stage" ref={stageRef}>
             {!active && <div style={{ color: '#c9cdd4' }}>选择左侧附件预览</div>}
             {active && mode === 'image' && urls[Number(active.id)] && (
               isImage(active) ? (
-                <img src={urls[Number(active.id)]} alt={active.filename} />
+                <img
+                  src={urls[Number(active.id)]}
+                  alt={active.filename}
+                  onLoad={(e) => {
+                    const img = e.currentTarget;
+                    const nat = { w: img.naturalWidth || 1, h: img.naturalHeight || 1 };
+                    setNatural(nat);
+                    setZoom((z) => (z == null ? fitZoom(nat.w, nat.h) : z));
+                  }}
+                  style={{
+                    width: natural ? Math.max(1, Math.round(natural.w * shownZoom)) : undefined,
+                    height: natural ? Math.max(1, Math.round(natural.h * shownZoom)) : undefined,
+                    transform: `rotate(${rotate}deg)`,
+                    maxWidth: 'none',
+                    maxHeight: 'none',
+                    cursor: shownZoom > 1 ? 'grab' : 'default',
+                  }}
+                />
               ) : isPdf(active) ? (
                 <iframe src={urls[Number(active.id)]} title={active.filename} />
               ) : (
-                <div style={{ color: 'var(--color-bg-2)', textAlign: 'center' }}>
+                <div style={{ color: '#c9cdd4', textAlign: 'center' }}>
                   该类型不支持预览，请点右上角「下载」查看
                 </div>
               )
@@ -342,7 +426,10 @@ export default function AttachViewer({
               </div>
             )}
           </div>
-          <div className="av-ft">{linked.length ? `${idx + 1} / ${linked.length}` : '0 / 0'}</div>
+          <div className="av-ft">
+            <span>{linked.length ? `第 ${idx + 1} / ${linked.length} 张` : '0 / 0'}</span>
+            <span>{linked.length ? '← → 切换 · +/- 缩放 · Esc 关闭' : ''}</span>
+          </div>
         </div>
       </div>
 
