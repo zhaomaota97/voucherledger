@@ -77,6 +77,7 @@ export default function AttachViewer({
   const [pdfDoc, setPdfDoc] = useState<any>(null);
   const [pdfPage, setPdfPage] = useState(1);
   const [pdfPages, setPdfPages] = useState(0);
+  const [pdfScale, setPdfScale] = useState(1);
   const fileRef = React.useRef<HTMLInputElement>(null);
 
   const load = async () => {
@@ -254,6 +255,7 @@ export default function AttachViewer({
         const box = stageRef.current?.getBoundingClientRect();
         const fit = box ? Math.min((box.width - 32) / base.width, (box.height - 32) / base.height) : 1;
         const scale = Math.max(0.1, Math.min(zoom ?? fit, 6));
+        setPdfScale(scale);
         const vp = page.getViewport({ scale });
         const canvas = canvasRef.current;
         if (!canvas) return;
@@ -311,7 +313,8 @@ export default function AttachViewer({
     return Math.max(0.1, Math.min(scale, 3));
   };
 
-  const shownZoom = zoom ?? (natural ? fitZoom(natural.w, natural.h) : 1);
+  const baseZoom = zoom ?? (natural ? fitZoom(natural.w, natural.h) : 1);
+  const shownZoom = active && isPdf(active) ? (zoom ?? pdfScale) : baseZoom;
 
   const body = (
     <>
