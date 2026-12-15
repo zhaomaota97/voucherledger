@@ -9,8 +9,21 @@
     "skipLibCheck": true,
     "strict": false,
     "noEmitOnError": true,
-    "lib": ["ES2019", "DOM"],
-    "types": []
+    "lib": [
+      "ES2019",
+      "DOM"
+    ],
+    "types": [
+      "vite/client"
+    ],
+    "baseUrl": "..",
+    "paths": {
+      "@/*": [
+        "src/*"
+      ]
+    }
   },
-  "include": ["../src/bookkeeping/**/*.ts"]
+  "include": [
+    "../src/bookkeeping/**/*.ts"
+  ]
 }

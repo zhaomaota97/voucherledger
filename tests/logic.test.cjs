@@ -154,9 +154,9 @@ function runAll(buildDir) {
   const vouchers = makeVouchers();
   const plan = closing.buildClosingPlan(vouchers);
   check('销项 600 → 应交增值税 600', Math.abs(plan[0].amount - 600) < 0.005, String(plan[0].amount));
-  check('附加税 = 600 × 12%', Math.abs(plan[1].amount - 72) < 0.005, String(plan[1].amount));
-  check('利润总额 = 10000 − 3000 − 72', Math.abs(plan[2].amount - 6928) < 0.005, String(plan[2].amount));
-  check('所得税 = 6928 × 25%', Math.abs(plan[3].amount - 1732) < 0.005, String(plan[3].amount));
+  check('附加税 = 600 × 12% × 50% = 36', Math.abs(plan[1].amount - 36) < 0.005, String(plan[1].amount));
+  check('利润总额 = 10000 − 3000 − 36 = 6964', Math.abs(plan[2].amount - 6964) < 0.005, String(plan[2].amount));
+  check('所得税 = 6964 × 5%（小型微利）= 348.2', Math.abs(plan[3].amount - 348.2) < 0.005, String(plan[3].amount));
 
   const closingVouchers = closing.buildClosingVouchers(vouchers, plan);
   check('生成 5 张结转凭证', closingVouchers.length === 5, `${closingVouchers.length} 张`);
@@ -189,10 +189,9 @@ function runAll(buildDir) {
   check('科目余额表本期借贷相等', Math.abs(trialDebit - trialCredit) < 0.005);
 
   const sheet = statements.computeBalanceSheet(vouchers, makeOpening());
-  // 未结转损益时资产会比负债+权益多出未结转的净利润（10000 − 3000 = 7000），
-  // 这里不再用「利润分配倒挤」掩盖差异，而是如实暴露。
-  check('未结转时如实报告差额 = 净利润', !sheet.balanced && Math.abs(sheet.unbalancedBy - 7000) < 0.005,
-    `差额 ${sheet.unbalancedBy}`);
+  // 资产负债表把「本年利润（未结转损益）」并入权益，因此未结转时也应平衡
+  check('未结转损益时资产负债表也平衡', sheet.balanced, `差额 ${sheet.unbalancedBy}`);
+  check('未结转时差额为 0', Math.abs(sheet.unbalancedBy) < 0.005, String(sheet.unbalancedBy));
   check('结转后资产负债表勾稽', (() => {
     const closingForTest = statements.computeBalanceSheet(
       [...vouchers, ...closing.buildClosingVouchers(vouchers, closing.buildClosingPlan(vouchers))],
@@ -453,8 +452,8 @@ function runAll(buildDir) {
 
   const legacySheet = statements.computeBalanceSheetByAccounts(legacyVouchers, legacyOpening, legacyAccounts);
   check('资产合计 = 13800', Math.abs(legacySheet.assetTotal - 13800) < 0.005, String(legacySheet.assetTotal));
-  check('未结转时如实报告不平', legacySheet.balanced === false, `差额 ${legacySheet.unbalancedBy}`);
-  check('不平差额 = 3800（未结转损益，资产多于负债权益）', Math.abs(legacySheet.unbalancedBy - 3800) < 0.005, String(legacySheet.unbalancedBy));
+  check('5xxx 未结转时也平衡', legacySheet.balanced === true, `差额 ${legacySheet.unbalancedBy}`);
+  check('5xxx 未结转差额为 0', Math.abs(legacySheet.unbalancedBy) < 0.005, String(legacySheet.unbalancedBy));
 
   // 结转后应当自动平衡
   const legacyClosing = [
@@ -914,7 +913,7 @@ function runAll(buildDir) {
   const decPlan = closing.buildClosingPlan(yearVouchers, yearChart, { opening: yearOpening, periodKey: '2026-12' });
   const yearEndStep = decPlan.find((step) => step.key === 'year-end');
   check('12 月多出年结步骤', Boolean(yearEndStep), `${decPlan.length} 步`);
-  check('年结金额 = 期初 + 本年净利 86,000', yearEndStep && Math.abs(yearEndStep.amount - 86000) < 0.005,
+  check('年结金额 = 期初 80,000 + 本年净利 7,600 = 87,600', yearEndStep && Math.abs(yearEndStep.amount - 87600) < 0.005,
     yearEndStep ? String(yearEndStep.amount) : 'missing');
   check('年结分录：借本年利润 / 贷利润分配', (() => {
     if (!yearEndStep) return false;
@@ -1206,7 +1205,7 @@ function runAll(buildDir) {
   };
 
   check('年结后本年利润结平为 0', balanceOf('3103') === 0, String(balanceOf('3103')));
-  check('利润分配贷方 = 全年利润 86,000', balanceOf('3104') === -86000, String(balanceOf('3104')));
+  check('利润分配贷方 = 全年利润 87,600', balanceOf('3104') === -87600, String(balanceOf('3104')));
   check('次年货币资金 = 期初 + 本期净流入',
     balanceOf('1002') + balanceOf('1122') === 108100,
     `${balanceOf('1002')}+${balanceOf('1122')}`);
@@ -1443,17 +1442,18 @@ function runAll(buildDir) {
   check('勾稽自检返回 4 项', artClean.checks.length === 4, String(artClean.checks.length));
   check('干净账套试算平衡通过',
     artClean.checks.find((c) => c.key === 'trial-balance').level === 'pass');
-  check('未结转损益时给提醒而非失败',
-    artClean.checks.find((c) => c.key === 'sheet-balanced').level === 'warn',
+  // 未结转损益时「本年利润」已并入权益，平衡检查应为通过而不是提醒
+  check('未结转损益时勾稽通过',
+    artClean.checks.find((c) => c.key === 'sheet-balanced').level === 'pass',
     artClean.checks.find((c) => c.key === 'sheet-balanced').level);
-  check('提醒文案含差额金额',
-    artClean.checks.find((c) => c.key === 'sheet-balanced').detail.includes('差 500.00'),
+  check('勾稽说明含资产总计',
+    artClean.checks.find((c) => c.key === 'sheet-balanced').detail.includes('资产总计'),
     artClean.checks.find((c) => c.key === 'sheet-balanced').detail);
   check('现金流与货币资金勾稽通过',
     artClean.checks.find((c) => c.key === 'cashflow-cash').level === 'pass');
   check('凭证借贷平衡通过',
     artClean.checks.find((c) => c.key === 'ledger-voucher').level === 'pass');
-  check('整体无失败项但有提醒', !artClean.failed && artClean.warned);
+  check('干净账套无失败项', !artClean.failed);
 
   // 借贷不平衡的凭证应判失败
   const brokenVouchers = [
