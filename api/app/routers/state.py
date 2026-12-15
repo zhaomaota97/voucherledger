@@ -496,6 +496,7 @@ def repair_accounts(user: User = Depends(current_user), db: Session = Depends(ge
             created += 1
             details.append({"eid": ent.eid, "code": code, "name": name, "category": category})
     if created:
+        _bump_state_version(db)
         db.commit()
         _STATE_CACHE.clear()
     return {"ok": True, "created": created, "details": details}

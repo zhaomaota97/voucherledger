@@ -1911,6 +1911,82 @@ function runAll(buildDir) {
   check('留痕数量封顶', list.length === audit.AUDIT_LIMIT, `${list.length} 条`);
   check('最新一条在最前', list[0].action === `动作${audit.AUDIT_LIMIT + 9}`, list[0].action);
 
+
+  // ---------------- 进项税与红字冲销（已知答案） ----------------
+  section('进项税 / 红字');
+
+  const vatAccounts = [
+    { code: '1002', name: '银行存款', category: 'asset', direction: 'debit', enabled: true },
+    { code: '1405', name: '库存商品', category: 'asset', direction: 'debit', enabled: true },
+    { code: '1122', name: '应收账款', category: 'asset', direction: 'debit', enabled: true },
+    { code: '2221001', name: '应交税费—应交增值税（进项税额）', category: 'liability', direction: 'debit', enabled: true },
+    { code: '2221005', name: '应交税费—应交增值税（销项税额）', category: 'liability', direction: 'credit', enabled: true },
+    { code: '6401', name: '主营业务成本', category: 'profit', direction: 'debit', enabled: true },
+    { code: '6001', name: '主营业务收入', category: 'profit', direction: 'credit', enabled: true },
+    { code: '6403', name: '税金及附加', category: 'profit', direction: 'debit', enabled: true },
+    { code: '6801', name: '所得税费用', category: 'profit', direction: 'debit', enabled: true },
+    { code: '3103', name: '本年利润', category: 'equity', direction: 'credit', enabled: true },
+  ];
+
+  // 采购 1,060（成本 1,000 + 进项 60）；销售 2,120（收入 2,000 + 销项 120）
+  const vatVouchers = [
+    voucher('记-V-001', 'manual', [
+      entry('1405', '库存商品', 1000, 0),
+      entry('2221001', '进项税额', 60, 0),
+      entry('1002', '银行存款', 0, 1060),
+    ]),
+    voucher('记-V-002', 'manual', [
+      entry('1002', '银行存款', 2120, 0),
+      entry('6001', '主营业务收入', 0, 2000),
+      entry('2221005', '销项税额', 0, 120),
+    ]),
+    // 结转销售成本：成本 1,000 从库存商品转入主营业务成本
+    voucher('记-V-003', 'manual', [
+      entry('6401', '主营业务成本', 1000, 0),
+      entry('1405', '库存商品', 0, 1000),
+    ]),
+  ];
+  const vatPlan = closing.buildClosingPlan(vatVouchers, vatAccounts);
+  check('应交增值税 = 销项 120 − 进项 60 = 60', Math.abs(vatPlan[0].amount - 60) < 0.005, String(vatPlan[0].amount));
+  check('附加税 = 60 × 12% × 50% = 3.6', Math.abs(vatPlan[1].amount - 3.6) < 0.005, String(vatPlan[1].amount));
+  check('利润总额 = 2000 − 1000 − 3.6 = 996.4', Math.abs(vatPlan[2].amount - 996.4) < 0.005, String(vatPlan[2].amount));
+  check('所得税 = 996.4 × 5% = 49.82', Math.abs(vatPlan[3].amount - 49.82) < 0.005, String(vatPlan[3].amount));
+
+  const vatIncome = statements.computeIncome(vatVouchers, vatAccounts);
+  check('利润表营业收入 2,000', Math.abs(vatIncome.revenue - 2000) < 0.005, String(vatIncome.revenue));
+  check('利润表（未结转口径）净利润 = 2000 − 1000 = 1000', Math.abs(vatIncome.netProfit - 1000) < 0.005, String(vatIncome.netProfit));
+
+  // 红字冲销：收入 −1000 / 应收 −1000，试算仍平衡、收入净额减少
+  const redVouchers = [
+    voucher('记-R-001', 'manual', [
+      entry('1122', '应收账款', 1000, 0),
+      entry('6001', '主营业务收入', 0, 1000),
+    ]),
+    voucher('记-R-002', 'manual', [
+      entry('1122', '应收账款', -1000, 0),
+      entry('6001', '主营业务收入', 0, -1000),
+    ]),
+  ];
+  const redTrial = statements.computeTrialBalance(redVouchers, []);
+  const redDebit = redTrial.reduce((sum, row) => sum + row.endingDebit, 0);
+  const redCredit = redTrial.reduce((sum, row) => sum + row.endingCredit, 0);
+  check('红字冲销后试算仍平衡', Math.abs(redDebit - redCredit) < 0.005, `${redDebit} vs ${redCredit}`);
+  const redIncome = statements.computeIncome(redVouchers, vatAccounts);
+  check('红字冲销后收入净额为 0', Math.abs(redIncome.revenue) < 0.005, String(redIncome.revenue));
+
+  // 跨期：12 月凭证不进入 11 月切片
+  const crossData = {
+    invoices: [],
+    vouchers: [
+      ...vatVouchers.map((v) => ({ ...v, date: '2026-11-30' })),
+      { ...voucher('记-V-003', 'manual', [entry('1002', '银行存款', 500, 0), entry('6001', '主营业务收入', 0, 500)]), date: '2026-12-31' },
+    ],
+  };
+  const novSlice = period.slicePeriod(crossData, '2026-11');
+  check('跨期切片只含 11 月 3 张', novSlice.vouchers.length === 3, `${novSlice.vouchers.length} 张`);
+  const novIncome = statements.computeIncome(novSlice.vouchers, vatAccounts);
+  check('跨期切片收入不含 12 月', Math.abs(novIncome.revenue - 2000) < 0.005, String(novIncome.revenue));
+
   return failures;
 }
 
