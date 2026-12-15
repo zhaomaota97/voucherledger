@@ -328,6 +328,31 @@ def put_state(body: dict, user: User = Depends(current_user), db: Session = Depe
             written += 1
             number_to_voucher[number] = voucher
 
+        # 科目表：前端把整张表放在 payload 里，这里按 code upsert（不删，避免误删被凭证引用的科目）
+        incoming_accounts = data.get("accounts") or []
+        if incoming_accounts:
+            existing_accounts = {
+                a.code: a
+                for a in db.scalars(select(Account).where(Account.enterprise_id == ent.id)).all()
+            }
+            for a in incoming_accounts:
+                code = str(a.get("code") or "").strip()
+                if not code:
+                    continue
+                acc = existing_accounts.get(code)
+                if acc is None:
+                    acc = Account(enterprise_id=ent.id, code=code, name=str(a.get("name") or code))
+                    db.add(acc)
+                if a.get("name"):
+                    acc.name = str(a["name"])[:128]
+                if a.get("category"):
+                    acc.category = str(a["category"])
+                if a.get("direction"):
+                    acc.direction = str(a["direction"])
+                acc.is_cash = bool(a.get("isCash"))
+                acc.status = str(a.get("status") or "enabled")
+            db.flush()
+
         # 本次数据里已经没有的凭证：软删除（进回收站），不是直接物理删除
         gone = [v for num, v in existing.items() if num not in incoming and v.deleted_at is None]
         if gone:
@@ -433,3 +458,44 @@ def repair_entries(user: User = Depends(current_user), db: Session = Depends(get
     db.commit()
     _STATE_CACHE.clear()
     return {"ok": True, "vouchers": fixed, "removed": removed_total}
+
+@router.post("/state/repair-accounts")
+def repair_accounts(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """一次性维护：凭证引用了但科目表里没有的科目，按编码前缀推断类别补建。"""
+    ids = user_enterprise_ids(db, user)
+    created = 0
+    details = []
+    for ent in db.scalars(select(Enterprise).where(Enterprise.id.in_(ids))).all():
+        known = {a.code for a in db.scalars(select(Account).where(Account.enterprise_id == ent.id)).all()}
+        rows = db.execute(
+            select(VoucherEntry.account_code, VoucherEntry.account_name)
+            .join(Voucher, Voucher.id == VoucherEntry.voucher_id)
+            .where(Voucher.enterprise_id == ent.id, Voucher.deleted_at.is_(None))
+        ).all()
+        names: dict[str, str] = {}
+        for code, name in rows:
+            if code and code not in known and code not in names:
+                names[code] = name or code
+        for code, name in names.items():
+            head = code[0]
+            category = {"1": "asset", "2": "liability", "3": "equity", "4": "equity"}.get(head, "profit")
+            direction = "debit" if category in ("asset",) or (category == "profit" and head in ("5",)) else "credit"
+            if category == "profit":
+                direction = "credit" if head == "5" else "debit"
+            db.add(
+                Account(
+                    enterprise_id=ent.id,
+                    code=code,
+                    name=name[:128],
+                    category=category,
+                    direction=direction,
+                    is_cash=code[:4] in ("1001", "1002", "1012"),
+                    status="enabled",
+                )
+            )
+            created += 1
+            details.append({"eid": ent.eid, "code": code, "name": name, "category": category})
+    if created:
+        db.commit()
+        _STATE_CACHE.clear()
+    return {"ok": True, "created": created, "details": details}
