@@ -5,9 +5,10 @@ import vitePluginForArco from '@arco-plugins/vite-react';
 import setting from './src/settings.json';
 
 // https://vitejs.dev/config/
-export default defineConfig({
-  // 静态资源走 /app-assets/：由后端 FastAPI 提供，可启用 gzip（nginx 的 /assets 不压缩）
-  base: '/api/static/',
+export default defineConfig((config) => ({
+  // 生产：静态资源走 /api/static/（由后端 gzip 输出）；
+  // 开发：保持根路径，否则和 /api 代理冲突，dev 下接口会 404
+  base: config.mode === 'production' ? '/api/static/' : '/',
   resolve: {
     alias: [{ find: '@', replacement: '/src' }],
   },
@@ -43,4 +44,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));
