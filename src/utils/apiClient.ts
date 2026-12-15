@@ -1,10 +1,20 @@
 import { getToken } from './auth';
 
-const EID = 'kd-9400001143556';
+// 当前账套 id：由 useEnterprise 在切换账套时注入，避免写死导致切客户后串账
+const DEFAULT_EID = 'kd-9400001143556';
+let currentEid = DEFAULT_EID;
+
+export function setApiEnterpriseId(id: string) {
+  if (id) currentEid = id;
+}
+
+export function getApiEnterpriseId() {
+  return currentEid;
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = getToken();
-  const res = await fetch(`/api/enterprises/${EID}${path}`, {
+  const res = await fetch(`/api/enterprises/${currentEid}${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
@@ -93,7 +103,7 @@ export const enterpriseApi = {
     const form = new FormData();
     form.append('name', name);
     form.append('category', category);
-    const res = await fetch(`/api/enterprises/${EID}/vouchers/${voucherId}/save-as-template`, {
+    const res = await fetch(`/api/enterprises/${currentEid}/vouchers/${voucherId}/save-as-template`, {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       body: form,
@@ -152,7 +162,7 @@ export const enterpriseApi = {
     const token = getToken();
     const form = new FormData();
     form.append('file', file);
-    const res = await fetch(`/api/enterprises/${EID}/vouchers/${encodeURIComponent(String(voucherId))}/attachments`, {
+    const res = await fetch(`/api/enterprises/${currentEid}/vouchers/${encodeURIComponent(String(voucherId))}/attachments`, {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       body: form,
@@ -165,7 +175,7 @@ export const enterpriseApi = {
     const form = new FormData();
     files.forEach((f) => form.append('files', f));
     if (voucherId) form.append('voucher_id', String(voucherId));
-    const res = await fetch(`/api/enterprises/${EID}/attachments/batch`, {
+    const res = await fetch(`/api/enterprises/${currentEid}/attachments/batch`, {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       body: form,

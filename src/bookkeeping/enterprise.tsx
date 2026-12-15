@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { setApiEnterpriseId } from '@/utils/apiClient';
 import type { Enterprise, TaxpayerType, Voucher } from './types';
 import { generateVouchers } from './utils';
 import { loadState, saveState, clearState, estimateStateBytes, type DataSet } from './storage';
@@ -177,6 +178,11 @@ const EnterpriseContext = createContext<EnterpriseContextValue | null>(null);
 export function EnterpriseProvider({ children }: { children: React.ReactNode }) {
   const [enterpriseList, setEnterpriseList] = useState<Enterprise[]>(initialList);
   const [enterpriseId, setEnterpriseIdState] = useState(initialEnterpriseId);
+
+  // 切换账套时把 id 注入 apiClient（附件/模板/现金流等项目接口不再写死第一个账套）
+  useEffect(() => {
+    if (enterpriseId) setApiEnterpriseId(enterpriseId);
+  }, [enterpriseId]);
   const [scope, setScope] = useState<WorkspaceScope>(initialScope);
   const [dataByEnterprise, setDataByEnterprise] = useState(initialData);
   const [savedAt, setSavedAt] = useState(restored?.savedAt ?? '');
