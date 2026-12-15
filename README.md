@@ -10,10 +10,13 @@
 </p>
 
 <p align="center">
-  <img alt="lang" src="https://img.shields.io/badge/TypeScript-4.5-3178c6?logo=typescript&logoColor=white" />
+  <a href="https://github.com/zhaomaota97/voucherledger/actions/workflows/deploy.yml"><img alt="ci" src="https://github.com/zhaomaota97/voucherledger/actions/workflows/deploy.yml/badge.svg?branch=main" /></a>
+  <a href="https://github.com/zhaomaota97/voucherledger/commits/main"><img alt="last commit" src="https://img.shields.io/github/last-commit/zhaomaota97/voucherledger?color=3da639" /></a>
+  <img alt="stack" src="https://img.shields.io/badge/stack-TypeScript-1f3a5f" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3da639" />
-  <img alt="deploy" src="https://img.shields.io/badge/deploy-ACR%20%2B%20Traefik-informational" />
-  <img alt="ecosystem" src="https://img.shields.io/badge/eco-Focus%20Suite-6f42c1" />
+  <img alt="deploy" src="https://img.shields.io/badge/deploy-ACR%20%2B%20Traefik-2496ed" />
+  <a href="https://github.com/zhaomaota97/focus-infra/blob/main/docs/ECOSYSTEM.md"><img alt="ecosystem" src="https://img.shields.io/badge/eco-Focus%20Suite-6f42c1" /></a>
+  <a href="https://github.com/zhaomaota97/voucherledger/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/zhaomaota97/voucherledger?style=social" /></a>
 </p>
 
 > **本仓库是 [Focus 生态](https://github.com/zhaomaota97/focus-infra/blob/main/docs/ECOSYSTEM.md) 的一部分**：
@@ -55,6 +58,17 @@
 - **启动即迁移**：`alembic upgrade head && uvicorn …`，迁移与应用同镜像、同生命周期。
 - **真正的登录**：bcrypt（72 字节截断）+ JWT（HS256，默认 7 天），未登录 401、越权 403。
 - **纯逻辑测试**：`src/bookkeeping/**/*.ts` 编译到 Node 跑断言，不依赖浏览器、不碰真实数据。
+
+---
+
+## 🖼 界面预览
+
+> 真实截图（从线上环境抓取，非示意稿）。
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/zhaomaota97/focus-infra/main/docs/assets/shots/shot-voucherledger-login.png" alt="登录页" width="100%" />
+</p>
+<p align="center"><sub>登录页</sub></p>
 
 ---
 
